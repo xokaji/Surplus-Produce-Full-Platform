@@ -1,0 +1,129 @@
+#################################
+# GLOBAL
+#################################
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.temp
+.env
+.env.*
+*.secrets
+*.key
+
+#################################
+# IDE / EDITORS
+#################################
+.vscode/
+.idea/
+*.iml
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+#################################
+# NODE / REACT
+#################################
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dist/
+build/
+.cache/
+
+#################################
+# FLUTTER
+#################################
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+flutter_*.png
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+android/.gradle/
+android/local.properties
+android/app/build/
+
+#################################
+# ASP.NET CORE / C#
+#################################
+bin/
+obj/
+*.dll
+*.exe
+*.pdb
+*.cache
+*.db
+appsettings.Development.json
+appsettings.Local.json
+
+#################################
+# PYTHON / ML
+#################################
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+venv/
+.venv/
+env/
+ENV/
+.ipynb_checkpoints/
+
+#################################
+# ML MODELS & DATA (IMPORTANT)
+#################################
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.onnx
+data/raw/
+data/processed/
+
+# If you NEED sample data, commit a README instead
+# data/README.md
+
+#################################
+# FASTAPI
+#################################
+uvicorn.log
+
+#################################
+# AGENTIC AI
+#################################
+agents/**/state/
+agents/**/memory/
+agents/**/logs/
+
+#################################
+# DATABASE
+#################################
+*.sqlite
+*.db
+database/local/
+database/backup/
+
+#################################
+# DOCKER
+#################################
+docker-compose.override.yml
+
+#################################
+# AZURE
+#################################
+.azure/
+*.publishsettings
+
+#################################
+# OS FILES
+#################################
+ehthumbs.db
+Desktop.ini
