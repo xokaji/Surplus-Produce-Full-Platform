@@ -19,7 +19,7 @@ namespace SurplusPlatformApi
             app.UseAuthorization();
 
 
-            app.MapControllers();
+         
 
             app.Run();
         }
