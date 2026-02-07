@@ -30,7 +30,7 @@ paths:
 
   /auth/verify:
     post:
-      summary: Verify Firebase token
+      summary: Verify Firebase tokens
       requestBody:
         required: true
         content:
