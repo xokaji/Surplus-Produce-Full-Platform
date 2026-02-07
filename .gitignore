@@ -127,3 +127,5 @@ docker-compose.override.yml
 #################################
 ehthumbs.db
 Desktop.ini
+Thumbs.db
+.DS_Store
