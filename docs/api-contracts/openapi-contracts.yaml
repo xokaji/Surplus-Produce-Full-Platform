@@ -1,0 +1,271 @@
+openapi: 3.0.3
+info:
+  title: Surplus Produce Management API
+  version: 1.0.0
+  description: API for managing surplus produce in hyper-local micro-farming communities
+
+servers:
+  - url: http://localhost:5200/api
+    description: Local development server
+
+paths:
+
+  /health:
+    get:
+      summary: Check service health
+      description: Returns the status of the API
+      responses:
+        '200':
+          description: Service is running
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  timestamp:
+                    type: string
+                    format: date-time
+
+  /auth/verify:
+    post:
+      summary: Verify Firebase token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FirebaseToken'
+      responses:
+        '200':
+          description: Token verified successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+
+  /produce:
+    post:
+      summary: Add a new produce entry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Produce'
+      responses:
+        '201':
+          description: Produce added successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Produce'
+
+    get:
+      summary: Get nearby produce
+      parameters:
+        - name: latitude
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: longitude
+          in: query
+          required: true
+          schema:
+            type: number
+        - name: radiusKm
+          in: query
+          required: false
+          schema:
+            type: number
+            default: 2
+      responses:
+        '200':
+          description: List of nearby produce
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Produce'
+
+  /produce/{id}:
+    get:
+      summary: Get specific produce details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Produce details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Produce'
+
+    put:
+      summary: Update a produce entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProduce'
+      responses:
+        '200':
+          description: Produce updated successfully
+
+    delete:
+      summary: Delete a produce entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Produce deleted successfully
+
+  /interest:
+    post:
+      summary: Express interest in buying produce
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Interest'
+      responses:
+        '200':
+          description: Interest recorded successfully
+
+  /recommendations:
+    post:
+      summary: Get system recommendations for produce management
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecommendationRequest'
+      responses:
+        '200':
+          description: Recommended actions based on ML & Agentic AI
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Recommendation'
+
+components:
+  schemas:
+    FirebaseToken:
+      type: object
+      required:
+        - idToken
+      properties:
+        idToken:
+          type: string
+          description: Firebase ID token from the client
+
+    User:
+      type: object
+      properties:
+        userId:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum: [user, admin]
+
+    Produce:
+      type: object
+      required:
+        - type
+        - quantity
+        - location
+      properties:
+        produceId:
+          type: string
+          description: Unique identifier for produce
+        type:
+          type: string
+          description: Type of produce (e.g., Tomato)
+        quantity:
+          type: number
+          description: Quantity of produce
+        location:
+          type: object
+          properties:
+            latitude:
+              type: number
+            longitude:
+              type: number
+        expiryDate:
+          type: string
+          format: date
+          description: Expiry or harvest date
+
+    UpdateProduce:
+      type: object
+      properties:
+        quantity:
+          type: number
+        expiryDate:
+          type: string
+          format: date
+        status:
+          type: string
+          enum: [available, sold, reserved]
+
+    Interest:
+      type: object
+      required:
+        - userId
+        - produceId
+      properties:
+        userId:
+          type: string
+        produceId:
+          type: string
+
+    RecommendationRequest:
+      type: object
+      required:
+        - produceType
+        - location
+      properties:
+        produceType:
+          type: string
+        location:
+          type: object
+          properties:
+            latitude:
+              type: number
+            longitude:
+              type: number
+
+    Recommendation:
+      type: object
+      properties:
+        action:
+          type: string
+          enum: [sell, hold, group_delivery]
+        reason:
+          type: string
+        estimatedImpact:
+          type: string

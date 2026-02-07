@@ -1,0 +1,6 @@
+@SurplusPlatformApi_HostAddress = http://localhost:5200
+
+GET {{SurplusPlatformApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
