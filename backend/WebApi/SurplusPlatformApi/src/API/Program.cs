@@ -1,4 +1,4 @@
-namespace SurplusPlatformApi
+namespace SurplusPlatformApi.src.API
 {
     public class Program
     {
@@ -19,7 +19,6 @@ namespace SurplusPlatformApi
             app.UseAuthorization();
 
             app.MapControllers();
-
 
             app.Run();
         }
