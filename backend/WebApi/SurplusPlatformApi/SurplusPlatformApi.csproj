@@ -14,7 +14,6 @@
     <PackageReference Include="FluentValidation.AspNetCore" Version="11.3.1" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.12" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.12" />
-    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="9.0.12">
       <PrivateAssets>all</PrivateAssets>
@@ -41,7 +40,6 @@
     <Folder Include="src\Application\UseCases\" />
     <Folder Include="src\Domain\Enums\" />
     <Folder Include="src\Domain\ValuesObjects\" />
-    <Folder Include="src\Infrastructure\ExternalServices\" />
     <Folder Include="src\Infrastructure\Repositories\" />
     <Folder Include="src\Infrastructure\Persistence\Migrations\" />
     <Folder Include="src\Shared\" />

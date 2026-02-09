@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Mvc;
 using SurplusPlatformApi.src.Application.Agents;
 using SurplusPlatformApi.src.Application.DTOs;
+using SurplusPlatformApi.src.Infrastructure.ExternalServices;
 
 namespace SurplusPlatformApi.src.API.Controllers
 {
@@ -11,9 +12,10 @@ namespace SurplusPlatformApi.src.API.Controllers
     {
         private readonly DemandCoordinationAgent _agent;
 
-        public RecommendationController()
+        public RecommendationController(
+            IMlPredictionClient mlClient)
         {
-            _agent = new DemandCoordinationAgent();
+            _agent = new DemandCoordinationAgent(mlClient);
         }
 
         [HttpPost]

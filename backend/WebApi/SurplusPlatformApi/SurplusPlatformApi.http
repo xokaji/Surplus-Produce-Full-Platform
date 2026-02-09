@@ -4,3 +4,15 @@ GET {{SurplusPlatformApi_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+POST {{SurplusPlatformApi_HostAddress}}/api/recommendation
+Content-Type: application/json
+
+{
+	"produceType": "Tomato",
+	"quantity": 15,
+	"daysToExpiry": 1,
+	"location": "Colombo"
+}
+
+###

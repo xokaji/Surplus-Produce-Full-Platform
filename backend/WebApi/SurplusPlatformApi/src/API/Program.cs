@@ -1,3 +1,5 @@
+using SurplusPlatformApi.src.Infrastructure.ExternalServices;
+
 namespace SurplusPlatformApi.src.API
 {
     public class Program
@@ -8,6 +10,13 @@ namespace SurplusPlatformApi.src.API
 
             // Add services to the container.
 
+            builder.Services.AddHttpClient<IMlPredictionClient, MlPredictionClient>(
+    client =>
+    {
+        client.BaseAddress = new Uri("http://localhost:8000");
+    });
+
+
             builder.Services.AddControllers();
 
             var app = builder.Build();
@@ -17,6 +26,8 @@ namespace SurplusPlatformApi.src.API
             app.UseHttpsRedirection();
 
             app.UseAuthorization();
+
+            app.MapControllers();
 
             app.Run();
         }
