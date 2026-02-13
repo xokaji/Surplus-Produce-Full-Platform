@@ -11,7 +11,9 @@
   <ItemGroup>
     <PackageReference Include="AutoMapper" Version="16.0.0" />
     <PackageReference Include="BCrypt.Net-Next" Version="4.0.3" />
+    <PackageReference Include="FirebaseAdmin" Version="3.4.0" />
     <PackageReference Include="FluentValidation.AspNetCore" Version="11.3.1" />
+    <PackageReference Include="Google.Apis.Auth" Version="1.73.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.12" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="9.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="9.0.12" />
@@ -36,13 +38,10 @@
 
   <ItemGroup>
     <Folder Include="tests\" />
-    <Folder Include="src\API\Middleware\" />
     <Folder Include="src\Application\Validators\" />
     <Folder Include="src\Application\UseCases\" />
     <Folder Include="src\Domain\Enums\" />
     <Folder Include="src\Domain\ValuesObjects\" />
-    <Folder Include="src\Infrastructure\Repositories\" />
-    <Folder Include="src\Infrastructure\Persistence\Migrations\" />
     <Folder Include="src\Shared\" />
   </ItemGroup>
 

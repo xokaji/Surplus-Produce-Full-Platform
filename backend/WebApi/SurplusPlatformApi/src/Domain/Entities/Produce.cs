@@ -3,10 +3,15 @@
     public class Produce
     {
         public Guid Id { get; set; }
-        public string Type { get; set; }
+
+        public string Type { get; set; } = string.Empty;
+
         public double Quantity { get; set; }
+
         public DateTime ExpiryDate { get; set; }
-        public string Status { get; set; } // Available, Sold, Donated
-        public Guid UserId { get; set; }
+
+        public string Status { get; set; } = "Available"; // Default value
+
+        public string UserId { get; set; } = string.Empty;
     }
 }

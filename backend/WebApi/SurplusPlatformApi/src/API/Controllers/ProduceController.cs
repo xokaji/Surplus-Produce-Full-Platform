@@ -1,6 +1,6 @@
-﻿using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using SurplusPlatformApi.src.Application.DTOs;
+using SurplusPlatformApi.src.Application.Interfaces;
 
 namespace SurplusPlatformApi.src.API.Controllers
 {
@@ -8,16 +8,31 @@ namespace SurplusPlatformApi.src.API.Controllers
     [ApiController]
     public class ProduceController : ControllerBase
     {
-        [HttpPost]
-        public IActionResult AddProduce([FromBody] AddProduceRequest request)
+        private readonly IProduceService _produceService;
+
+        public ProduceController(IProduceService produceService)
         {
-            return Created("", new { message = "Produce added (skeleton)" });
+            _produceService = produceService;
+        }
+
+        [HttpPost]
+        public async Task<IActionResult> Create([FromBody] AddProduceRequest request)
+        {
+            var userId = HttpContext.Items["UserId"]?.ToString();
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            await _produceService.AddProduceAsync(request, userId);
+
+            return Ok(new { message = "Produce created successfully" });
         }
 
         [HttpGet]
-        public IActionResult GetNearby([FromQuery] double radiusKm)
+        public async Task<IActionResult> GetNearby([FromQuery] double radiusKm)
         {
-            return Ok(new { message = "Nearby produce (skeleton)" });
+            var result = await _produceService.GetNearbyProduceAsync(radiusKm);
+            return Ok(result);
         }
     }
 }
