@@ -67,7 +67,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
             await _produceService.UpdateProduceAsync(id, request, userId);
-            return Ok(new { message = "Updated successfully" });
+            return Ok(new { message = "Updated successfully NOw" });
         }
 
         [HttpDelete("{id}")]
