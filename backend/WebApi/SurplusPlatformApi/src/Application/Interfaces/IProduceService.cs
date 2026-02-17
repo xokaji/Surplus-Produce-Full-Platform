@@ -4,7 +4,11 @@ namespace SurplusPlatformApi.src.Application.Interfaces
 {
     public interface IProduceService
     {
-        Task AddProduceAsync(AddProduceRequest request, string userId);
-        Task<IEnumerable<object>> GetNearbyProduceAsync(double radiusKm);
+        Task<ProduceResponseDto> AddProduceAsync(AddProduceRequest request, string userId);
+        Task<IEnumerable<ProduceResponseDto>> GetAllAsync();
+        Task<ProduceResponseDto> GetByIdAsync(Guid id);
+        Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId);
+        Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId);
+        Task DeleteProduceAsync(Guid id, string userId);
     }
 }

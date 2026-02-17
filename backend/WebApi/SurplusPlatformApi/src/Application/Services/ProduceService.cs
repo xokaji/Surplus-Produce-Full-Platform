@@ -1,7 +1,6 @@
 ﻿using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Domain.Entities;
-using SurplusPlatformApi.src.Infrastructure.Repositories;
 
 namespace SurplusPlatformApi.src.Application.Services
 {
@@ -14,30 +13,80 @@ namespace SurplusPlatformApi.src.Application.Services
             _repo = repo;
         }
 
-        public async Task AddProduceAsync(AddProduceRequest request, string userId)
+        public async Task<ProduceResponseDto> AddProduceAsync(AddProduceRequest request, string userId)
         {
             var produce = new Produce
             {
+                Id = Guid.NewGuid(),
                 Type = request.Type,
                 Quantity = request.Quantity,
                 ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Utc),
-                UserId = userId
+                UserId = userId,
+                CreatedAt = DateTime.UtcNow
             };
 
             await _repo.AddAsync(produce);
+
+            return MapToDto(produce);
         }
 
-        public async Task<IEnumerable<object>> GetNearbyProduceAsync(double radiusKm)
+        public async Task<IEnumerable<ProduceResponseDto>> GetAllAsync()
         {
             var produces = await _repo.GetAllAsync();
+            return produces.Select(MapToDto);
+        }
 
-            return produces.Select(p => new
+        public async Task<ProduceResponseDto> GetByIdAsync(Guid id)
+        {
+            var produce = await _repo.GetByIdAsync(id)
+                ?? throw new KeyNotFoundException("Product Not Found!");
+
+            return MapToDto(produce);
+        }
+
+        public async Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId)
+        {
+            var produces = await _repo.GetByUserIdAsync(userId);
+            return produces.Select(MapToDto);
+        }
+
+        public async Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId)
+        {
+            var produce = await _repo.GetByIdAsync(id)
+                ?? throw new KeyNotFoundException("Product Not Found!");
+
+            if (produce.UserId != userId)
+                throw new UnauthorizedAccessException("Not your produce");
+
+            produce.Type = request.Type;
+            produce.Quantity = request.Quantity;
+            produce.ExpiryDate = request.ExpiryDate;
+
+            await _repo.UpdateAsync(produce);
+        }
+
+        public async Task DeleteProduceAsync(Guid id, string userId)
+        {
+            var produce = await _repo.GetByIdAsync(id)
+                ?? throw new KeyNotFoundException("Product Not Found!");
+
+            if (produce.UserId != userId)
+                throw new UnauthorizedAccessException("Not your produce");
+
+            await _repo.DeleteAsync(produce);
+        }
+
+        private ProduceResponseDto MapToDto(Produce produce)
+        {
+            return new ProduceResponseDto
             {
-                p.Type,
-                p.Quantity,
-                p.ExpiryDate,
-                p.UserId
-            });
+                Id = produce.Id,
+                Type = produce.Type,
+                Quantity = produce.Quantity,
+                ExpiryDate = produce.ExpiryDate,
+                Status = produce.Status,
+                UserId = produce.UserId
+            };
         }
     }
 }

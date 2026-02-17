@@ -16,13 +16,37 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
 
         public async Task AddAsync(Produce produce)
         {
-            _context.Produces.Add(produce);
+            _context.Produce.Add(produce); // Fixed the property name to match the DbSet<Produce> in AppDbContext
             await _context.SaveChangesAsync();
         }
 
         public async Task<IEnumerable<Produce>> GetAllAsync()
         {
-            return await _context.Produces.ToListAsync();
+            return await _context.Produce.ToListAsync(); // Fixed the property name to match the DbSet<Produce> in AppDbContext
         }
+        public async Task<Produce?> GetByIdAsync(Guid id)
+        {
+            return await _context.Produce.FindAsync(id);
+        }
+
+        public async Task<IEnumerable<Produce>> GetByUserIdAsync(string userId)
+        {
+            return await _context.Produce
+                .Where(p => p.UserId == userId)
+                .ToListAsync();
+        }
+
+        public async Task UpdateAsync(Produce produce)
+        {
+            _context.Produce.Update(produce);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteAsync(Produce produce)
+        {
+            _context.Produce.Remove(produce);
+            await _context.SaveChangesAsync();
+        }
+
     }
 }

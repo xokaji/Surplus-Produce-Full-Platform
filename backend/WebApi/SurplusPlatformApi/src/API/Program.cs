@@ -23,7 +23,9 @@ namespace SurplusPlatformApi.src.API
                 )
             );
 
-            // Dependencies Injection
+            // Dependencies Injection\
+            builder.Services.AddScoped<IUserRepository, UserRepository>();
+            builder.Services.AddScoped<IUserService, UserService>();
             builder.Services.AddScoped<IProduceRepository, ProduceRepository>();
             builder.Services.AddScoped<IProduceService, ProduceService>();
 
