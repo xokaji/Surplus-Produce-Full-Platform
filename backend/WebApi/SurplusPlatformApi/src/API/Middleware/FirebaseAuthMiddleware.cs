@@ -17,33 +17,42 @@ namespace SurplusPlatformApi.src.API.Middleware
 
         public async Task Invoke(HttpContext context, IUserRepository userRepository)
         {
+            var path = context.Request.Path.Value;
+
+            // Allow public endpoints
+            if (path.StartsWith("/swagger") || path.StartsWith("/health"))
+            {
+                await _next(context);
+                return;
+            }
+
             var authHeader = context.Request.Headers["Authorization"].ToString();
 
-            if (authHeader?.StartsWith("Bearer ") == true)
+            if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer "))
             {
                 var token = authHeader.Substring("Bearer ".Length);
 
                 try
                 {
-                    var decodedToken = await FirebaseAuth.DefaultInstance.VerifyIdTokenAsync(token);
+                    var decodedToken = await FirebaseAuth
+                        .DefaultInstance
+                        .VerifyIdTokenAsync(token);
 
-                    // Extract email from decodedToken.Claims if available
                     decodedToken.Claims.TryGetValue("email", out var emailClaim);
                     var email = emailClaim?.ToString() ?? "";
 
-                    // Check if user exists in DB
-                    var user = await userRepository.GetByFirebaseUidAsync(decodedToken.Uid);
+                    var user = await userRepository
+                        .GetByFirebaseUidAsync(decodedToken.Uid);
 
                     if (user == null)
                     {
-                        // Create user automatically
                         user = new User
                         {
                             Id = Guid.NewGuid(),
                             FirebaseUid = decodedToken.Uid,
                             Email = email,
-                            Name = "demo user",                 // Important
-                            Role = "Buyer",            // Default role
+                            Name = "New User",
+                            Role = "Buyer",
                             ProfileCompleted = false,
                             IsSuspended = false,
                             CreatedAt = DateTime.UtcNow
@@ -52,11 +61,14 @@ namespace SurplusPlatformApi.src.API.Middleware
                         await userRepository.AddAsync(user);
                     }
 
-                    // Add UID to ClaimsPrincipal
                     var claims = new List<Claim>
-                        {
-                            new Claim(ClaimTypes.NameIdentifier, decodedToken.Uid)
-                        };
+            {
+                new Claim(ClaimTypes.NameIdentifier, decodedToken.Uid),
+                new Claim(ClaimTypes.Email, email),
+                new Claim(ClaimTypes.Role, user.Role),
+                new Claim("UserId", user.Id.ToString())
+            };
+
                     var identity = new ClaimsIdentity(claims, "Firebase");
                     context.User = new ClaimsPrincipal(identity);
                 }
@@ -66,12 +78,6 @@ namespace SurplusPlatformApi.src.API.Middleware
                     await context.Response.WriteAsync("Invalid Firebase Token");
                     return;
                 }
-            }
-            else
-            {
-                context.Response.StatusCode = 401;
-                await context.Response.WriteAsync("Authorization header missing");
-                return;
             }
 
             await _next(context);
