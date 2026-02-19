@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "950292466846",
+    "project_id": "share-pola-surplus-system",
+    "storage_bucket": "share-pola-surplus-system.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:950292466846:android:9fcb9a6dcb2fee67b67f8f",
+        "android_client_info": {
+          "package_name": "com.example.user_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC9UHVmfB-i5GXawyW1XJNfqzEzt4pKlnQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

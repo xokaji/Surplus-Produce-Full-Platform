@@ -12,6 +12,12 @@ Thumbs.db
 *.key
 
 #################################
+# SECRETS / CREDENTIALS
+#################################
+serviceAccountKey.json
+*firebase-adminsdk-*.json
+
+#################################
 # IDE / EDITORS
 #################################
 .vs/
