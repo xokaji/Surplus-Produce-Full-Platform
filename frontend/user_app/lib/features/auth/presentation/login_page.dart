@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../application/auth_controller.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -71,7 +72,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
                     /// Welcome Text
                     const Text(
-                      "Welcome Back 👋",
+                      "Welcome Back ",
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
@@ -169,12 +170,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                             ? null
                             : () async {
                                 if (_formKey.currentState!.validate()) {
+                                  final email = _emailController.text.trim();
+                                  final password =
+                                      _passwordController.text.trim();
+
                                   await ref
                                       .read(authControllerProvider.notifier)
-                                      .login(
-                                        _emailController.text.trim(),
-                                        _passwordController.text.trim(),
-                                      );
+                                      .login(email, password);
+
+                                  final user =
+                                      ref.read(authControllerProvider).value;
+
+                                  if (user != null) {
+                                    if (user["profileCompleted"] == true) {
+                                      context.go("/dashboard");
+                                    } else {
+                                      context.go("/register");
+                                    }
+                                  }
                                 }
                               },
                         child: authState.isLoading

@@ -4,7 +4,7 @@ import 'interceptors/auth_interceptor.dart';
 class DioClient {
   static final Dio _dio = Dio(
     BaseOptions(
-      baseUrl: "https://your-api-url.com/api",
+      baseUrl: "http://localhost:5200/api",
       connectTimeout: const Duration(seconds: 10),
       receiveTimeout: const Duration(seconds: 10),
     ),

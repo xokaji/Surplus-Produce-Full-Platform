@@ -2,18 +2,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/auth_repository.dart';
 
 final authControllerProvider =
-    AsyncNotifierProvider<AuthController, void>(AuthController.new);
+AsyncNotifierProvider<AuthController, Map<String, dynamic>?>(
+      AuthController.new,
+);
 
-class AuthController extends AsyncNotifier<void> {
+class AuthController extends AsyncNotifier<Map<String, dynamic>?> {
   final _repo = AuthRepository();
 
   @override
-  Future<void> build() async {}
+  Future<Map<String, dynamic>?> build() async {
+    return null;
+  }
 
   Future<void> login(String email, String password) async {
     state = const AsyncLoading();
+
     state = await AsyncValue.guard(() async {
-      await _repo.login(email, password);
+      return await _repo.login(email, password);
     });
   }
 }
