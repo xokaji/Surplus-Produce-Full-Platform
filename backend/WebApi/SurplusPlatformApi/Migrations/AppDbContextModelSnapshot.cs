@@ -78,6 +78,10 @@ namespace SurplusPlatformApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<bool>("ProfileCompleted")
                         .HasColumnType("boolean");
 

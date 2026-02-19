@@ -17,10 +17,17 @@ namespace SurplusPlatformApi.src.API.Middleware
 
         public async Task Invoke(HttpContext context, IUserRepository userRepository)
         {
-            var path = context.Request.Path.Value;
+            var path = context.Request.Path.Value ?? "";
 
-            // Allow public endpoints
-            if (path.StartsWith("/swagger") || path.StartsWith("/health"))
+            if (HttpMethods.IsOptions(context.Request.Method))
+            {
+                await _next(context);
+                return;
+            }
+
+            //  Allow public endpoints
+            if (path.StartsWith("/swagger") ||
+                path.StartsWith("/health"))
             {
                 await _next(context);
                 return;
@@ -28,56 +35,77 @@ namespace SurplusPlatformApi.src.API.Middleware
 
             var authHeader = context.Request.Headers["Authorization"].ToString();
 
-            if (!string.IsNullOrEmpty(authHeader) && authHeader.StartsWith("Bearer "))
+            //  No token provided
+            if (string.IsNullOrEmpty(authHeader) || !authHeader.StartsWith("Bearer "))
             {
-                var token = authHeader.Substring("Bearer ".Length);
+                context.Response.StatusCode = 401;
+                await context.Response.WriteAsync("Missing or invalid Authorization header");
+                return;
+            }
 
-                try
+            var token = authHeader.Substring("Bearer ".Length);
+
+            try
+            {
+                //  Verify Firebase Token
+                var decodedToken = await FirebaseAuth
+                    .DefaultInstance
+                    .VerifyIdTokenAsync(token);
+
+                decodedToken.Claims.TryGetValue("email", out var emailClaim);
+                var email = emailClaim?.ToString() ?? "";
+
+                var firebaseUid = decodedToken.Uid;
+
+                // SPECIAL CASE: Allow Register Endpoint
+                if (path.StartsWith("/api/users/register"))
                 {
-                    var decodedToken = await FirebaseAuth
-                        .DefaultInstance
-                        .VerifyIdTokenAsync(token);
-
-                    decodedToken.Claims.TryGetValue("email", out var emailClaim);
-                    var email = emailClaim?.ToString() ?? "";
-
-                    var user = await userRepository
-                        .GetByFirebaseUidAsync(decodedToken.Uid);
-
-                    if (user == null)
+                    var registerClaims = new List<Claim>
                     {
-                        user = new User
-                        {
-                            Id = Guid.NewGuid(),
-                            FirebaseUid = decodedToken.Uid,
-                            Email = email,
-                            Name = "New User",
-                            Role = "Buyer",
-                            ProfileCompleted = false,
-                            IsSuspended = false,
-                            CreatedAt = DateTime.UtcNow
-                        };
+                        new Claim(ClaimTypes.NameIdentifier, firebaseUid),
+                        new Claim(ClaimTypes.Email, email),
+                        new Claim("user_id", firebaseUid),
+                        new Claim("email", email)
+                    };
 
-                        await userRepository.AddAsync(user);
-                    }
+                    var registerIdentity = new ClaimsIdentity(registerClaims, "Firebase");
+                    context.User = new ClaimsPrincipal(registerIdentity);
 
-                    var claims = new List<Claim>
-            {
-                new Claim(ClaimTypes.NameIdentifier, decodedToken.Uid),
-                new Claim(ClaimTypes.Email, email),
-                new Claim(ClaimTypes.Role, user.Role),
-                new Claim("UserId", user.Id.ToString())
-            };
-
-                    var identity = new ClaimsIdentity(claims, "Firebase");
-                    context.User = new ClaimsPrincipal(identity);
-                }
-                catch
-                {
-                    context.Response.StatusCode = 401;
-                    await context.Response.WriteAsync("Invalid Firebase Token");
+                    await _next(context);
                     return;
                 }
+
+                //  For all other endpoints → check DB user
+                var user = await userRepository
+                    .GetByFirebaseUidAsync(firebaseUid);
+
+                if (user == null)
+                {
+                    context.Response.StatusCode = 403;
+                    await context.Response.WriteAsync("User not registered in system");
+                    return;
+                }
+
+                //  Create claims for authenticated user
+                var claims = new List<Claim>
+                {
+                    new Claim(ClaimTypes.NameIdentifier, firebaseUid),
+                    new Claim(ClaimTypes.Email, email),
+                    new Claim(ClaimTypes.Role, user.Role ?? "Buyer"),
+                    new Claim("UserId", user.Id.ToString())
+                };
+
+                var identity = new ClaimsIdentity(claims, "Firebase");
+                context.User = new ClaimsPrincipal(identity);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("===== FIREBASE TOKEN ERROR =====");
+                Console.WriteLine(ex.ToString());
+                Console.WriteLine("================================");
+
+                context.Response.StatusCode = 401;
+                await context.Response.WriteAsync("Invalid Firebase token");
             }
 
             await _next(context);

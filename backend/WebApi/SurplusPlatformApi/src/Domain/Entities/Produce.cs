@@ -13,6 +13,6 @@
         public string Status { get; set; } = "Available"; // Default value
 
         public string UserId { get; set; } = string.Empty;
-        public DateTime CreatedAt { get; set; }
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

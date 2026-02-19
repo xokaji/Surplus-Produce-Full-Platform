@@ -33,6 +33,12 @@ namespace SurplusPlatformApi.src.Application.Services
             return user;
         }
 
+        public async Task<User> CreateUserAsync(User user)
+        {
+            await _userRepository.AddAsync(user);
+            return user;
+        }
+
         public async Task<List<User>> GetAllUsersAsync()
         {
             return await _userRepository.GetAllAsync();

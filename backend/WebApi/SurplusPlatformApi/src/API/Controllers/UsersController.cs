@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Http;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Domain.Entities;
 using System.Security.Claims;
 
 namespace SurplusPlatformApi.src.API.Controllers
@@ -28,10 +30,43 @@ namespace SurplusPlatformApi.src.API.Controllers
             var user = await _userService.GetCurrentUserAsync(firebaseUid);
 
             if (user == null)
-                return NotFound();
+                return Ok(new
+                {
+                    requiresRegistration = true
+                });
 
             if (user.IsSuspended)
                 return Forbid();
+
+            return Ok(new
+            {
+                requiresRegistration = false,
+                profileCompleted = user.ProfileCompleted,
+                role = user.Role,
+                user
+            });
+        }
+
+        [Authorize]
+        [HttpPost("register")]
+        public async Task<IActionResult> Register([FromBody] RegisterUserDto dto)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var email = User.FindFirst(ClaimTypes.Email)?.Value;
+
+            if (firebaseUid == null)
+                return Unauthorized();
+
+            var user = new User
+            {
+                FirebaseUid = firebaseUid,
+                Email = email,
+                Name = dto.Name,
+                Phone = dto.Phone,
+                Role = dto.Role
+            };
+
+            await _userService.CreateUserAsync(user);
 
             return Ok(user);
         }

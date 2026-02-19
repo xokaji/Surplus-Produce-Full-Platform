@@ -6,6 +6,7 @@ namespace SurplusPlatformApi.src.Application.Interfaces
     {
         Task<User> GetCurrentUserAsync(string firebaseUid);
         Task<User> CompleteProfileAsync(string firebaseUid, string name, string role);
+        Task<User> CreateUserAsync(User user);
         Task<List<User>> GetAllUsersAsync();
         Task SuspendUserAsync(Guid userId);
         Task ActivateUserAsync(Guid userId);
