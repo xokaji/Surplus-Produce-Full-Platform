@@ -1,6 +1,9 @@
+// ignore_for_file: use_build_context_synchronously
+
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+// ignore: depend_on_referenced_packages
 import 'package:http/http.dart' as http;
 
 class RegisterPage extends StatefulWidget {
@@ -150,7 +153,7 @@ class _RegisterPageState extends State<RegisterPage> {
 
                     /// Role
                     DropdownButtonFormField<String>(
-                      value: _role,
+                      initialValue: _role,
                       decoration: const InputDecoration(
                         labelText: "Select Role",
                         border: OutlineInputBorder(),
