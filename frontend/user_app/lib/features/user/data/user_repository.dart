@@ -9,7 +9,20 @@ class UserRepository {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
-  Future<void> completeProfile({Map<String, dynamic>? data}) async {
-    await _dio.put('/users/complete-profile', data: data ?? {});
+  Future<void> completeProfile({
+    required String addressLine1,
+    required String city,
+    required String country,
+    required String postalCode,
+  }) async {
+    await _dio.put(
+      '/users/complete-profile',
+      data: {
+        'addressLine1': addressLine1,
+        'city': city,
+        'country': country,
+        'postalCode': postalCode,
+      },
+    );
   }
 }

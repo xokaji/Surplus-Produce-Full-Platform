@@ -13,7 +13,10 @@ class BuyerProfilePage extends StatefulWidget {
 
 class _BuyerProfilePageState extends State<BuyerProfilePage> {
   final _userRepository = UserRepository();
-  final _nameController = TextEditingController();
+  final _addressLine1Controller = TextEditingController();
+  final _cityController = TextEditingController();
+  final _countryController = TextEditingController();
+  final _postalCodeController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isSaving = false;
 
@@ -24,7 +27,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
 
     try {
       await _userRepository.completeProfile(
-        data: {'name': _nameController.text.trim()},
+        addressLine1: _addressLine1Controller.text.trim(),
+        city: _cityController.text.trim(),
+        country: _countryController.text.trim(),
+        postalCode: _postalCodeController.text.trim(),
       );
 
       if (!mounted) return;
@@ -43,7 +49,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
 
   @override
   void dispose() {
-    _nameController.dispose();
+    _addressLine1Controller.dispose();
+    _cityController.dispose();
+    _countryController.dispose();
+    _postalCodeController.dispose();
     super.dispose();
   }
 
@@ -61,11 +70,39 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
               const Text('Complete your buyer profile to continue.'),
               const SizedBox(height: 16),
               TextFormField(
-                controller: _nameController,
-                decoration: const InputDecoration(labelText: 'Full Name'),
-                textInputAction: TextInputAction.done,
+                controller: _addressLine1Controller,
+                decoration: const InputDecoration(labelText: 'Address Line 1'),
+                textInputAction: TextInputAction.next,
                 validator: (value) =>
-                    value == null || value.trim().isEmpty ? 'Enter name' : null,
+                    value == null || value.trim().isEmpty
+                    ? 'Enter address line 1'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _cityController,
+                decoration: const InputDecoration(labelText: 'City'),
+                textInputAction: TextInputAction.next,
+                validator: (value) =>
+                    value == null || value.trim().isEmpty ? 'Enter city' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _countryController,
+                decoration: const InputDecoration(labelText: 'Country'),
+                textInputAction: TextInputAction.next,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter country'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _postalCodeController,
+                decoration: const InputDecoration(labelText: 'Postal Code'),
+                textInputAction: TextInputAction.done,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter postal code'
+                    : null,
               ),
               const SizedBox(height: 24),
               ElevatedButton(

@@ -14,7 +14,11 @@ class SellerStorePage extends StatefulWidget {
 class _SellerStorePageState extends State<SellerStorePage> {
   final _formKey = GlobalKey<FormState>();
   final _storeNameController = TextEditingController();
-  final _businessDetailsController = TextEditingController();
+  final _storeDescriptionController = TextEditingController();
+  final _businessPhoneController = TextEditingController();
+  final _businessAddressController = TextEditingController();
+  final _cityController = TextEditingController();
+  final _countryController = TextEditingController();
   final _sellerRepository = SellerRepository();
 
   bool _creating = false;
@@ -27,7 +31,11 @@ class _SellerStorePageState extends State<SellerStorePage> {
     try {
       await _sellerRepository.createStore(
         storeName: _storeNameController.text.trim(),
-        businessDetails: _businessDetailsController.text.trim(),
+        storeDescription: _storeDescriptionController.text.trim(),
+        businessPhone: _businessPhoneController.text.trim(),
+        businessAddress: _businessAddressController.text.trim(),
+        city: _cityController.text.trim(),
+        country: _countryController.text.trim(),
       );
 
       if (!mounted) return;
@@ -50,6 +58,17 @@ class _SellerStorePageState extends State<SellerStorePage> {
   }
 
   @override
+  void dispose() {
+    _storeNameController.dispose();
+    _storeDescriptionController.dispose();
+    _businessPhoneController.dispose();
+    _businessAddressController.dispose();
+    _cityController.dispose();
+    _countryController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Create Seller Store')),
@@ -67,10 +86,42 @@ class _SellerStorePageState extends State<SellerStorePage> {
               ),
               const SizedBox(height: 12),
               TextFormField(
-                controller: _businessDetailsController,
-                decoration: const InputDecoration(labelText: 'Business Details'),
+                controller: _storeDescriptionController,
+                decoration: const InputDecoration(labelText: 'Store Description'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter store description'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _businessPhoneController,
+                decoration: const InputDecoration(labelText: 'Business Phone'),
+                keyboardType: TextInputType.phone,
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter business phone'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _businessAddressController,
+                decoration: const InputDecoration(labelText: 'Business Address'),
+                validator: (value) => value == null || value.trim().isEmpty
+                    ? 'Enter business address'
+                    : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _cityController,
+                decoration: const InputDecoration(labelText: 'City'),
+                validator: (value) =>
+                    value == null || value.trim().isEmpty ? 'Enter city' : null,
+              ),
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _countryController,
+                decoration: const InputDecoration(labelText: 'Country'),
                 validator: (value) => value == null || value.isEmpty
-                    ? 'Enter business details'
+                    ? 'Enter country'
                     : null,
               ),
               const SizedBox(height: 24),

@@ -6,13 +6,21 @@ class SellerRepository {
 
   Future<void> createStore({
     required String storeName,
-    required String businessDetails,
+    required String storeDescription,
+    required String businessPhone,
+    required String businessAddress,
+    required String city,
+    required String country,
   }) async {
     await _dio.post(
       '/seller/create-store',
       data: {
         'storeName': storeName,
-        'businessDetails': businessDetails,
+        'storeDescription': storeDescription,
+        'businessPhone': businessPhone,
+        'businessAddress': businessAddress,
+        'city': city,
+        'country': country,
       },
     );
   }
