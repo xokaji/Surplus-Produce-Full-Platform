@@ -1,19 +1,33 @@
 import 'package:go_router/go_router.dart';
+import '../../features/auth/presentation/get_started_page.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/register_page.dart';
-import '../../features/dashboard/dashboard_page.dart';
+import '../../features/dashboard/presentation/buyer_dashboard_page.dart';
+import '../../features/dashboard/presentation/seller_dashboard_page.dart';
+import '../../features/profile/presentation/buyer_profile_page.dart';
+import '../../features/seller/presentation/seller_store_page.dart';
 
 final appRouter = GoRouter(
-  initialLocation: "/login",
+  initialLocation: '/',
   routes: [
-    GoRoute(path: "/login", builder: (context, state) => const LoginPage()),
+    GoRoute(path: '/', builder: (context, state) => const GetStartedPage()),
+    GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+    GoRoute(path: '/register', builder: (context, state) => const RegisterPage()),
     GoRoute(
-      path: '/register',
-      builder: (context, state) => const RegisterPage(),
+      path: '/profile/buyer',
+      builder: (context, state) => const BuyerProfilePage(),
     ),
     GoRoute(
-      path: "/dashboard",
-      builder: (context, state) => const DashboardPage(),
+      path: '/dashboard/buyer',
+      builder: (context, state) => const BuyerDashboardPage(),
+    ),
+    GoRoute(
+      path: '/dashboard/seller',
+      builder: (context, state) => const SellerDashboardPage(),
+    ),
+    GoRoute(
+      path: '/seller/create-store',
+      builder: (context, state) => const SellerStorePage(),
     ),
   ],
 );

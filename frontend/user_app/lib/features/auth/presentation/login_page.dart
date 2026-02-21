@@ -18,6 +18,50 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
 
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final email = _emailController.text.trim();
+    final password = _passwordController.text.trim();
+
+    final user = await ref.read(authControllerProvider.notifier).login(
+      email,
+      password,
+    );
+
+    if (!mounted) return;
+
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Login failed. Please try again.')),
+      );
+      return;
+    }
+
+    final requiresRegistration = user['requiresRegistration'] == true;
+    final profileCompleted = user['profileCompleted'] == true;
+    final lastModeRaw = user['lastActiveMode'];
+    final isSellerMode =
+        lastModeRaw == 1 ||
+        (lastModeRaw is String && lastModeRaw.toLowerCase() == 'seller');
+
+    if (requiresRegistration) {
+      context.go('/register');
+      return;
+    }
+
+    if (!profileCompleted) {
+      context.go('/profile/buyer');
+      return;
+    }
+
+    if (isSellerMode) {
+      context.go('/dashboard/seller');
+    } else {
+      context.go('/dashboard/buyer');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
@@ -33,8 +77,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-
-                    ///  Logo Section
                     Center(
                       child: Column(
                         children: [
@@ -53,7 +95,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                           const SizedBox(height: 16),
                           const Text(
-                            "Surplus Platform",
+                            'Surplus Platform',
                             style: TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
@@ -61,20 +103,15 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            "Connect. Trade. Sustain.",
-                            style: TextStyle(
-                              color: Colors.grey.shade600,
-                            ),
+                            'Connect. Trade. Sustain.',
+                            style: TextStyle(color: Colors.grey.shade600),
                           ),
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 50),
-
-                    /// Welcome Text
                     const Text(
-                      "Welcome Back ",
+                      'Welcome Back',
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.bold,
@@ -82,40 +119,33 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      "Login to continue to your account",
+                      'Login to continue to your account',
                       style: TextStyle(color: Colors.grey.shade600),
                     ),
-
                     const SizedBox(height: 32),
-
-                    /// Email Field
                     TextFormField(
                       controller: _emailController,
                       decoration: InputDecoration(
-                        labelText: "Email Address",
+                        labelText: 'Email Address',
                         prefixIcon: const Icon(Icons.email_outlined),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 18),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return "Please enter your email";
+                          return 'Please enter your email';
                         }
                         return null;
                       },
                     ),
-
                     const SizedBox(height: 20),
-
-                    /// Password Field
                     TextFormField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
                       decoration: InputDecoration(
-                        labelText: "Password",
+                        labelText: 'Password',
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
@@ -132,31 +162,24 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
-                        contentPadding:
-                            const EdgeInsets.symmetric(vertical: 18),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
-                          return "Please enter your password";
+                          return 'Please enter your password';
                         }
                         return null;
                       },
                     ),
-
                     const SizedBox(height: 16),
-
-                    /// Forgot Password
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         onPressed: () {},
-                        child: const Text("Forgot Password?"),
+                        child: const Text('Forgot Password?'),
                       ),
                     ),
-
                     const SizedBox(height: 10),
-
-                    /// Login Button
                     SizedBox(
                       width: double.infinity,
                       height: 55,
@@ -168,58 +191,31 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                           ),
                           elevation: 4,
                         ),
-                        onPressed: authState.isLoading
-                            ? null
-                            : () async {
-                                if (_formKey.currentState!.validate()) {
-                                  final email = _emailController.text.trim();
-                                  final password =
-                                      _passwordController.text.trim();
-
-                                  await ref
-                                      .read(authControllerProvider.notifier)
-                                      .login(email, password);
-
-                                  final user =
-                                      ref.read(authControllerProvider).value;
-
-                                  if (user != null) {
-                                    if (user["profileCompleted"] == true) {
-                                      context.go("/dashboard");
-                                    } else {
-                                      context.go("/register");
-                                    }
-                                  }
-                                }
-                              },
+                        onPressed: authState.isLoading ? null : _handleLogin,
                         child: authState.isLoading
-                            ? const CircularProgressIndicator(
-                                color: Colors.white,
-                              )
+                            ? const CircularProgressIndicator(color: Colors.white)
                             : const Text(
-                                "Login",
+                                'Login',
                                 style: TextStyle(
                                   fontSize: 16,
                                   fontWeight: FontWeight.w600,
+                                  color: Colors.white,
                                 ),
                               ),
                       ),
                     ),
-
                     const SizedBox(height: 30),
-
-                    /// Register
                     Center(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          const Text("Don’t have an account? "),
+                          const Text('Don\'t have an account? '),
                           GestureDetector(
                             onTap: () {
-                              // Navigate to register
+                              context.go('/register');
                             },
                             child: const Text(
-                              "Register",
+                              'Register',
                               style: TextStyle(
                                 color: Color(0xFF1B5E20),
                                 fontWeight: FontWeight.bold,
@@ -229,7 +225,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 20),
                   ],
                 ),

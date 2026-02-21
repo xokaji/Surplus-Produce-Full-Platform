@@ -1,10 +1,8 @@
 // ignore_for_file: use_build_context_synchronously
 
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-// ignore: depend_on_referenced_packages
-import 'package:http/http.dart' as http;
+import 'package:go_router/go_router.dart';
+import '../data/auth_repository.dart';
 
 class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
@@ -15,14 +13,14 @@ class RegisterPage extends StatefulWidget {
 
 class _RegisterPageState extends State<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
-
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
-  String _role = "Buyer";
+  final _authRepository = AuthRepository();
   bool _isLoading = false;
+  bool _obscurePassword = true;
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
@@ -30,160 +28,202 @@ class _RegisterPageState extends State<RegisterPage> {
     setState(() => _isLoading = true);
 
     try {
-      // 1️⃣ Create user in Firebase
-      final credential =
-          await FirebaseAuth.instance.createUserWithEmailAndPassword(
+      await _authRepository.register(
+        name: _nameController.text.trim(),
+        phone: _phoneController.text.trim(),
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
 
-      final user = credential.user;
-      if (user == null) throw Exception("Firebase user creation failed");
-
-      // 2️⃣ Get Firebase ID Token
-      final token = await user.getIdToken();
-
-      // 3️⃣ Send profile data to ASP.NET backend
-      final response = await http.post(
-        Uri.parse("http://localhost:5200/api/users/register"),
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": "Bearer $token",
-        },
-        body: jsonEncode({
-          "name": _nameController.text.trim(),
-          "phone": _phoneController.text.trim(),
-          "role": _role,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        // 4️⃣ Navigate based on role
-        if (_role == "Buyer") {
-          Navigator.pushReplacementNamed(context, "/buyer");
-        } else {
-          Navigator.pushReplacementNamed(context, "/seller");
-        }
-      } else {
-        throw Exception("Backend registration failed");
-      }
+      if (!mounted) return;
+      context.go('/profile/buyer');
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Registration failed: $e")),
+        SnackBar(content: Text('Registration failed: $e')),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
-
-    setState(() => _isLoading = false);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Card(
-            elevation: 8,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
+      body: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Center(
+            child: SingleChildScrollView(
               child: Form(
                 key: _formKey,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      "Create Account",
-                      style:
-                          TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                    Center(
+                      child: Column(
+                        children: [
+                          Container(
+                            height: 90,
+                            width: 90,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF1B5E20),
+                              borderRadius: BorderRadius.circular(24),
+                            ),
+                            child: const Icon(
+                              Icons.person_add_alt_1,
+                              color: Colors.white,
+                              size: 50,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text(
+                            'Surplus Platform',
+                            style: TextStyle(
+                              fontSize: 22,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            'Join. Trade. Sustain.',
+                            style: TextStyle(color: Colors.grey.shade600),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 24),
-
-                    /// Name
+                    const SizedBox(height: 50),
+                    const Text(
+                      'Create Account',
+                      style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Register to start using the platform',
+                      style: TextStyle(color: Colors.grey.shade600),
+                    ),
+                    const SizedBox(height: 32),
                     TextFormField(
                       controller: _nameController,
-                      decoration: const InputDecoration(
-                        labelText: "Full Name",
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: 'Full Name',
+                        prefixIcon: const Icon(Icons.person_outline),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
                       validator: (v) =>
-                          v == null || v.isEmpty ? "Enter name" : null,
+                          v == null || v.isEmpty ? 'Enter name' : null,
                     ),
-                    const SizedBox(height: 16),
-
-                    /// Phone
+                    const SizedBox(height: 20),
                     TextFormField(
                       controller: _phoneController,
-                      decoration: const InputDecoration(
-                        labelText: "Phone Number",
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: 'Phone Number',
+                        prefixIcon: const Icon(Icons.phone_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
                       validator: (v) =>
-                          v == null || v.isEmpty ? "Enter phone" : null,
+                          v == null || v.isEmpty ? 'Enter phone' : null,
                     ),
-                    const SizedBox(height: 16),
-
-                    /// Email
+                    const SizedBox(height: 20),
                     TextFormField(
                       controller: _emailController,
-                      decoration: const InputDecoration(
-                        labelText: "Email",
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: 'Email Address',
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
                       validator: (v) =>
-                          v == null || v.isEmpty ? "Enter email" : null,
+                          v == null || v.isEmpty ? 'Enter email' : null,
                     ),
-                    const SizedBox(height: 16),
-
-                    /// Password
+                    const SizedBox(height: 20),
                     TextFormField(
                       controller: _passwordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: "Password",
-                        border: OutlineInputBorder(),
+                      obscureText: _obscurePassword,
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _obscurePassword = !_obscurePassword;
+                            });
+                          },
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
                       validator: (v) => v != null && v.length < 6
-                          ? "Min 6 characters"
+                          ? 'Min 6 characters'
                           : null,
                     ),
-                    const SizedBox(height: 16),
-
-                    /// Role
-                    DropdownButtonFormField<String>(
-                      initialValue: _role,
-                      decoration: const InputDecoration(
-                        labelText: "Select Role",
-                        border: OutlineInputBorder(),
-                      ),
-                      items: const [
-                        DropdownMenuItem(
-                            value: "Buyer", child: Text("Buyer")),
-                        DropdownMenuItem(
-                            value: "Seller", child: Text("Seller")),
-                      ],
-                      onChanged: (value) {
-                        setState(() => _role = value!);
-                      },
-                    ),
-                    const SizedBox(height: 24),
-
-                    /// Register Button
+                    const SizedBox(height: 30),
                     SizedBox(
                       width: double.infinity,
+                      height: 55,
                       child: ElevatedButton(
-                        onPressed: _isLoading ? null : _register,
                         style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          backgroundColor: const Color(0xFF1B5E20),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          elevation: 4,
                         ),
+                        onPressed: _isLoading ? null : _register,
                         child: _isLoading
-                            ? const CircularProgressIndicator(
-                                color: Colors.white)
-                            : const Text("Register"),
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : const Text(
+                                'Register',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
                     ),
+                    const SizedBox(height: 20),
+                    Center(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Text('Already have an account? '),
+                          GestureDetector(
+                            onTap: () {
+                              context.go('/login');
+                            },
+                            child: const Text(
+                              'Login',
+                              style: TextStyle(
+                                color: Color(0xFF1B5E20),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
                   ],
                 ),
               ),
