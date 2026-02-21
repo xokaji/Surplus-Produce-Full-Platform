@@ -13,17 +13,19 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public string Email { get; set; }
 
         public string Phone { get; set; }
+        public string AddressLine1 { get; set; }
+        public string City { get; set; }
+        public string Country { get; set; }
+        public string PostalCode { get; set; }
 
         public bool ProfileCompleted { get; set; }
 
         public bool IsSuspended { get; set; }
 
         public UserMode LastActiveMode { get; set; } = UserMode.Buyer;
-        // Buyer or Seller
-
+        
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // Navigation
         public ICollection<SellerStore> SellerStores { get; set; } = new List<SellerStore>();
     }
 }

@@ -59,12 +59,19 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (firebaseUid == null)
                 return Unauthorized();
 
+            if (string.IsNullOrWhiteSpace(dto?.Name) || string.IsNullOrWhiteSpace(dto?.Phone))
+                return BadRequest(new { message = "Name and phone are required." });
+
             var user = new User
             {
                 FirebaseUid = firebaseUid,
-                Email = email,
-                Name = dto.Name,
-                Phone = dto.Phone,
+                Email = email ?? string.Empty,
+                Name = dto.Name?.Trim() ?? string.Empty,
+                Phone = dto.Phone?.Trim() ?? string.Empty,
+                AddressLine1 = string.Empty,
+                City = string.Empty,
+                Country = string.Empty,
+                PostalCode = string.Empty,
             };
 
             await _userService.CreateUserAsync(user);
@@ -72,7 +79,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(user);
         }
 
-        // Complete profile (name + role)
+      
         [HttpPut("complete-profile")]
         public async Task<IActionResult> CompleteProfile([FromBody] CompleteProfileDto dto)
         {
@@ -81,7 +88,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (string.IsNullOrEmpty(firebaseUid))
                 return Unauthorized();
 
-            var user = await _userService.CompleteProfileAsync(firebaseUid, dto.Name);
+            var user = await _userService.CompleteProfileAsync(firebaseUid, dto.AddressLine1, dto.City, dto.Country, dto.PostalCode);
 
             if (user == null)
                 return NotFound();

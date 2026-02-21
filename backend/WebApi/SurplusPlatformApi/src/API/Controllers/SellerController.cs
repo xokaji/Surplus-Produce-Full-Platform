@@ -30,7 +30,11 @@ namespace SurplusPlatformApi.src.API.Controllers
             {
                 UserId = userId,
                 StoreName = dto.StoreName,
-                BusinessDetails = dto.BusinessDetails
+                StoreDescription = dto.StoreDescription,
+                BusinessPhone = dto.BusinessPhone,
+                BusinessAddress = dto.BusinessAddress,
+                City = dto.City,
+                Country = dto.Country
             };
 
             _context.SellerStores.Add(store);
@@ -41,7 +45,11 @@ namespace SurplusPlatformApi.src.API.Controllers
                 id = store.Id,
                 userId = store.UserId,
                 storeName = store.StoreName,
-                businessDetails = store.BusinessDetails,
+                storeDescription = dto.StoreDescription,
+                businessPhone = dto.BusinessPhone,
+                businessAddress = dto.BusinessAddress,
+                city = dto.City,
+                country = dto.Country,
                 status = store.Status.ToString(),
                 createdAt = store.CreatedAt
             });
@@ -66,7 +74,11 @@ namespace SurplusPlatformApi.src.API.Controllers
                     id = s.Id,
                     userId = s.UserId,
                     storeName = s.StoreName,
-                    businessDetails = s.BusinessDetails,
+                    storeDescription = s.StoreDescription,
+                    businessPhone = s.BusinessPhone,
+                    businessAddress = s.BusinessAddress,
+                    city = s.City,
+                    country = s.Country,
                     status = s.Status.ToString(),
                     createdAt = s.CreatedAt
                 })
