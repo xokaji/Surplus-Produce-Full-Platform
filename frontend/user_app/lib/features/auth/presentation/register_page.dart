@@ -1,7 +1,9 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
 import '../data/auth_repository.dart';
 
 class RegisterPage extends StatefulWidget {
@@ -12,15 +14,144 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static final RegExp _phoneRegex = RegExp(r'^\+?\d{10,15}$');
+
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _nameFieldKey = GlobalKey<FormFieldState<String>>();
+  final _phoneFieldKey = GlobalKey<FormFieldState<String>>();
+  final _emailFieldKey = GlobalKey<FormFieldState<String>>();
+  final _passwordFieldKey = GlobalKey<FormFieldState<String>>();
+  final _nameFocusNode = FocusNode();
+  final _phoneFocusNode = FocusNode();
+  final _emailFocusNode = FocusNode();
+  final _passwordFocusNode = FocusNode();
 
   final _authRepository = AuthRepository();
   bool _isLoading = false;
   bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameFocusNode.addListener(_onNameFocusChanged);
+    _phoneFocusNode.addListener(_onPhoneFocusChanged);
+    _emailFocusNode.addListener(_onEmailFocusChanged);
+    _passwordFocusNode.addListener(_onPasswordFocusChanged);
+  }
+
+  @override
+  void dispose() {
+    _nameFocusNode.removeListener(_onNameFocusChanged);
+    _phoneFocusNode.removeListener(_onPhoneFocusChanged);
+    _emailFocusNode.removeListener(_onEmailFocusChanged);
+    _passwordFocusNode.removeListener(_onPasswordFocusChanged);
+    _nameController.dispose();
+    _phoneController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _nameFocusNode.dispose();
+    _phoneFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _passwordFocusNode.dispose();
+    super.dispose();
+  }
+
+  void _onNameFocusChanged() {
+    if (!_nameFocusNode.hasFocus) {
+      _nameFieldKey.currentState?.validate();
+    }
+  }
+
+  void _onPhoneFocusChanged() {
+    if (!_phoneFocusNode.hasFocus) {
+      _phoneFieldKey.currentState?.validate();
+    }
+  }
+
+  void _onEmailFocusChanged() {
+    if (!_emailFocusNode.hasFocus) {
+      _emailFieldKey.currentState?.validate();
+    }
+  }
+
+  void _onPasswordFocusChanged() {
+    if (!_passwordFocusNode.hasFocus) {
+      _passwordFieldKey.currentState?.validate();
+    }
+  }
+
+  String? _validateName(String? value) {
+    final name = value?.trim() ?? '';
+    if (name.isEmpty) {
+      return 'Enter your full name';
+    }
+    if (name.length > 30) {
+      return 'Name must be 30 characters or less';
+    }
+    return null;
+  }
+
+  String? _validatePhone(String? value) {
+    final phone = value?.trim() ?? '';
+    if (phone.isEmpty) {
+      return 'Enter your phone number';
+    }
+    if (!_phoneRegex.hasMatch(phone)) {
+      return 'Enter a valid phone number (10-15 digits)';
+    }
+    return null;
+  }
+
+  String? _validateEmail(String? value) {
+    final email = value?.trim() ?? '';
+    if (email.isEmpty) {
+      return 'Enter your email address';
+    }
+    if (!_emailRegex.hasMatch(email)) {
+      return 'Enter a valid email address';
+    }
+    return null;
+  }
+
+  String? _validatePassword(String? value) {
+    final password = value ?? '';
+    if (password.isEmpty) {
+      return 'Enter your password';
+    }
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters';
+    }
+    return null;
+  }
+
+  String _mapRegisterError(Object error) {
+    if (error is FirebaseAuthException) {
+      switch (error.code) {
+        case 'email-already-in-use':
+          return 'This email is already in use';
+        case 'invalid-email':
+          return 'Invalid email address';
+        case 'weak-password':
+          return 'Password is too weak';
+        default:
+          return error.message ?? 'Registration failed. Please try again.';
+      }
+    }
+
+    if (error is DioException) {
+      final message = error.response?.data?['message'];
+      if (message is String && message.trim().isNotEmpty) {
+        return message;
+      }
+    }
+
+    return 'Registration failed. Please try again.';
+  }
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
@@ -40,7 +171,7 @@ class _RegisterPageState extends State<RegisterPage> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Registration failed: $e')),
+        SnackBar(content: Text(_mapRegisterError(e))),
       );
     } finally {
       if (mounted) {
@@ -109,7 +240,9 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                     const SizedBox(height: 32),
                     TextFormField(
+                      key: _nameFieldKey,
                       controller: _nameController,
+                      focusNode: _nameFocusNode,
                       decoration: InputDecoration(
                         labelText: 'Full Name',
                         prefixIcon: const Icon(Icons.person_outline),
@@ -118,12 +251,14 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                         contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
-                      validator: (v) =>
-                          v == null || v.isEmpty ? 'Enter name' : null,
+                      validator: _validateName,
                     ),
                     const SizedBox(height: 20),
                     TextFormField(
+                      key: _phoneFieldKey,
                       controller: _phoneController,
+                      focusNode: _phoneFocusNode,
+                      keyboardType: TextInputType.phone,
                       decoration: InputDecoration(
                         labelText: 'Phone Number',
                         prefixIcon: const Icon(Icons.phone_outlined),
@@ -132,12 +267,14 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                         contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
-                      validator: (v) =>
-                          v == null || v.isEmpty ? 'Enter phone' : null,
+                      validator: _validatePhone,
                     ),
                     const SizedBox(height: 20),
                     TextFormField(
+                      key: _emailFieldKey,
                       controller: _emailController,
+                      focusNode: _emailFocusNode,
+                      keyboardType: TextInputType.emailAddress,
                       decoration: InputDecoration(
                         labelText: 'Email Address',
                         prefixIcon: const Icon(Icons.email_outlined),
@@ -146,12 +283,13 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                         contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
-                      validator: (v) =>
-                          v == null || v.isEmpty ? 'Enter email' : null,
+                      validator: _validateEmail,
                     ),
                     const SizedBox(height: 20),
                     TextFormField(
+                      key: _passwordFieldKey,
                       controller: _passwordController,
+                      focusNode: _passwordFocusNode,
                       obscureText: _obscurePassword,
                       decoration: InputDecoration(
                         labelText: 'Password',
@@ -173,9 +311,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         ),
                         contentPadding: const EdgeInsets.symmetric(vertical: 18),
                       ),
-                      validator: (v) => v != null && v.length < 6
-                          ? 'Min 6 characters'
-                          : null,
+                      validator: _validatePassword,
                     ),
                     const SizedBox(height: 30),
                     SizedBox(
