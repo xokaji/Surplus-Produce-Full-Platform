@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:animations/animations.dart';
 import 'tabs/orders_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/shop_tab.dart';
@@ -24,7 +25,22 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
     ];
 
     return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: tabs),
+      body: PageTransitionSwitcher(
+        duration: const Duration(milliseconds: 280),
+        reverse: false,
+        transitionBuilder: (child, primaryAnimation, secondaryAnimation) {
+          return SharedAxisTransition(
+            animation: primaryAnimation,
+            secondaryAnimation: secondaryAnimation,
+            transitionType: SharedAxisTransitionType.horizontal,
+            child: child,
+          );
+        },
+        child: KeyedSubtree(
+          key: ValueKey<int>(_currentIndex),
+          child: tabs[_currentIndex],
+        ),
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
         height: 72,

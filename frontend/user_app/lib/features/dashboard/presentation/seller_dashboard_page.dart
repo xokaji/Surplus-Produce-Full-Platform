@@ -3,6 +3,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/token_service.dart';
 import '../../admin/data/admin_repository.dart';
 
 class SellerDashboardPage extends StatefulWidget {
@@ -36,6 +37,7 @@ class _SellerDashboardPageState extends State<SellerDashboardPage> {
   }
 
   Future<void> _logout() async {
+    await TokenService.saveLastLogoutMode('seller');
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
     context.go('/login');

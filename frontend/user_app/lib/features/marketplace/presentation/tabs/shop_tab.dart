@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:go_router/go_router.dart';
+import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import '../../application/marketplace_store.dart';
 import '../../domain/marketplace_product.dart';
 import '../widgets/product_card.dart';
@@ -16,8 +19,20 @@ class MarketplaceShopTab extends StatefulWidget {
 class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   final _store = MarketplaceStore.instance;
   final _searchController = TextEditingController();
+  final _bannerController = PageController(viewportFraction: 0.92);
 
   final List<String> _categorySlots = const ['Fruits', 'Vegetables', 'Bakery'];
+  final List<String> _bannerTitles = const [
+    'Shop Now',
+    'Fresh Drops',
+    'Best Value',
+  ];
+  final List<String> _bannerSubtitles = const [
+    'Fresh surplus at better prices.',
+    'Discover newly listed produce today.',
+    'Popular daily picks with fast checkout.',
+  ];
+
   String _selectedCategory = 'Fruits';
   ProductSort _selectedSort = ProductSort.featured;
   bool _inStockOnly = false;
@@ -26,6 +41,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   @override
   void dispose() {
     _searchController.dispose();
+    _bannerController.dispose();
     super.dispose();
   }
 
@@ -125,10 +141,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
       animation: _store,
       builder: (context, _) {
         final visible = _filteredProducts();
-        final trending = [...visible]
-          ..sort((a, b) => b.rating.compareTo(a.rating));
-        final popular = [...visible]
-          ..sort((a, b) => a.price.compareTo(b.price));
+        final trending = [...visible]..sort((a, b) => b.rating.compareTo(a.rating));
+        final popular = [...visible]..sort((a, b) => a.price.compareTo(b.price));
 
         return SafeArea(
           child: CustomScrollView(
@@ -212,62 +226,89 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 14),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF1B5E20), Color(0xFF2E7D32)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                    ],
+                  ).animate().fadeIn(duration: 260.ms).slideY(begin: -0.05),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 140,
+                  child: PageView.builder(
+                    controller: _bannerController,
+                  itemCount: _bannerTitles.length,
+                    itemBuilder: (context, index) {
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 2, 8, 0),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF1B5E20), Color(0xFF2E7D32)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _bannerTitles[index],
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _bannerSubtitles[index],
+                                      style: const TextStyle(color: Colors.white70),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              FilledButton(
+                                onPressed: () {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Deals loaded')),
+                                  );
+                                },
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  foregroundColor: const Color(0xFF1B5E20),
+                                ),
+                                child: const Text('Shop Now'),
+                              ),
+                            ],
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            const Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Shop Now',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  SizedBox(height: 4),
-                                  Text(
-                                    'Fresh surplus at better prices.',
-                                    style: TextStyle(color: Colors.white70),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            FilledButton(
-                              onPressed: () {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(content: Text('Deals loaded')),
-                                );
-                              },
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: const Color(0xFF1B5E20),
-                              ),
-                              child: const Text('Shop Now'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+                      );
+                    },
+                  ),
+                ).animate().fadeIn(delay: 80.ms, duration: 300.ms),
+              ),
+              SliverToBoxAdapter(
+                child: Center(
+                  child: SmoothPageIndicator(
+                    controller: _bannerController,
+                    count: _bannerTitles.length,
+                    effect: ExpandingDotsEffect(
+                      dotHeight: 7,
+                      dotWidth: 7,
+                      expansionFactor: 3,
+                      activeDotColor: const Color(0xFF1B5E20),
+                      dotColor: Colors.grey.shade400,
+                    ),
                   ),
                 ),
               ),
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                   child: SizedBox(
                     height: 86,
                     child: Row(
@@ -321,7 +362,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         );
                       }).toList(),
                     ),
-                  ),
+                  ).animate().fadeIn(delay: 120.ms, duration: 280.ms),
                 ),
               ),
               SliverToBoxAdapter(
@@ -400,7 +441,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                             ),
                           ],
                         ),
-                      );
+                      ).animate().fadeIn(delay: (index * 70).ms, duration: 240.ms);
                     },
                   ),
                 ),
@@ -416,18 +457,22 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                   ),
                 ),
               ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                sliver: popular.isEmpty
-                    ? const SliverToBoxAdapter(
-                        child: SizedBox(
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                  child: popular.isEmpty
+                      ? const SizedBox(
                           height: 180,
                           child: Center(child: Text('No products found.')),
-                        ),
-                      )
-                    : SliverGrid(
-                        delegate: SliverChildBuilderDelegate(
-                          (context, index) {
+                        )
+                      : MasonryGridView.count(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 2,
+                          itemCount: popular.length.clamp(0, 8),
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          itemBuilder: (context, index) {
                             final item = popular[index];
                             return ProductCard(
                               product: item,
@@ -443,17 +488,10 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                   ),
                                 );
                               },
-                            );
+                            ).animate().fadeIn(delay: (index * 80).ms, duration: 250.ms);
                           },
-                          childCount: popular.length.clamp(0, 8),
                         ),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 10,
-                          mainAxisSpacing: 10,
-                          childAspectRatio: 0.58,
-                        ),
-                      ),
+                ),
               ),
             ],
           ),

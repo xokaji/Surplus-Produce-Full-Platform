@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/services/token_service.dart';
 import '../application/auth_controller.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -134,9 +135,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final requiresRegistration = user['requiresRegistration'] == true;
     final profileCompleted = user['profileCompleted'] == true;
     final lastModeRaw = user['lastActiveMode'];
-    final isSellerMode =
+    final backendSellerMode =
         lastModeRaw == 1 ||
         (lastModeRaw is String && lastModeRaw.toLowerCase() == 'seller');
+    final lastLogoutMode = await TokenService.getLastLogoutMode();
+    final isSellerMode = (lastLogoutMode == 'seller') ||
+        (lastLogoutMode == null && backendSellerMode);
 
     if (requiresRegistration) {
       context.go('/register');

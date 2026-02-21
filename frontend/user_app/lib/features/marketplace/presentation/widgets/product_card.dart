@@ -28,12 +28,14 @@ class ProductCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
+          SizedBox(
+            height: 128,
+            width: double.infinity,
             child: Stack(
               children: [
                 ClipRRect(
                   borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                  child: Positioned.fill(
+                  child: SizedBox.expand(
                     child: Image.network(
                       product.imageUrl,
                       fit: BoxFit.cover,

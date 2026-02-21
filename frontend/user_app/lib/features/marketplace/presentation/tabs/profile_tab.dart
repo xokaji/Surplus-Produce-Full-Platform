@@ -3,6 +3,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/services/token_service.dart';
 import '../../../admin/data/admin_repository.dart';
 import '../../../user/data/user_repository.dart';
 
@@ -49,6 +50,7 @@ class _ProfileTabState extends State<ProfileTab> {
   }
 
   Future<void> _logout() async {
+    await TokenService.saveLastLogoutMode('buyer');
     await FirebaseAuth.instance.signOut();
     if (!mounted) return;
     context.go('/login');
