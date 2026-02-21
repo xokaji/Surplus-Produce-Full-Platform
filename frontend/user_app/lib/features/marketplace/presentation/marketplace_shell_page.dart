@@ -1,0 +1,41 @@
+import 'package:flutter/material.dart';
+import 'tabs/orders_tab.dart';
+import 'tabs/profile_tab.dart';
+import 'tabs/shop_tab.dart';
+import 'wishlist_page.dart';
+
+class MarketplaceShellPage extends StatefulWidget {
+  const MarketplaceShellPage({super.key});
+
+  @override
+  State<MarketplaceShellPage> createState() => _MarketplaceShellPageState();
+}
+
+class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
+  int _currentIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    const tabs = [
+      MarketplaceShopTab(),
+      OrdersTab(),
+      WishlistView(),
+      ProfileTab(),
+    ];
+
+    return Scaffold(
+      body: IndexedStack(index: _currentIndex, children: tabs),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        height: 72,
+        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'Shop'),
+          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'Orders'),
+          NavigationDestination(icon: Icon(Icons.favorite_border), label: 'Wishlist'),
+          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+        ],
+      ),
+    );
+  }
+}

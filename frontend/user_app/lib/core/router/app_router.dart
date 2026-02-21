@@ -4,6 +4,8 @@ import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/register_page.dart';
 import '../../features/dashboard/presentation/buyer_dashboard_page.dart';
 import '../../features/dashboard/presentation/seller_dashboard_page.dart';
+import '../../features/marketplace/presentation/cart_page.dart';
+import '../../features/marketplace/presentation/wishlist_page.dart';
 import '../../features/profile/presentation/buyer_profile_page.dart';
 import '../../features/seller/presentation/seller_store_page.dart';
 
@@ -24,6 +26,11 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/dashboard/seller',
       builder: (context, state) => const SellerDashboardPage(),
+    ),
+    GoRoute(path: '/marketplace/cart', builder: (context, state) => const CartPage()),
+    GoRoute(
+      path: '/marketplace/wishlist',
+      builder: (context, state) => const WishlistPage(),
     ),
     GoRoute(
       path: '/seller/create-store',
