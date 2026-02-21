@@ -17,7 +17,7 @@ namespace SurplusPlatformApi.src.Application.Services
             return await _userRepository.GetByFirebaseUidAsync(firebaseUid);
         }
 
-        public async Task<User> CompleteProfileAsync(string firebaseUid, string name, string role)
+        public async Task<User> CompleteProfileAsync(string firebaseUid, string name)
         {
             var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid);
 
@@ -25,7 +25,6 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new Exception("User not found");
 
             user.Name = name;
-            user.Role = role;
             user.ProfileCompleted = true;
 
             await _userRepository.UpdateAsync(user);

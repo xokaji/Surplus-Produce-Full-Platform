@@ -54,6 +54,36 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("Produce");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SellerStore", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BusinessDetails")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("StoreName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SellerStores");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -74,6 +104,9 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<bool>("IsSuspended")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("LastActiveMode")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");
@@ -85,13 +118,25 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<bool>("ProfileCompleted")
                         .HasColumnType("boolean");
 
-                    b.Property<string>("Role")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.HasKey("Id");
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SellerStore", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithMany("SellerStores")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
+                {
+                    b.Navigation("SellerStores");
                 });
 #pragma warning restore 612, 618
         }

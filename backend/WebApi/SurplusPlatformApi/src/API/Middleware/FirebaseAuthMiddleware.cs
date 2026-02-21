@@ -54,6 +54,8 @@ namespace SurplusPlatformApi.src.API.Middleware
 
                 decodedToken.Claims.TryGetValue("email", out var emailClaim);
                 var email = emailClaim?.ToString() ?? "";
+                decodedToken.Claims.TryGetValue("role", out var roleClaim);
+                var role = roleClaim?.ToString();
 
                 var firebaseUid = decodedToken.Uid;
 
@@ -91,9 +93,13 @@ namespace SurplusPlatformApi.src.API.Middleware
                 {
                     new Claim(ClaimTypes.NameIdentifier, firebaseUid),
                     new Claim(ClaimTypes.Email, email),
-                    new Claim(ClaimTypes.Role, user.Role ?? "Buyer"),
                     new Claim("UserId", user.Id.ToString())
                 };
+                
+                if (!string.IsNullOrWhiteSpace(role))
+                {
+                    claims.Add(new Claim(ClaimTypes.Role, role));
+                }
 
                 var identity = new ClaimsIdentity(claims, "Firebase");
                 context.User = new ClaimsPrincipal(identity);

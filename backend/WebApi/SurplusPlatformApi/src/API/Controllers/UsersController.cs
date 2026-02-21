@@ -38,12 +38,14 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (user.IsSuspended)
                 return Forbid();
 
+            var hasSellerStore = user.SellerStores?.Any(s => s.Status == Domain.Enums.SellerStatus.Approved) == true;
+
             return Ok(new
             {
                 requiresRegistration = false,
                 profileCompleted = user.ProfileCompleted,
-                role = user.Role,
-                user
+                hasSellerStore,
+                lastActiveMode = user.LastActiveMode
             });
         }
 
@@ -63,7 +65,6 @@ namespace SurplusPlatformApi.src.API.Controllers
                 Email = email,
                 Name = dto.Name,
                 Phone = dto.Phone,
-                Role = dto.Role
             };
 
             await _userService.CreateUserAsync(user);
@@ -80,7 +81,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (string.IsNullOrEmpty(firebaseUid))
                 return Unauthorized();
 
-            var user = await _userService.CompleteProfileAsync(firebaseUid, dto.Name, dto.Role);
+            var user = await _userService.CompleteProfileAsync(firebaseUid, dto.Name);
 
             if (user == null)
                 return NotFound();
@@ -88,29 +89,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(user);
         }
 
+        
 
-        // Admin - Get All Users
-        [HttpGet]
-        public async Task<IActionResult> GetAllUsers()
-        {
-            var users = await _userService.GetAllUsersAsync();
-            return Ok(users);
-        }
-
-        // Admin - Suspend
-        [HttpPut("suspend/{id}")]
-        public async Task<IActionResult> Suspend(Guid id)
-        {
-            await _userService.SuspendUserAsync(id);
-            return Ok("User suspended");
-        }
-
-        // Admin - Activate
-        [HttpPut("activate/{id}")]
-        public async Task<IActionResult> Activate(Guid id)
-        {
-            await _userService.ActivateUserAsync(id);
-            return Ok("User activated");
-        }
     }
 }

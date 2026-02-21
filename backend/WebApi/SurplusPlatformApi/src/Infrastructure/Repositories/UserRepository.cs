@@ -19,6 +19,7 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
 
         public async Task<User> GetByFirebaseUidAsync(string firebaseUid)
             => await _context.Users
+                .Include(u => u.SellerStores)
                 .FirstOrDefaultAsync(u => u.FirebaseUid == firebaseUid);
 
         public async Task<List<User>> GetAllAsync()

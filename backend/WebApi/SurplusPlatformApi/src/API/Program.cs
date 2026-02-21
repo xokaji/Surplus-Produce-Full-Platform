@@ -1,6 +1,8 @@
 using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using SurplusPlatformApi.src.API.Auth;
 using SurplusPlatformApi.src.API.Middleware;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Application.Services;
@@ -28,6 +30,8 @@ namespace SurplusPlatformApi.src.API
             builder.Services.AddScoped<IUserService, UserService>();
             builder.Services.AddScoped<IProduceRepository, ProduceRepository>();
             builder.Services.AddScoped<IProduceService, ProduceService>();
+            builder.Services.AddScoped<IAdminRepository, AdminRepository>();
+            builder.Services.AddScoped<IAdminService, AdminService>();
 
             // Add ML services to the container
             builder.Services.AddHttpClient<IMlPredictionClient, MlPredictionClient>(client =>
@@ -58,6 +62,17 @@ namespace SurplusPlatformApi.src.API
             });
 
             builder.Services.AddControllers();
+            builder.Services
+                .AddAuthentication(options =>
+                {
+                    options.DefaultAuthenticateScheme = "Firebase";
+                    options.DefaultChallengeScheme = "Firebase";
+                    options.DefaultForbidScheme = "Firebase";
+                })
+                .AddScheme<AuthenticationSchemeOptions, FirebasePassthroughAuthHandler>(
+                    "Firebase",
+                    _ => { }
+                );
 
             var app = builder.Build();
 
@@ -68,6 +83,7 @@ namespace SurplusPlatformApi.src.API
             app.UseHttpsRedirection();
 
             app.UseMiddleware<FirebaseAuthMiddleware>();
+            app.UseAuthentication();
 
             app.UseAuthorization();
 

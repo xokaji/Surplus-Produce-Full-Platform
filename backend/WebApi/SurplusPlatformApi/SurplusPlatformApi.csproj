@@ -40,7 +40,6 @@
     <Folder Include="tests\" />
     <Folder Include="src\Application\Validators\" />
     <Folder Include="src\Application\UseCases\" />
-    <Folder Include="src\Domain\Enums\" />
     <Folder Include="src\Domain\ValuesObjects\" />
     <Folder Include="src\Shared\" />
   </ItemGroup>

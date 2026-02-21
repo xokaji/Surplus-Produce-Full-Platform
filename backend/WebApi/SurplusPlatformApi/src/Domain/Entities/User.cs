@@ -1,4 +1,6 @@
-﻿namespace SurplusPlatformApi.src.Domain.Entities
+﻿using SurplusPlatformApi.src.Domain.Enums;
+
+namespace SurplusPlatformApi.src.Domain.Entities
 {
     public class User
     {
@@ -10,13 +12,18 @@
 
         public string Email { get; set; }
 
-        public string Role { get; set; } // Grower, Buyer, Admin
         public string Phone { get; set; }
 
         public bool ProfileCompleted { get; set; }
 
         public bool IsSuspended { get; set; }
 
+        public UserMode LastActiveMode { get; set; } = UserMode.Buyer;
+        // Buyer or Seller
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+        // Navigation
+        public ICollection<SellerStore> SellerStores { get; set; } = new List<SellerStore>();
     }
 }
