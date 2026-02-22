@@ -25,6 +25,7 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
     ];
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       body: PageTransitionSwitcher(
         duration: const Duration(milliseconds: 280),
         reverse: false,
@@ -42,14 +43,30 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
         ),
       ),
       bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0x1F0F766E),
+        shadowColor: const Color(0x120F172A),
+        surfaceTintColor: Colors.transparent,
         selectedIndex: _currentIndex,
         height: 72,
         onDestinationSelected: (index) => setState(() => _currentIndex = index),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.storefront_outlined), label: 'Shop'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.favorite_border), label: 'Wishlist'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.storefront_outlined),
+            label: 'Shop',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.favorite_border),
+            label: 'Wishlist',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
         ],
       ),
     );

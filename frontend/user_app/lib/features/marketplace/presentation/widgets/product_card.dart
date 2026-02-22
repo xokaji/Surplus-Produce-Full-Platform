@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/ui/premium_widgets.dart';
 import '../../domain/marketplace_product.dart';
 
 class ProductCard extends StatelessWidget {
@@ -19,12 +20,8 @@ class ProductCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
+    return PremiumSurfaceCard(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -34,13 +31,15 @@ class ProductCard extends StatelessWidget {
             child: Stack(
               children: [
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(16),
+                  ),
                   child: SizedBox.expand(
                     child: Image.network(
                       product.imageUrl,
                       fit: BoxFit.cover,
                       errorBuilder: (_, _, _) => Container(
-                        color: const Color(0xFFE8F5E9),
+                        color: const Color(0xFFE2E8F0),
                         child: const Center(
                           child: Icon(Icons.image_not_supported_outlined),
                         ),
@@ -53,9 +52,12 @@ class ProductCard extends StatelessWidget {
                     left: 8,
                     top: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1B5E20),
+                        color: const Color(0xFF0F766E),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: const Text(
@@ -80,8 +82,12 @@ class ProductCard extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        wishlisted ? Icons.favorite : Icons.favorite_border,
-                        color: wishlisted ? Colors.red : Colors.black54,
+                        wishlisted
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: wishlisted
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF475569),
                         size: 18,
                       ),
                     ),
@@ -107,7 +113,10 @@ class ProductCard extends StatelessWidget {
                 const SizedBox(width: 2),
                 Text(
                   '${product.rating}',
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
@@ -126,7 +135,7 @@ class ProductCard extends StatelessWidget {
             child: Text(
               'LKR ${product.price.toStringAsFixed(2)} / ${product.unit}',
               style: const TextStyle(
-                color: Color(0xFF1B5E20),
+                color: Color(0xFF0F766E),
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -147,12 +156,15 @@ class ProductCard extends StatelessWidget {
               child: ElevatedButton(
                 onPressed: product.inStock ? onAddToCartTap : null,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF1B5E20),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
                 child: Text(
-                  quantityInCart > 0 ? 'Add More ($quantityInCart)' : 'Add to Cart',
+                  quantityInCart > 0
+                      ? 'Add More ($quantityInCart)'
+                      : 'Add to Cart',
                   style: const TextStyle(color: Colors.white),
                 ),
               ),

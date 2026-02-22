@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/services/token_service.dart';
+import '../../../../core/ui/app_spacing.dart';
+import '../../../../core/ui/premium_widgets.dart';
 import '../../../admin/data/admin_repository.dart';
 import '../../../user/data/user_repository.dart';
 
@@ -39,9 +41,9 @@ class _ProfileTabState extends State<ProfileTab> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Switch mode failed: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Switch mode failed: $e')));
     } finally {
       if (mounted) {
         setState(() => _switching = false);
@@ -60,48 +62,36 @@ class _ProfileTabState extends State<ProfileTab> {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: pagePadding(context),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Profile',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+            const PremiumSectionTitle(
+              title: 'Profile',
+              subtitle: 'Manage your account and mode preferences',
             ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.grey.shade300),
-              ),
-              child: const Column(
+            const SizedBox(height: AppSpacing.md),
+            const PremiumSurfaceCard(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Buyer Account', style: TextStyle(fontWeight: FontWeight.bold)),
-                  SizedBox(height: 6),
+                  Text(
+                    'Buyer Account',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 8),
                   Text('Manage your buying experience and account settings.'),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _switching ? null : _switchToSeller,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1B5E20),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              icon: _switching
-                  ? const SizedBox(
-                      height: 14,
-                      width: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.storefront_outlined),
-              label: const Text('Switch to Seller Mode'),
+            const SizedBox(height: AppSpacing.md),
+            PremiumPrimaryButton(
+              onPressed: _switchToSeller,
+              isLoading: _switching,
+              leading: const Icon(Icons.storefront_outlined, size: 18),
+              label: 'Switch to Seller Mode',
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: AppSpacing.xs),
             OutlinedButton.icon(
               onPressed: () => context.go('/profile/buyer'),
               icon: const Icon(Icons.person_outline),

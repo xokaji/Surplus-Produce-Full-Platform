@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../core/ui/app_spacing.dart';
+import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
 
 class CartPage extends StatelessWidget {
@@ -9,6 +11,7 @@ class CartPage extends StatelessWidget {
     final store = MarketplaceStore.instance;
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(title: const Text('My Cart')),
       body: AnimatedBuilder(
         animation: store,
@@ -27,19 +30,13 @@ class CartPage extends StatelessWidget {
             children: [
               Expanded(
                 child: ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  padding: pagePadding(context),
                   itemCount: items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 12),
+                  separatorBuilder: (_, _) => const SizedBox(height: 16),
                   itemBuilder: (context, index) {
                     final item = items[index];
                     final qty = store.cartQuantity(item.id);
-                    return Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
+                    return PremiumSurfaceCard(
                       child: Row(
                         children: [
                           Expanded(
@@ -48,10 +45,14 @@ class CartPage extends StatelessWidget {
                               children: [
                                 Text(
                                   item.title,
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                                 const SizedBox(height: 4),
-                                Text('LKR ${item.price.toStringAsFixed(2)} / ${item.unit}'),
+                                Text(
+                                  'LKR ${item.price.toStringAsFixed(2)} / ${item.unit}',
+                                ),
                               ],
                             ),
                           ),
@@ -70,16 +71,22 @@ class CartPage extends StatelessWidget {
                   },
                 ),
               ),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: Colors.grey.shade300)),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  pagePadding(context).left,
+                  0,
+                  pagePadding(context).right,
+                  AppSpacing.md,
                 ),
-                child: Text(
-                  'Total: LKR ${total.toStringAsFixed(2)}',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                child: PremiumSurfaceCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Text(
+                    'Total: LKR ${total.toStringAsFixed(2)}',
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
                 ),
               ),
             ],
