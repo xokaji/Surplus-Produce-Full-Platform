@@ -1,18 +1,38 @@
-﻿namespace SurplusPlatformApi.src.Domain.Entities
+using SurplusPlatformApi.src.Domain.Enums;
+
+namespace SurplusPlatformApi.src.Domain.Entities
 {
     public class Produce
     {
         public Guid Id { get; set; }
 
-        public string Type { get; set; } = string.Empty;
+        public Guid SellerStoreId { get; set; }
+        public SellerStore SellerStore { get; set; } = null!;
 
-        public double Quantity { get; set; }
+        public string Title { get; set; } = string.Empty;
+        public string Description { get; set; } = string.Empty;
+        public ProduceCategory Category { get; set; }
+        public string? SubType { get; set; }
+
+        public decimal Price { get; set; }
+        public UnitType Unit { get; set; }
+        public double StockQuantity { get; set; }
 
         public DateTime ExpiryDate { get; set; }
+        public DateTime? HarvestDate { get; set; }
 
-        public string Status { get; set; } = "Available"; // Default value
+        public bool IsOrganic { get; set; }
+        public string MainImageUrl { get; set; } = string.Empty;
+        public string[] GalleryImageUrls { get; set; } = Array.Empty<string>();
 
-        public string UserId { get; set; } = string.Empty;
+        public ProduceVisibilityStatus VisibilityStatus { get; set; } = ProduceVisibilityStatus.Draft;
+
+        public decimal AverageRating { get; set; }
+        public int ReviewCount { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+        public ICollection<Review> Reviews { get; set; } = new List<Review>();
     }
 }

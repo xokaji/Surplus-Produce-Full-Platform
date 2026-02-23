@@ -30,6 +30,10 @@ namespace SurplusPlatformApi.src.API
             builder.Services.AddScoped<IUserService, UserService>();
             builder.Services.AddScoped<IProduceRepository, ProduceRepository>();
             builder.Services.AddScoped<IProduceService, ProduceService>();
+            builder.Services.AddScoped<ISellerStoreRepository, SellerStoreRepository>();
+            builder.Services.AddScoped<ISellerService, SellerService>();
+            builder.Services.AddScoped<IReviewRepository, ReviewRepository>();
+            builder.Services.AddScoped<IReviewService, ReviewService>();
             builder.Services.AddScoped<IAdminRepository, AdminRepository>();
             builder.Services.AddScoped<IAdminService, AdminService>();
 

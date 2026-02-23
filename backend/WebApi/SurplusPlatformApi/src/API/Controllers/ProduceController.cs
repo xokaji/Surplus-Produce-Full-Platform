@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
@@ -19,14 +19,29 @@ namespace SurplusPlatformApi.src.API.Controllers
         }
 
         [HttpPost]
-        public async Task<IActionResult> Create(AddProduceRequest request)
+        public async Task<IActionResult> Create([FromBody] AddProduceRequest request)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
 
-            var result = await _produceService.AddProduceAsync(request, userId);
-
-            return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+            try
+            {
+                var result = await _produceService.AddProduceAsync(request, firebaseUid);
+                return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         [HttpGet]
@@ -35,13 +50,12 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(await _produceService.GetAllAsync());
         }
 
-        [HttpGet("{id}")]
+        [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {
             try
             {
-                var result = await _produceService.GetByIdAsync(id);
-                return Ok(result);
+                return Ok(await _produceService.GetByIdAsync(id));
             }
             catch (KeyNotFoundException ex)
             {
@@ -49,35 +63,81 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
-
-
         [HttpGet("my")]
         public async Task<IActionResult> GetMyProduce()
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
 
-            return Ok(await _produceService.GetSellerProduceAsync(userId));
+            try
+            {
+                return Ok(await _produceService.GetSellerProduceAsync(firebaseUid));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
-        [HttpPut("{id}")]
-        public async Task<IActionResult> Update(Guid id, UpdateProduceRequest request)
+        [HttpPut("{id:guid}")]
+        public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProduceRequest request)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
 
-            await _produceService.UpdateProduceAsync(id, request, userId);
-            return Ok(new { message = "Updated successfully NOw" });
+            try
+            {
+                await _produceService.UpdateProduceAsync(id, request, firebaseUid);
+                return Ok(new { message = "Produce updated successfully." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
-        [HttpDelete("{id}")]
+        [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id)
         {
-            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
 
-            await _produceService.DeleteProduceAsync(id, userId);
-            return Ok(new { message = "Deleted successfully" });
+            try
+            {
+                await _produceService.DeleteProduceAsync(id, firebaseUid);
+                return Ok(new { message = "Produce deleted successfully." });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
     }
 }

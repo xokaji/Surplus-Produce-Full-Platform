@@ -28,30 +28,106 @@ namespace SurplusPlatformApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<decimal>("AverageRating")
+                        .HasColumnType("numeric(3,2)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
 
                     b.Property<DateTime>("ExpiryDate")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<double>("Quantity")
+                    b.PrimitiveCollection<string[]>("GalleryImageUrls")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<DateTime?>("HarvestDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsOrganic")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("MainImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<int>("ReviewCount")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("SellerStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<double>("StockQuantity")
                         .HasColumnType("double precision");
 
-                    b.Property<string>("Status")
+                    b.Property<string>("SubType")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("Type")
+                    b.Property<string>("Unit")
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<string>("UserId")
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("VisibilityStatus")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
 
-                    b.ToTable("Produce");
+                    b.HasIndex("SellerStoreId");
+
+                    b.ToTable("Produces");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Review", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProduceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Rating")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(5);
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ProduceId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("Reviews");
                 });
 
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SellerStore", b =>
@@ -60,11 +136,10 @@ namespace SurplusPlatformApi.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<string>("BusinessAddress")
-                        .IsRequired()
+                    b.Property<string>("BusinessRegistration")
                         .HasColumnType("text");
 
-                    b.Property<string>("BusinessPhone")
+                    b.Property<string>("BusinessType")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -79,23 +154,63 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<int>("Status")
-                        .HasColumnType("integer");
+                    b.Property<string>("District")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<bool>("FoodSafetyAgreementAccepted")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("GoogleMapsPin")
+                        .HasColumnType("text");
+
+                    b.Property<string>("NicNumber")
+                        .HasColumnType("text");
+
+                    b.Property<string>("OwnerFullName")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StoreBannerImageUrl")
+                        .HasColumnType("text");
 
                     b.Property<string>("StoreDescription")
                         .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("StoreLogoUrl")
                         .HasColumnType("text");
 
                     b.Property<string>("StoreName")
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("StreetAddress")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId")
+                        .IsUnique();
 
                     b.ToTable("SellerStores");
                 });
@@ -155,6 +270,36 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.SellerStore", "SellerStore")
+                        .WithMany("Produces")
+                        .HasForeignKey("SellerStoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SellerStore");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Review", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Produce", "Produce")
+                        .WithMany("Reviews")
+                        .HasForeignKey("ProduceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithMany("Reviews")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Produce");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SellerStore", b =>
                 {
                     b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
@@ -166,8 +311,20 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
+                {
+                    b.Navigation("Reviews");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SellerStore", b =>
+                {
+                    b.Navigation("Produces");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
                 {
+                    b.Navigation("Reviews");
+
                     b.Navigation("SellerStores");
                 });
 #pragma warning restore 612, 618

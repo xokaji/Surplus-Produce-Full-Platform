@@ -1,11 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 using SurplusPlatformApi.src.Application.DTOs;
-using SurplusPlatformApi.src.Domain.Entities;
-using SurplusPlatformApi.src.Domain.Enums;
-using SurplusPlatformApi.src.Infrastructure.Persistence;
+using SurplusPlatformApi.src.Application.Interfaces;
+using System.Security.Claims;
 
 namespace SurplusPlatformApi.src.API.Controllers
 {
@@ -14,115 +11,140 @@ namespace SurplusPlatformApi.src.API.Controllers
     [ApiController]
     public class SellerController : ControllerBase
     {
-        private readonly AppDbContext _context;
+        private readonly ISellerService _sellerService;
 
-        public SellerController(AppDbContext context)
+        public SellerController(ISellerService sellerService)
         {
-            _context = context;
+            _sellerService = sellerService;
         }
 
         [HttpPost("create-store")]
         public async Task<IActionResult> CreateStore([FromBody] CreateSellerDto dto)
         {
-            var userId = Guid.Parse(User.FindFirst("UserId").Value);
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
 
-            var store = new SellerStore
+            try
             {
-                UserId = userId,
-                StoreName = dto.StoreName,
-                StoreDescription = dto.StoreDescription,
-                BusinessPhone = dto.BusinessPhone,
-                BusinessAddress = dto.BusinessAddress,
-                City = dto.City,
-                Country = dto.Country
-            };
-
-            _context.SellerStores.Add(store);
-            await _context.SaveChangesAsync();
-
-            return Ok(new
+                var store = await _sellerService.CreateStoreAsync(firebaseUid, dto);
+                return Ok(store);
+            }
+            catch (ArgumentException ex)
             {
-                id = store.Id,
-                userId = store.UserId,
-                storeName = store.StoreName,
-                storeDescription = dto.StoreDescription,
-                businessPhone = dto.BusinessPhone,
-                businessAddress = dto.BusinessAddress,
-                city = dto.City,
-                country = dto.Country,
-                status = store.Status.ToString(),
-                createdAt = store.CreatedAt
-            });
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("my-store")]
+        public async Task<IActionResult> GetMyStore()
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                var store = await _sellerService.GetMyStoreAsync(firebaseUid);
+                return Ok(store);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
+        [HttpPut("my-store")]
+        public async Task<IActionResult> UpdateMyStore([FromBody] UpdateSellerStoreDto dto)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                var store = await _sellerService.UpdateMyStoreAsync(firebaseUid, dto);
+                return Ok(store);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
+        [HttpPut("my-store/resubmit")]
+        public async Task<IActionResult> ResubmitStore()
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                var store = await _sellerService.ResubmitMyStoreAsync(firebaseUid);
+                return Ok(store);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
 
         [Authorize(Roles = "Admin")]
         [HttpGet("stores")]
         public async Task<IActionResult> GetStores([FromQuery] string? status = null)
         {
-            var query = _context.SellerStores.AsQueryable();
-
-            if (!string.IsNullOrWhiteSpace(status) &&
-                Enum.TryParse<SellerStatus>(status, true, out var parsedStatus))
+            try
             {
-                query = query.Where(s => s.Status == parsedStatus);
+                var stores = await _sellerService.GetStoresAsync(status);
+                return Ok(stores);
             }
-
-            var stores = await query
-                .OrderByDescending(s => s.CreatedAt)
-                .Select(s => new
-                {
-                    id = s.Id,
-                    userId = s.UserId,
-                    storeName = s.StoreName,
-                    storeDescription = s.StoreDescription,
-                    businessPhone = s.BusinessPhone,
-                    businessAddress = s.BusinessAddress,
-                    city = s.City,
-                    country = s.Country,
-                    status = s.Status.ToString(),
-                    createdAt = s.CreatedAt
-                })
-                .ToListAsync();
-
-            return Ok(stores);
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPut("stores/{id:guid}/approve")]
         public async Task<IActionResult> ApproveStore(Guid id)
         {
-            var store = await _context.SellerStores.FindAsync(id);
-            if (store == null)
-                return NotFound(new { message = "Store not found" });
-
-            store.Status = SellerStatus.Approved;
-            await _context.SaveChangesAsync();
-
-            return Ok(new
+            try
             {
-                message = "Store approved",
-                id = store.Id,
-                status = store.Status.ToString()
-            });
+                var store = await _sellerService.ApproveStoreAsync(id);
+                return Ok(store);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
 
         [Authorize(Roles = "Admin")]
         [HttpPut("stores/{id:guid}/reject")]
         public async Task<IActionResult> RejectStore(Guid id)
         {
-            var store = await _context.SellerStores.FindAsync(id);
-            if (store == null)
-                return NotFound(new { message = "Store not found" });
-
-            store.Status = SellerStatus.Rejected;
-            await _context.SaveChangesAsync();
-
-            return Ok(new
+            try
             {
-                message = "Store rejected",
-                id = store.Id,
-                status = store.Status.ToString()
-            });
+                var store = await _sellerService.RejectStoreAsync(id);
+                return Ok(store);
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
     }
 }
