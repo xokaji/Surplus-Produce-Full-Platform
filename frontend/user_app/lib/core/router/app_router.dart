@@ -36,5 +36,15 @@ final appRouter = GoRouter(
       path: '/seller/create-store',
       builder: (context, state) => const SellerStorePage(),
     ),
+    GoRoute(
+      path: '/seller/create-store/details',
+      builder: (context, state) {
+        final data = state.extra;
+        if (data is! SellerStorePageOneData) {
+          return const SellerStorePage();
+        }
+        return SellerStoreDetailsPage(stepOneData: data);
+      },
+    ),
   ],
 );

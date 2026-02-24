@@ -27,10 +27,19 @@ class _ProfileTabState extends State<ProfileTab> {
     try {
       await _adminRepository.switchMode('Seller');
       final user = await _userRepository.getCurrentUser();
+      final userKey = UserRepository.extractUserStorageKey(user);
+      final localHasSellerStore = await TokenService.getHasSellerStoreCreated(
+        userKey: userKey,
+      );
       if (!mounted) return;
 
-      final hasSellerStore = user['hasSellerStore'] == true;
-      final profileCompleted = user['profileCompleted'] == true;
+      final hasSellerStoreFromApi = UserRepository.extractHasSellerStore(user);
+      final hasSellerStore = hasSellerStoreFromApi || localHasSellerStore;
+      final profileCompleted = UserRepository.extractProfileCompleted(user);
+
+      if (hasSellerStoreFromApi && !localHasSellerStore) {
+        await TokenService.saveHasSellerStoreCreated(true, userKey: userKey);
+      }
 
       if (!profileCompleted) {
         context.go('/profile/buyer');

@@ -4,6 +4,7 @@ class TokenService {
   static final _storage = FlutterSecureStorage();
   static const _key = "auth_token";
   static const _lastLogoutModeKey = "last_logout_mode";
+  static const _hasSellerStoreCreatedKey = "has_seller_store_created";
 
   static Future<void> saveToken(String token) async {
     await _storage.write(key: _key, value: token);
@@ -23,5 +24,37 @@ class TokenService {
 
   static Future<String?> getLastLogoutMode() async {
     return await _storage.read(key: _lastLogoutModeKey);
+  }
+
+  static Future<void> saveHasSellerStoreCreated(
+    bool value, {
+    String? userKey,
+  }) async {
+    final serialized = value ? 'true' : 'false';
+    await _storage.write(key: _hasSellerStoreCreatedKey, value: serialized);
+    if (userKey != null && userKey.trim().isNotEmpty) {
+      await _storage.write(key: _sellerStoreKey(userKey), value: serialized);
+    }
+  }
+
+  static Future<bool> getHasSellerStoreCreated({String? userKey}) async {
+    if (userKey != null && userKey.trim().isNotEmpty) {
+      final scopedValue = await _storage.read(key: _sellerStoreKey(userKey));
+      if (scopedValue == 'true') return true;
+    }
+    final globalValue = await _storage.read(key: _hasSellerStoreCreatedKey);
+    return globalValue == 'true';
+  }
+
+  static String _sellerStoreKey(String? userKey) {
+    if (userKey == null || userKey.trim().isEmpty) {
+      return _hasSellerStoreCreatedKey;
+    }
+
+    final normalized = userKey
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_\-]'), '_');
+    return '${_hasSellerStoreCreatedKey}_$normalized';
   }
 }
