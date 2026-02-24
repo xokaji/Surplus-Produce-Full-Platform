@@ -38,7 +38,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (user.IsSuspended)
                 return Forbid();
 
-            var hasSellerStore = user.SellerStores?.Any(s => s.Status == Domain.Enums.SellerStatus.Approved) == true;
+            var hasSellerStore = user.SellerStores?.Any() == true;
 
             return Ok(new
             {
