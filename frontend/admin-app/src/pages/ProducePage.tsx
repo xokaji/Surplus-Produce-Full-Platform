@@ -1,13 +1,18 @@
 import {
   Button,
+  Descriptions,
+  Drawer,
   Form,
+  Image,
   Input,
   InputNumber,
   Modal,
   Popconfirm,
   Select,
+  Space,
   Switch,
   Table,
+  Tag,
   Typography,
   message,
 } from 'antd'
@@ -74,9 +79,29 @@ export function ProducePage() {
   })
 
   const [editing, setEditing] = useState<Produce | null>(null)
+  const [selected, setSelected] = useState<Produce | null>(null)
   const [form] = Form.useForm<UpdateProduceRequest & { galleryCsv?: string }>()
 
   const data = useMemo(() => produceQuery.data ?? [], [produceQuery.data])
+
+  const openEdit = (p: Produce) => {
+    setEditing(p)
+    form.setFieldsValue({
+      title: p.title,
+      description: p.description,
+      category: p.category,
+      subType: p.subType ?? undefined,
+      price: p.price,
+      unit: p.unit,
+      stockQuantity: p.stockQuantity,
+      expiryDate: p.expiryDate,
+      harvestDate: p.harvestDate ?? undefined,
+      isOrganic: p.isOrganic,
+      mainImageUrl: p.mainImageUrl,
+      visibilityStatus: p.visibilityStatus,
+      galleryCsv: (p.galleryImageUrls ?? []).join(', '),
+    })
+  }
 
   return (
     <div>
@@ -88,14 +113,42 @@ export function ProducePage() {
         rowKey={(p) => p.id}
         loading={produceQuery.isLoading}
         dataSource={data}
+        scroll={{ x: 1400 }}
+        onRow={(p) => ({
+          onClick: () => setSelected(p),
+        })}
         columns={[
           { title: 'Title', dataIndex: 'title' },
+          {
+            title: 'Store',
+            dataIndex: 'sellerStoreId',
+            render: (v: string) => (v.length > 10 ? `${v.slice(0, 8)}…` : v),
+          },
           { title: 'Price', dataIndex: 'price' },
+          {
+            title: 'Category',
+            dataIndex: 'category',
+            render: (v) => categoryOptions.find((x) => x.value === v)?.label ?? v,
+          },
+          {
+            title: 'Unit',
+            dataIndex: 'unit',
+            render: (v) => unitOptions.find((x) => x.value === v)?.label ?? v,
+          },
           { title: 'Stock', dataIndex: 'stockQuantity' },
+          {
+            title: 'Organic',
+            dataIndex: 'isOrganic',
+            render: (v) => (v ? <Tag color="green">Yes</Tag> : <Tag>No</Tag>),
+          },
           {
             title: 'Visibility',
             dataIndex: 'visibilityStatus',
             render: (v) => visibilityOptions.find((x) => x.value === v)?.label ?? v,
+          },
+          {
+            title: 'Rating',
+            render: (_, p) => `${Number(p.averageRating ?? 0).toFixed(1)} (${p.reviewCount ?? 0})`,
           },
           {
             title: 'Expiry',
@@ -103,27 +156,18 @@ export function ProducePage() {
             render: (v) => new Date(v).toLocaleDateString(),
           },
           {
+            title: 'Created',
+            dataIndex: 'createdAt',
+            render: (v) => new Date(v).toLocaleString(),
+          },
+          {
             title: 'Actions',
             render: (_, p) => (
               <div style={{ display: 'flex', gap: 8 }}>
                 <Button
-                  onClick={() => {
-                    setEditing(p)
-                    form.setFieldsValue({
-                      title: p.title,
-                      description: p.description,
-                      category: p.category,
-                      subType: p.subType ?? undefined,
-                      price: p.price,
-                      unit: p.unit,
-                      stockQuantity: p.stockQuantity,
-                      expiryDate: p.expiryDate,
-                      harvestDate: p.harvestDate ?? undefined,
-                      isOrganic: p.isOrganic,
-                      mainImageUrl: p.mainImageUrl,
-                      visibilityStatus: p.visibilityStatus,
-                      galleryCsv: (p.galleryImageUrls ?? []).join(', '),
-                    })
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openEdit(p)
                   }}
                 >
                   Edit
@@ -132,7 +176,13 @@ export function ProducePage() {
                   title="Delete this produce?"
                   onConfirm={() => deleteMutation.mutate(p.id)}
                 >
-                  <Button danger loading={deleteMutation.isPending}>
+                  <Button
+                    danger
+                    loading={deleteMutation.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                    }}
+                  >
                     Delete
                   </Button>
                 </Popconfirm>
@@ -141,6 +191,89 @@ export function ProducePage() {
           },
         ]}
       />
+
+      <Drawer
+        title="Produce details"
+        width={720}
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        extra={
+          selected ? (
+            <Space>
+              <Button onClick={() => openEdit(selected)}>Edit</Button>
+              <Popconfirm
+                title="Delete this produce?"
+                onConfirm={() => deleteMutation.mutate(selected.id)}
+              >
+                <Button danger loading={deleteMutation.isPending}>
+                  Delete
+                </Button>
+              </Popconfirm>
+            </Space>
+          ) : null
+        }
+      >
+        {selected ? (
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            <Descriptions bordered size="small" column={1}>
+              <Descriptions.Item label="ID">{selected.id}</Descriptions.Item>
+              <Descriptions.Item label="Seller store ID">
+                {selected.sellerStoreId}
+              </Descriptions.Item>
+              <Descriptions.Item label="Title">{selected.title}</Descriptions.Item>
+              <Descriptions.Item label="Description">
+                {selected.description}
+              </Descriptions.Item>
+              <Descriptions.Item label="Category">
+                {categoryOptions.find((x) => x.value === selected.category)?.label ??
+                  selected.category}
+              </Descriptions.Item>
+              <Descriptions.Item label="Sub-type">
+                {selected.subType ?? '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Price">{selected.price}</Descriptions.Item>
+              <Descriptions.Item label="Unit">
+                {unitOptions.find((x) => x.value === selected.unit)?.label ??
+                  selected.unit}
+              </Descriptions.Item>
+              <Descriptions.Item label="Stock quantity">
+                {selected.stockQuantity}
+              </Descriptions.Item>
+              <Descriptions.Item label="Organic">
+                {selected.isOrganic ? 'Yes' : 'No'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Visibility">
+                {visibilityOptions.find((x) => x.value === selected.visibilityStatus)
+                  ?.label ?? selected.visibilityStatus}
+              </Descriptions.Item>
+              <Descriptions.Item label="Expiry">
+                {new Date(selected.expiryDate).toLocaleString()}
+              </Descriptions.Item>
+              <Descriptions.Item label="Harvest">
+                {selected.harvestDate
+                  ? new Date(selected.harvestDate).toLocaleString()
+                  : '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Rating">
+                {Number(selected.averageRating ?? 0).toFixed(1)} ({selected.reviewCount ?? 0}
+                )
+              </Descriptions.Item>
+              <Descriptions.Item label="Created">
+                {new Date(selected.createdAt).toLocaleString()}
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Space wrap>
+              {selected.mainImageUrl && (
+                <Image width={240} src={selected.mainImageUrl} alt="Main" />
+              )}
+              {(selected.galleryImageUrls ?? []).map((url) => (
+                <Image key={url} width={120} src={url} alt="Gallery" />
+              ))}
+            </Space>
+          </Space>
+        ) : null}
+      </Drawer>
 
       <Modal
         title="Edit produce"
