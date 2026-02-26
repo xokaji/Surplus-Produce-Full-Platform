@@ -1,12 +1,14 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/services/token_service.dart';
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/premium_widgets.dart';
 import '../../../admin/data/admin_repository.dart';
+import '../../../seller/data/seller_repository.dart';
 import '../../../user/data/user_repository.dart';
 
 class ProfileTab extends StatefulWidget {
@@ -19,6 +21,7 @@ class ProfileTab extends StatefulWidget {
 class _ProfileTabState extends State<ProfileTab> {
   final _adminRepository = AdminRepository();
   final _userRepository = UserRepository();
+  final _sellerRepository = SellerRepository();
   bool _switching = false;
 
   Future<void> _switchToSeller() async {
@@ -27,7 +30,9 @@ class _ProfileTabState extends State<ProfileTab> {
     try {
       await _adminRepository.switchMode('Seller');
       final user = await _userRepository.getCurrentUser();
-      final userKey = UserRepository.extractUserStorageKey(user);
+      final userKey =
+          UserRepository.extractUserStorageKey(user) ??
+          FirebaseAuth.instance.currentUser?.uid;
       final localHasSellerStore = await TokenService.getHasSellerStoreCreated(
         userKey: userKey,
       );
@@ -43,10 +48,24 @@ class _ProfileTabState extends State<ProfileTab> {
 
       if (!profileCompleted) {
         context.go('/profile/buyer');
-      } else if (hasSellerStore) {
-        context.go('/dashboard/seller');
-      } else {
+      } else if (!hasSellerStore) {
         context.go('/seller/create-store');
+      } else {
+        try {
+          final store = await _sellerRepository.getMyStore();
+          final isApproved = SellerRepository.extractIsApproved(store);
+          if (!mounted) return;
+          context.go(
+            isApproved ? '/dashboard/seller' : '/seller/pending-approval',
+          );
+        } catch (e) {
+          if (!mounted) return;
+          if (e is DioException && e.response?.statusCode == 404) {
+            context.go('/seller/create-store');
+          } else {
+            context.go('/seller/pending-approval');
+          }
+        }
       }
     } catch (e) {
       if (!mounted) return;

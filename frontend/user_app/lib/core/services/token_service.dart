@@ -31,17 +31,24 @@ class TokenService {
     String? userKey,
   }) async {
     final serialized = value ? 'true' : 'false';
-    await _storage.write(key: _hasSellerStoreCreatedKey, value: serialized);
+
+    // IMPORTANT: This flag must be scoped per user. Writing to a global key
+    // causes cross-account leakage where one user's seller-store status affects
+    // another user's onboarding.
     if (userKey != null && userKey.trim().isNotEmpty) {
       await _storage.write(key: _sellerStoreKey(userKey), value: serialized);
+      return;
     }
+
+    await _storage.write(key: _hasSellerStoreCreatedKey, value: serialized);
   }
 
   static Future<bool> getHasSellerStoreCreated({String? userKey}) async {
     if (userKey != null && userKey.trim().isNotEmpty) {
       final scopedValue = await _storage.read(key: _sellerStoreKey(userKey));
-      if (scopedValue == 'true') return true;
+      return scopedValue == 'true';
     }
+
     final globalValue = await _storage.read(key: _hasSellerStoreCreatedKey);
     return globalValue == 'true';
   }

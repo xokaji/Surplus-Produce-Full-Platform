@@ -1,6 +1,8 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/token_service.dart';
 import '../../../core/ui/app_spacing.dart';
@@ -54,6 +56,7 @@ class _SellerStorePageState extends State<SellerStorePage> {
   final _storeBannerImageUrlController = TextEditingController();
   final _phoneNumberController = TextEditingController();
   final _userRepository = UserRepository();
+  final _sellerRepository = SellerRepository();
   SellerBusinessType? _selectedBusinessType;
   bool _checkingExistingStore = true;
 
@@ -66,7 +69,9 @@ class _SellerStorePageState extends State<SellerStorePage> {
   Future<void> _guardExistingSellerStore() async {
     try {
       final user = await _userRepository.getCurrentUser();
-      final userKey = UserRepository.extractUserStorageKey(user);
+      final userKey =
+          UserRepository.extractUserStorageKey(user) ??
+          FirebaseAuth.instance.currentUser?.uid;
       final hasSellerStoreFromApi = UserRepository.extractHasSellerStore(user);
       final localHasSellerStore = await TokenService.getHasSellerStoreCreated(
         userKey: userKey,
@@ -79,7 +84,22 @@ class _SellerStorePageState extends State<SellerStorePage> {
 
       if (!mounted) return;
       if (hasSellerStore) {
-        context.go('/dashboard/seller');
+        try {
+          final store = await _sellerRepository.getMyStore();
+          final isApproved = SellerRepository.extractIsApproved(store);
+          if (!mounted) return;
+          context.go(
+            isApproved ? '/dashboard/seller' : '/seller/pending-approval',
+          );
+        } catch (e) {
+          if (!mounted) return;
+          if (e is DioException && e.response?.statusCode == 404) {
+            // No store exists; keep form accessible.
+          } else {
+            // If we can't verify approval status, default to pending screen.
+            context.go('/seller/pending-approval');
+          }
+        }
         return;
       }
     } catch (_) {
@@ -382,15 +402,21 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
       if (!mounted) return;
       try {
         final user = await _userRepository.getCurrentUser();
-        final userKey = UserRepository.extractUserStorageKey(user);
+        final userKey =
+            UserRepository.extractUserStorageKey(user) ??
+            FirebaseAuth.instance.currentUser?.uid;
         await TokenService.saveHasSellerStoreCreated(true, userKey: userKey);
       } catch (_) {
         await TokenService.saveHasSellerStoreCreated(true);
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Seller store created successfully')),
+        const SnackBar(
+          content: Text(
+            'Store submitted. Please wait until approved by admin panel.',
+          ),
+        ),
       );
-      context.go('/dashboard/seller');
+      context.go('/seller/pending-approval');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(

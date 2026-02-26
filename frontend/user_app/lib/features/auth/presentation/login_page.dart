@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/services/token_service.dart';
+import '../../seller/data/seller_repository.dart';
 import '../application/auth_controller.dart';
 import 'widgets/auth_layout.dart';
 import 'widgets/auth_primary_button.dart';
@@ -156,7 +157,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
 
     if (isSellerMode) {
-      context.go('/dashboard/seller');
+      try {
+        final store = await SellerRepository().getMyStore();
+        final isApproved = SellerRepository.extractIsApproved(store);
+        if (!mounted) return;
+        context.go(
+          isApproved ? '/dashboard/seller' : '/seller/pending-approval',
+        );
+      } catch (e) {
+        if (!mounted) return;
+        if (e is DioException && e.response?.statusCode == 404) {
+          context.go('/seller/create-store');
+        } else {
+          context.go('/seller/pending-approval');
+        }
+      }
     } else {
       context.go('/dashboard/buyer');
     }

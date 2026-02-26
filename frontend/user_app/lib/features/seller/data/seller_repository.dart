@@ -4,6 +4,29 @@ import '../../../core/network/dio_client.dart';
 class SellerRepository {
   final Dio _dio = DioClient.instance;
 
+  Future<Map<String, dynamic>> getMyStore() async {
+    final response = await _dio.get('/seller/my-store');
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  static bool isApprovedStatus(dynamic status) {
+    if (status == null) return false;
+
+    if (status is num) {
+      return status.toInt() == 1;
+    }
+
+    if (status is String) {
+      return status.trim().toLowerCase() == 'approved';
+    }
+
+    return false;
+  }
+
+  static bool extractIsApproved(Map<String, dynamic> store) {
+    return isApprovedStatus(store['status']);
+  }
+
   Future<void> createStore({
     required String storeName,
     String? storeLogoUrl,
