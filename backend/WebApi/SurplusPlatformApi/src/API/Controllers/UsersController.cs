@@ -59,6 +59,15 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (firebaseUid == null)
                 return Unauthorized();
 
+            var existingUser = await _userService.GetCurrentUserAsync(firebaseUid);
+            if (existingUser != null)
+            {
+                if (existingUser.IsSuspended)
+                    return Forbid();
+
+                return Ok(existingUser);
+            }
+
             if (string.IsNullOrWhiteSpace(dto?.Name) || string.IsNullOrWhiteSpace(dto?.Phone))
                 return BadRequest(new { message = "Name and phone are required." });
 

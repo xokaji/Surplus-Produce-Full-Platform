@@ -9,6 +9,7 @@ import {
 } from 'firebase/auth'
 import { Result, message } from 'antd'
 import { getFirebaseAuth } from './firebase'
+import { getMe, registerUser } from '../api/users'
 
 type AuthState = {
   user: User | null
@@ -21,6 +22,19 @@ type AuthState = {
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined)
+
+async function ensureBackendRegistration(idToken: string, email?: string | null) {
+  try {
+    const me = await getMe(idToken)
+    if (!me.requiresRegistration) return
+
+    const name = (email?.split('@')?.[0] ?? 'Admin').trim() || 'Admin'
+    // Backend currently requires non-empty phone; use a placeholder for admin accounts.
+    await registerUser(idToken, { name, phone: '0000000000' })
+  } catch {
+    // Best-effort: don't block auth if registration call fails.
+  }
+}
 
 export function AuthProvider({
   children,
@@ -58,6 +72,10 @@ export function AuthProvider({
 
         setIdToken(token)
         setRole(nextRole)
+
+        if (nextRole === 'Admin') {
+          await ensureBackendRegistration(token, nextUser.email)
+        }
       } catch {
         setIdToken(null)
         setRole(null)
@@ -83,6 +101,9 @@ export function AuthProvider({
       }
 
       const token = await getIdToken(creds.user, true)
+
+      await ensureBackendRegistration(token, creds.user.email)
+
       setUser(creds.user)
       setIdToken(token)
       setRole(nextRole)

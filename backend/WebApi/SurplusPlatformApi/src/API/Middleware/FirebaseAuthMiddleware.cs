@@ -14,6 +14,27 @@ namespace SurplusPlatformApi.src.API.Middleware
             _next = next;
         }
 
+        private static bool IsPublicPath(string path)
+            => path.StartsWith("/swagger", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsPreRegistrationAllowedPath(string path)
+            => path.StartsWith("/api/users/register", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/api/users/me", StringComparison.OrdinalIgnoreCase);
+
+        private static ClaimsPrincipal BuildPreRegistrationPrincipal(string firebaseUid, string email)
+        {
+            var claims = new List<Claim>
+            {
+                new Claim(ClaimTypes.NameIdentifier, firebaseUid),
+                new Claim(ClaimTypes.Email, email),
+                new Claim("user_id", firebaseUid),
+                new Claim("email", email)
+            };
+
+            return new ClaimsPrincipal(new ClaimsIdentity(claims, "Firebase"));
+        }
+
         public async Task Invoke(HttpContext context, IUserRepository userRepository)
         {
             var path = context.Request.Path.Value ?? string.Empty;
@@ -24,7 +45,7 @@ namespace SurplusPlatformApi.src.API.Middleware
                 return;
             }
 
-            if (path.StartsWith("/swagger") || path.StartsWith("/health"))
+            if (IsPublicPath(path))
             {
                 await _next(context);
                 return;
@@ -68,17 +89,9 @@ namespace SurplusPlatformApi.src.API.Middleware
 
             var firebaseUid = decodedToken.Uid;
 
-            if (path.StartsWith("/api/users/register", StringComparison.OrdinalIgnoreCase))
+            if (IsPreRegistrationAllowedPath(path))
             {
-                var registerClaims = new List<Claim>
-                {
-                    new Claim(ClaimTypes.NameIdentifier, firebaseUid),
-                    new Claim(ClaimTypes.Email, email),
-                    new Claim("user_id", firebaseUid),
-                    new Claim("email", email)
-                };
-
-                context.User = new ClaimsPrincipal(new ClaimsIdentity(registerClaims, "Firebase"));
+                context.User = BuildPreRegistrationPrincipal(firebaseUid, email);
                 await _next(context);
                 return;
             }
