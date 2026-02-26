@@ -1,18 +1,54 @@
 import 'package:flutter/foundation.dart';
-import '../data/mock_marketplace_repository.dart';
+import '../data/marketplace_repository.dart';
 import '../domain/marketplace_product.dart';
 
 class MarketplaceStore extends ChangeNotifier {
-  MarketplaceStore._();
+  MarketplaceStore._({MarketplaceRepository? repository})
+      : _repository = repository ?? MarketplaceRepository();
 
   static final MarketplaceStore instance = MarketplaceStore._();
-  static const MockMarketplaceRepository _repository = MockMarketplaceRepository();
+  final MarketplaceRepository _repository;
+
+  List<MarketplaceProduct> _products = const [];
+  bool _isLoading = false;
+  String? _errorMessage;
 
   final Map<String, int> _cartByProductId = {};
   final Set<String> _wishlistProductIds = {};
 
-  List<MarketplaceProduct> get products => _repository.getProducts();
-  List<String> get categories => _repository.getCategories();
+  List<MarketplaceProduct> get products => _products;
+
+  bool get isLoading => _isLoading;
+  String? get errorMessage => _errorMessage;
+
+  List<String> get categories {
+    final set = <String>{};
+    for (final p in _products) {
+      if (p.category.trim().isNotEmpty) set.add(p.category);
+    }
+    return set.toList()..sort();
+  }
+
+  Future<void> loadProducts({bool force = false}) async {
+    if (_isLoading) return;
+    if (!force && _products.isNotEmpty) return;
+
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final next = await _repository.getProducts();
+      _products = next;
+    } catch (e) {
+      _errorMessage = 'Failed to load products';
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshProducts() => loadProducts(force: true);
 
   int get cartCount => _cartByProductId.values.fold(0, (a, b) => a + b);
   int get wishlistCount => _wishlistProductIds.length;
@@ -52,3 +88,4 @@ class MarketplaceStore extends ChangeNotifier {
     return products.where((p) => _cartByProductId.containsKey(p.id)).toList();
   }
 }
+

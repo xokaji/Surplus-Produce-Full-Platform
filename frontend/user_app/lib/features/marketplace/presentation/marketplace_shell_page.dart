@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:animations/animations.dart';
+
+import '../application/marketplace_store.dart';
 import 'tabs/orders_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/shop_tab.dart';
@@ -14,6 +18,14 @@ class MarketplaceShellPage extends StatefulWidget {
 
 class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(MarketplaceStore.instance.loadProducts());
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -49,7 +61,12 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
         surfaceTintColor: Colors.transparent,
         selectedIndex: _currentIndex,
         height: 72,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
+        onDestinationSelected: (index) {
+          setState(() => _currentIndex = index);
+          if (index == 0) {
+            unawaited(MarketplaceStore.instance.refreshProducts());
+          }
+        },
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.storefront_outlined),

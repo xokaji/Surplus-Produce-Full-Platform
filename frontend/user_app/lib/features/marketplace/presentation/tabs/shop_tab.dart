@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
@@ -23,7 +25,12 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   final _searchController = TextEditingController();
   final _bannerController = PageController(viewportFraction: 0.92);
 
-  final List<String> _categorySlots = const ['Fruits', 'Vegetables', 'Bakery'];
+  final List<String> _categorySlots = const [
+    'Fruits',
+    'Vegetables',
+    'Dairy',
+    'Bakery',
+  ];
   final List<String> _bannerTitles = const [
     'Shop Now',
     'Fresh Drops',
@@ -39,6 +46,14 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   ProductSort _selectedSort = ProductSort.featured;
   bool _inStockOnly = false;
   bool _organicOnly = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_store.loadProducts());
+    });
+  }
 
   @override
   void dispose() {
@@ -128,10 +143,13 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
         break;
       case ProductSort.priceLowToHigh:
         list.sort((a, b) => a.price.compareTo(b.price));
+        break;
       case ProductSort.priceHighToLow:
         list.sort((a, b) => b.price.compareTo(a.price));
+        break;
       case ProductSort.topRated:
         list.sort((a, b) => b.rating.compareTo(a.rating));
+        break;
     }
 
     return list;
@@ -355,6 +373,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                             icon = Icons.apple_outlined;
                           } else if (category == 'Vegetables') {
                             icon = Icons.grass_outlined;
+                          } else if (category == 'Dairy') {
+                            icon = Icons.local_drink_outlined;
                           } else {
                             icon = Icons.bakery_dining_outlined;
                           }
@@ -544,9 +564,16 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                       AppSpacing.md,
                     ),
                     child: popular.isEmpty
-                        ? const SizedBox(
+                        ? SizedBox(
                             height: 180,
-                            child: Center(child: Text('No products found.')),
+                            child: Center(
+                              child: Text(
+                                _store.isLoading
+                                    ? 'Loading products...'
+                                    : (_store.errorMessage ??
+                                        'No products found.'),
+                              ),
+                            ),
                           )
                         : MasonryGridView.count(
                             shrinkWrap: true,
