@@ -44,6 +44,22 @@ class SellerDashboardStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> createProduct(Map<String, dynamic> payload) async {
+    loading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.createProduct(payload);
+      products = await _repository.getMyProducts();
+    } catch (_) {
+      errorMessage = 'Adding product failed.';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> saveProduct(SellerProduct updated) async {
     final index = products.indexWhere((p) => p.id == updated.id);
     if (index == -1) return;

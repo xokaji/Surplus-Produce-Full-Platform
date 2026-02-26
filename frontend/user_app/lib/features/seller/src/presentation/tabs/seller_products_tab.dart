@@ -3,6 +3,7 @@ import '../../../../../core/ui/app_spacing.dart';
 import '../../../../../core/ui/premium_widgets.dart';
 import '../../application/seller_dashboard_store.dart';
 import '../../domain/seller_models.dart';
+import '../widgets/add_product_sheet.dart';
 
 class SellerProductsTab extends StatelessWidget {
   const SellerProductsTab({super.key, required this.store});
@@ -15,85 +16,114 @@ class SellerProductsTab extends StatelessWidget {
       child: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
-          return Column(
+          return Stack(
             children: [
-              Padding(
-                padding: pagePadding(context),
-                child: const PremiumSectionTitle(
-                  title: 'My Products',
-                  subtitle: 'Synced with /api/produce/my',
-                ),
-              ),
-              if (store.loading) const LinearProgressIndicator(minHeight: 2),
-              if (store.errorMessage != null)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text(
-                    store.errorMessage!,
-                    style: const TextStyle(color: Color(0xFFB45309)),
-                  ),
-                ),
-              Expanded(
-                child: RefreshIndicator(
-                  onRefresh: store.refreshProducts,
-                  child: ListView.separated(
+              Column(
+                children: [
+                  Padding(
                     padding: pagePadding(context),
-                    itemCount: store.products.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-                    itemBuilder: (context, index) {
-                      final product = store.products[index];
-                      return PremiumSurfaceCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    product.name,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 16,
-                                    ),
-                                  ),
-                                ),
-                                Switch(
-                                  value: product.isActive,
-                                  onChanged: (_) => store.toggleAvailability(product),
-                                ),
-                              ],
-                            ),
-                            Text(product.description, maxLines: 2, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${product.category} • Stock ${product.stock} • LKR ${product.price.toStringAsFixed(0)}',
-                              style: const TextStyle(color: Color(0xFF64748B)),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _editProduct(context, product),
-                                    icon: const Icon(Icons.edit_outlined),
-                                    label: const Text('Edit'),
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _setStock(context, product),
-                                    icon: const Icon(Icons.warehouse_outlined),
-                                    label: const Text('Stock'),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                    child: const PremiumSectionTitle(
+                      title: 'My Products',
+                      subtitle: 'Synced with /produce/my',
+                    ),
                   ),
+                  if (store.loading) const LinearProgressIndicator(minHeight: 2),
+                  if (store.errorMessage != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 6,
+                      ),
+                      child: Text(
+                        store.errorMessage!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: store.refreshProducts,
+                      child: ListView.separated(
+                        padding: pagePadding(context),
+                        itemCount: store.products.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.sm),
+                        itemBuilder: (context, index) {
+                          final product = store.products[index];
+                          return PremiumSurfaceCard(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        product.name,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 16,
+                                        ),
+                                      ),
+                                    ),
+                                    Switch(
+                                      value: product.isActive,
+                                      onChanged: (_) =>
+                                          store.toggleAvailability(product),
+                                    ),
+                                  ],
+                                ),
+                                Text(
+                                  product.description,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  '${product.category} • Stock ${product.stock} • LKR ${product.price.toStringAsFixed(0)}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                                const SizedBox(height: AppSpacing.sm),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _editProduct(context, product),
+                                        icon: const Icon(Icons.edit_outlined),
+                                        label: const Text('Edit'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _setStock(context, product),
+                                        icon: const Icon(
+                                          Icons.warehouse_outlined,
+                                        ),
+                                        label: const Text('Stock'),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                right: AppSpacing.lg,
+                bottom: AppSpacing.lg,
+                child: FloatingActionButton(
+                  onPressed: () => _openAddProduct(context),
+                  child: const Icon(Icons.add),
                 ),
               ),
             ],
@@ -101,6 +131,35 @@ class SellerProductsTab extends StatelessWidget {
         },
       ),
     );
+  }
+
+  Future<void> _openAddProduct(BuildContext context) async {
+    final added = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        return AddProductSheet(
+          onSubmit: (payload) async {
+            await store.createProduct(payload);
+            final error = store.errorMessage;
+            if (error != null && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(error)),
+              );
+              return false;
+            }
+            return true;
+          },
+        );
+      },
+    );
+
+    if (added == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Product added successfully')),
+      );
+    }
   }
 
   Future<void> _setStock(BuildContext context, SellerProduct product) async {

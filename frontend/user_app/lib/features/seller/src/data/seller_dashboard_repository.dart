@@ -8,14 +8,19 @@ class SellerDashboardRepository {
   final Dio _dio;
 
   Future<List<SellerProduct>> getMyProducts() async {
-    final response = await _dio.get('/api/produce/my');
+    // NOTE: DioClient.baseUrl already includes `/api`.
+    final response = await _dio.get('/produce/my');
     final rows = _extractList(response.data);
     return rows.map(_toProduct).toList();
   }
 
+  Future<void> createProduct(Map<String, dynamic> payload) async {
+    await _dio.post('/produce', data: payload);
+  }
+
   Future<void> updateProduct(SellerProduct product) async {
     final payload = _buildUpdatePayload(product);
-    await _dio.put('/api/produce/${product.id}', data: payload);
+    await _dio.put('/produce/${product.id}', data: payload);
   }
 
   List<SellerOrder> mockOrders() {
@@ -92,15 +97,15 @@ class SellerDashboardRepository {
   }
 
   SellerProduct _toProduct(Map<String, dynamic> row) {
-    final id = (_first(row, const ['id', 'produceId', 'productId']) ?? '').toString();
-    final name = (_first(row, const ['name', 'title', 'produceName']) ?? 'Unnamed Produce')
-        .toString();
-    final description = (_first(row, const ['description', 'details']) ?? '').toString();
-    final category = (_first(row, const ['category', 'categoryName']) ?? 'General').toString();
-    final imageUrl = _first(row, const ['imageUrl', 'thumbnailUrl', 'image'])?.toString();
-    final price = _num(_first(row, const ['price', 'unitPrice', 'amount']));
-    final stock = _int(_first(row, const ['quantity', 'stock', 'availableQuantity']));
-    final isActive = _bool(_first(row, const ['isAvailable', 'isActive', 'active'])) ?? true;
+    final id = (_first(row, const ['id']) ?? '').toString();
+    final name = (_first(row, const ['title']) ?? 'Unnamed Produce').toString();
+    final description = (_first(row, const ['description']) ?? '').toString();
+    final category = _categoryLabel(_first(row, const ['category']));
+    final imageUrl = _first(row, const ['mainImageUrl'])?.toString();
+    final price = _num(_first(row, const ['price']));
+    final stockQty = _num(_first(row, const ['stockQuantity']));
+    final stock = stockQty < 0 ? 0 : stockQty.round();
+    final isActive = _isPublished(_first(row, const ['visibilityStatus']));
 
     return SellerProduct(
       id: id.isEmpty ? 'unknown-${name.hashCode}' : id,
@@ -118,47 +123,26 @@ class SellerDashboardRepository {
   Map<String, dynamic> _buildUpdatePayload(SellerProduct product) {
     final payload = Map<String, dynamic>.from(product.raw);
 
-    _setExistingOrDefault(payload, const ['name', 'title', 'produceName'], product.name);
-    _setExistingOrDefault(
-      payload,
-      const ['description', 'details'],
-      product.description,
-    );
-    _setExistingOrDefault(payload, const ['price', 'unitPrice', 'amount'], product.price);
-    _setExistingOrDefault(
-      payload,
-      const ['quantity', 'stock', 'availableQuantity'],
-      product.stock,
-    );
-    _setExistingOrDefault(
-      payload,
-      const ['category', 'categoryName'],
-      product.category,
-    );
-    _setExistingOrDefault(
-      payload,
-      const ['imageUrl', 'thumbnailUrl', 'image'],
-      product.imageUrl ?? '',
-    );
-    _setExistingOrDefault(
-      payload,
-      const ['isAvailable', 'isActive', 'active'],
-      product.isActive,
-    );
+    // Backend expects UpdateProduceRequest (PascalCase fields, but JSON is case-insensitive).
+    payload['title'] = product.name;
+    payload['description'] = product.description;
+    payload['price'] = product.price;
+    payload['stockQuantity'] = product.stock.toDouble();
+    payload['mainImageUrl'] = (payload['mainImageUrl'] ?? product.imageUrl ?? '').toString();
+
+    // Keep required fields from existing raw when present.
+    payload['category'] = payload['category'] ?? 0;
+    payload['unit'] = payload['unit'] ?? 0;
+    payload['expiryDate'] = payload['expiryDate'] ?? DateTime.now().add(const Duration(days: 1)).toIso8601String();
+    payload['harvestDate'] = payload['harvestDate'];
+    payload['subType'] = payload['subType'];
+    payload['isOrganic'] = payload['isOrganic'] ?? false;
+    payload['galleryImageUrls'] = payload['galleryImageUrls'] ?? const <String>[];
+
+    // Map the UI availability switch to visibility status.
+    payload['visibilityStatus'] = product.isActive ? 1 : 3;
 
     return payload;
-  }
-
-  void _setExistingOrDefault(Map<String, dynamic> map, List<String> keys, dynamic value) {
-    final existingKey = map.keys.firstWhere(
-      (k) => keys.any((target) => target.toLowerCase() == k.toLowerCase()),
-      orElse: () => '',
-    );
-    if (existingKey.isNotEmpty) {
-      map[existingKey] = value;
-      return;
-    }
-    map[keys.first] = value;
   }
 
   dynamic _first(Map<String, dynamic> map, List<String> keys) {
@@ -174,11 +158,27 @@ class SellerDashboardRepository {
     return null;
   }
 
-  int _int(dynamic value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    if (value is String) return int.tryParse(value) ?? 0;
-    return 0;
+  bool _isPublished(dynamic value) {
+    if (value is num) return value.toInt() == 1;
+    if (value is String) return value.trim().toLowerCase() == 'published';
+    return false;
+  }
+
+  String _categoryLabel(dynamic value) {
+    if (value is num) {
+      switch (value.toInt()) {
+        case 0:
+          return 'Vegetables';
+        case 1:
+          return 'Fruits';
+        case 2:
+          return 'Dairy';
+        case 3:
+          return 'Bakery';
+      }
+    }
+    if (value is String && value.trim().isNotEmpty) return value;
+    return 'General';
   }
 
   double _num(dynamic value) {
@@ -186,16 +186,5 @@ class SellerDashboardRepository {
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value) ?? 0;
     return 0;
-  }
-
-  bool? _bool(dynamic value) {
-    if (value is bool) return value;
-    if (value is num) return value != 0;
-    if (value is String) {
-      final normalized = value.toLowerCase().trim();
-      if (normalized == 'true' || normalized == '1' || normalized == 'yes') return true;
-      if (normalized == 'false' || normalized == '0' || normalized == 'no') return false;
-    }
-    return null;
   }
 }
