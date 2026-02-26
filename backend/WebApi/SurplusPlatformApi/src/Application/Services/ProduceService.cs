@@ -7,6 +7,8 @@ namespace SurplusPlatformApi.src.Application.Services
 {
     public class ProduceService : IProduceService
     {
+        private const string ProduceNotFoundMessage = "Produce not found.";
+
         private readonly IProduceRepository _produceRepository;
         private readonly IUserRepository _userRepository;
         private readonly ISellerStoreRepository _sellerStoreRepository;
@@ -22,11 +24,11 @@ namespace SurplusPlatformApi.src.Application.Services
             _sellerStoreRepository = sellerStoreRepository;
         }
 
-        public async Task<ProduceResponseDto> AddProduceAsync(AddProduceRequest request, string firebaseUid)
+        public async Task<ProduceResponseDto> AddProduceAsync(AddProduceRequest request, string userId)
         {
             ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
 
-            var sellerStore = await GetApprovedStoreForUser(firebaseUid);
+            var sellerStore = await GetApprovedStoreForUser(userId);
 
             var produce = new Produce
             {
@@ -65,25 +67,25 @@ namespace SurplusPlatformApi.src.Application.Services
         public async Task<ProduceResponseDto> GetByIdAsync(Guid id)
         {
             var produce = await _produceRepository.GetByIdAsync(id)
-                ?? throw new KeyNotFoundException("Produce not found.");
+                ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
 
             return MapToDto(produce);
         }
 
-        public async Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string firebaseUid)
+        public async Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId)
         {
-            var sellerStore = await GetApprovedStoreForUser(firebaseUid);
+            var sellerStore = await GetApprovedStoreForUser(userId);
             var produces = await _produceRepository.GetBySellerStoreIdAsync(sellerStore.Id);
             return produces.Select(MapToDto);
         }
 
-        public async Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string firebaseUid)
+        public async Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId)
         {
             ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
 
-            var sellerStore = await GetApprovedStoreForUser(firebaseUid);
+            var sellerStore = await GetApprovedStoreForUser(userId);
             var produce = await _produceRepository.GetByIdAsync(id)
-                ?? throw new KeyNotFoundException("Produce not found.");
+                ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
 
             if (produce.SellerStoreId != sellerStore.Id)
                 throw new UnauthorizedAccessException("You can only update your own produce.");
@@ -108,14 +110,49 @@ namespace SurplusPlatformApi.src.Application.Services
             await _produceRepository.UpdateAsync(produce);
         }
 
-        public async Task DeleteProduceAsync(Guid id, string firebaseUid)
+        public async Task DeleteProduceAsync(Guid id, string userId)
         {
-            var sellerStore = await GetApprovedStoreForUser(firebaseUid);
+            var sellerStore = await GetApprovedStoreForUser(userId);
             var produce = await _produceRepository.GetByIdAsync(id)
-                ?? throw new KeyNotFoundException("Produce not found.");
+                ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
 
             if (produce.SellerStoreId != sellerStore.Id)
                 throw new UnauthorizedAccessException("You can only delete your own produce.");
+
+            await _produceRepository.DeleteAsync(produce);
+        }
+
+        public async Task UpdateProduceAsAdminAsync(Guid id, UpdateProduceRequest request)
+        {
+            ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
+
+            var produce = await _produceRepository.GetByIdAsync(id)
+                ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
+
+            produce.Title = request.Title.Trim();
+            produce.Description = request.Description.Trim();
+            produce.Category = request.Category;
+            produce.SubType = request.SubType?.Trim();
+            produce.Price = request.Price;
+            produce.Unit = request.Unit;
+            produce.StockQuantity = request.StockQuantity;
+            produce.ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Utc);
+            produce.HarvestDate = request.HarvestDate.HasValue
+                ? DateTime.SpecifyKind(request.HarvestDate.Value, DateTimeKind.Utc)
+                : null;
+            produce.IsOrganic = request.IsOrganic;
+            produce.MainImageUrl = request.MainImageUrl.Trim();
+            produce.GalleryImageUrls = request.GalleryImageUrls ?? Array.Empty<string>();
+            produce.VisibilityStatus = request.VisibilityStatus;
+            produce.UpdatedAt = DateTime.UtcNow;
+
+            await _produceRepository.UpdateAsync(produce);
+        }
+
+        public async Task DeleteProduceAsAdminAsync(Guid id)
+        {
+            var produce = await _produceRepository.GetByIdAsync(id)
+                ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
 
             await _produceRepository.DeleteAsync(produce);
         }

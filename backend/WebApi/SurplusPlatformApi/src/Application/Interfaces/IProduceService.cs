@@ -10,5 +10,8 @@ namespace SurplusPlatformApi.src.Application.Interfaces
         Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId);
         Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId);
         Task DeleteProduceAsync(Guid id, string userId);
+
+        Task UpdateProduceAsAdminAsync(Guid id, UpdateProduceRequest request);
+        Task DeleteProduceAsAdminAsync(Guid id);
     }
 }

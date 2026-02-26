@@ -87,6 +87,27 @@ namespace SurplusPlatformApi.src.API.Controllers
         [HttpPut("{id:guid}")]
         public async Task<IActionResult> Update(Guid id, [FromBody] UpdateProduceRequest request)
         {
+            if (User.IsInRole("Admin"))
+            {
+                try
+                {
+                    await _produceService.UpdateProduceAsAdminAsync(id, request);
+                    return Ok(new { message = "Produce updated successfully." });
+                }
+                catch (ArgumentException ex)
+                {
+                    return BadRequest(new { message = ex.Message });
+                }
+                catch (KeyNotFoundException ex)
+                {
+                    return NotFound(new { message = ex.Message });
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return BadRequest(new { message = ex.Message });
+                }
+            }
+
             var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrWhiteSpace(firebaseUid))
                 return Unauthorized();
@@ -117,6 +138,23 @@ namespace SurplusPlatformApi.src.API.Controllers
         [HttpDelete("{id:guid}")]
         public async Task<IActionResult> Delete(Guid id)
         {
+            if (User.IsInRole("Admin"))
+            {
+                try
+                {
+                    await _produceService.DeleteProduceAsAdminAsync(id);
+                    return Ok(new { message = "Produce deleted successfully." });
+                }
+                catch (KeyNotFoundException ex)
+                {
+                    return NotFound(new { message = ex.Message });
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return BadRequest(new { message = ex.Message });
+                }
+            }
+
             var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrWhiteSpace(firebaseUid))
                 return Unauthorized();
