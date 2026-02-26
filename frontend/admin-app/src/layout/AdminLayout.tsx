@@ -1,4 +1,4 @@
-import { Layout, Menu, Typography } from 'antd'
+import { Layout, Menu, Space, Switch, Typography, theme } from 'antd'
 import {
   DashboardOutlined,
   TeamOutlined,
@@ -6,30 +6,42 @@ import {
   InboxOutlined,
   StarOutlined,
   LogoutOutlined,
+  BulbOutlined,
+  MoonOutlined,
 } from '@ant-design/icons'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { useThemeMode } from '../app/theme'
 
 const { Header, Sider, Content } = Layout
 
 function useSelectedKey() {
   const location = useLocation()
   if (location.pathname === '/') return 'dashboard'
-  const parts = location.pathname.split('/').filter(Boolean)
-  return parts[0] ?? 'dashboard'
+  const firstPart = location.pathname
+    .split('/')
+    .find((part) => part.length > 0)
+  return firstPart ?? 'dashboard'
 }
 
 export function AdminLayout() {
   const navigate = useNavigate()
   const selectedKey = useSelectedKey()
   const { signOut, user } = useAuth()
+  const { mode, toggleMode } = useThemeMode()
+  const {
+    token: { colorBgLayout, colorBgContainer, colorText, colorTextLightSolid },
+  } = theme.useToken()
 
   return (
-    <Layout style={{ minHeight: '100%' }}>
-      <Sider collapsible>
+    <Layout style={{ minHeight: '100%', background: colorBgLayout }}>
+      <Sider collapsible theme="dark">
         <div style={{ padding: 16 }}>
-          <Typography.Title level={5} style={{ color: 'white', margin: 0 }}>
-             SURU
+          <Typography.Title
+            level={5}
+            style={{ color: colorTextLightSolid, margin: 0 }}
+          >
+            SURU
           </Typography.Title>
         </div>
         <Menu
@@ -74,24 +86,35 @@ export function AdminLayout() {
       <Layout>
         <Header
           style={{
-            background: 'white',
+            background: colorBgContainer,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '0 16px',
           }}
         >
-          <Typography.Text>
+          <Typography.Text style={{ color: colorText }}>
             Signed in as {user?.email ?? 'unknown'}
           </Typography.Text>
-          <Typography.Link
-            onClick={async () => {
-              await signOut()
-              navigate('/login')
-            }}
-          >
-            <LogoutOutlined /> Logout
-          </Typography.Link>
+
+          <Space size={16}>
+            <Switch
+              checked={mode === 'dark'}
+              onChange={() => toggleMode()}
+              checkedChildren={<MoonOutlined />}
+              unCheckedChildren={<BulbOutlined />}
+              aria-label="Toggle dark mode"
+            />
+
+            <Typography.Link
+              onClick={async () => {
+                await signOut()
+                navigate('/login')
+              }}
+            >
+              <LogoutOutlined /> Logout
+            </Typography.Link>
+          </Space>
         </Header>
         <Content style={{ padding: 16 }}>
           <Outlet />
