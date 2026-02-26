@@ -1,14 +1,15 @@
 import { initializeApp } from 'firebase/app'
 import { getAuth } from 'firebase/auth'
-import { env } from './env'
+import type { Auth } from 'firebase/auth'
+import { getFirebaseConfigOrThrow } from './env'
 
-const firebaseApp = initializeApp({
-  apiKey: env.firebase.apiKey,
-  authDomain: env.firebase.authDomain,
-  projectId: env.firebase.projectId,
-  appId: env.firebase.appId,
-  storageBucket: env.firebase.storageBucket,
-  messagingSenderId: env.firebase.messagingSenderId,
-})
+let cachedAuth: Auth | null = null
 
-export const firebaseAuth = getAuth(firebaseApp)
+export function getFirebaseAuth(): Auth {
+  if (cachedAuth) return cachedAuth
+
+  const firebaseConfig = getFirebaseConfigOrThrow()
+  const firebaseApp = initializeApp(firebaseConfig)
+  cachedAuth = getAuth(firebaseApp)
+  return cachedAuth
+}

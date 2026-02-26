@@ -7,8 +7,8 @@ import {
   getIdToken,
   getIdTokenResult,
 } from 'firebase/auth'
-import { message } from 'antd'
-import { firebaseAuth } from './firebase'
+import { Result, message } from 'antd'
+import { getFirebaseAuth } from './firebase'
 
 type AuthState = {
   user: User | null
@@ -22,14 +22,27 @@ type AuthState = {
 
 const AuthContext = createContext<AuthState | undefined>(undefined)
 
-export function AuthProvider({ children }: { children: React.ReactNode }) {
+export function AuthProvider({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   const [user, setUser] = useState<User | null>(null)
   const [idToken, setIdToken] = useState<string | null>(null)
   const [role, setRole] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [configError, setConfigError] = useState<string | null>(null)
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(firebaseAuth, async (nextUser) => {
+    let auth
+    try {
+      auth = getFirebaseAuth()
+      setConfigError(null)
+    } catch (e) {
+      setConfigError(e instanceof Error ? e.message : String(e))
+      setLoading(false)
+      return
+    }
+
+    const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser)
       if (!nextUser) {
         setIdToken(null)
@@ -59,11 +72,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInHandler = async (email: string, password: string) => {
     setLoading(true)
     try {
-      const creds = await signInWithEmailAndPassword(firebaseAuth, email, password)
+      const auth = getFirebaseAuth()
+      const creds = await signInWithEmailAndPassword(auth, email, password)
       const tokenResult = await getIdTokenResult(creds.user, true)
       const nextRole = (tokenResult.claims?.role as string | undefined) ?? null
       if (nextRole !== 'Admin') {
-        await signOut(firebaseAuth)
+        await signOut(auth)
         message.error('This account is not an admin (missing role=Admin claim).')
         return
       }
@@ -78,15 +92,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   const signOutHandler = async () => {
-    await signOut(firebaseAuth)
+    const auth = getFirebaseAuth()
+    await signOut(auth)
     setUser(null)
     setIdToken(null)
     setRole(null)
   }
 
   const refreshToken = async () => {
-    if (!firebaseAuth.currentUser) return null
-    const token = await getIdToken(firebaseAuth.currentUser, true)
+    const auth = getFirebaseAuth()
+    if (!auth.currentUser) return null
+    const token = await getIdToken(auth.currentUser, true)
     setIdToken(token)
     return token
   }
@@ -103,6 +119,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }),
     [user, idToken, role, loading],
   )
+
+  if (configError) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+        <Result
+          status="error"
+          title="App configuration missing"
+          subTitle={configError}
+        />
+      </div>
+    )
+  }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
