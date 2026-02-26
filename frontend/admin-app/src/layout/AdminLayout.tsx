@@ -29,7 +29,7 @@ export function AdminLayout() {
       <Sider collapsible>
         <div style={{ padding: 16 }}>
           <Typography.Title level={5} style={{ color: 'white', margin: 0 }}>
-            Surplus Admin
+             SURU
           </Typography.Title>
         </div>
         <Menu
