@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
@@ -78,15 +79,37 @@ class CartPage extends StatelessWidget {
                   pagePadding(context).right,
                   AppSpacing.md,
                 ),
-                child: PremiumSurfaceCard(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Text(
-                    'Total: LKR ${total.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                child: Column(
+                  children: [
+                    PremiumSurfaceCard(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Row(
+                        children: [
+                          const Text(
+                            'Total',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            'LKR ${total.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: AppSpacing.sm),
+                    PremiumPrimaryButton(
+                      label: 'Checkout',
+                      leading: const Icon(Icons.payments_outlined, size: 18),
+                      onPressed: () => context.push('/marketplace/checkout'),
+                    ),
+                  ],
                 ),
               ),
             ],

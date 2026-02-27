@@ -5,6 +5,9 @@ import '../../features/auth/presentation/register_page.dart';
 import '../../features/dashboard/presentation/buyer_dashboard_page.dart';
 import '../../features/dashboard/presentation/seller_dashboard_page.dart';
 import '../../features/marketplace/presentation/cart_page.dart';
+import '../../features/marketplace/presentation/checkout_page.dart';
+import '../../features/marketplace/presentation/product_details_page.dart';
+import '../../features/marketplace/domain/marketplace_product.dart';
 import '../../features/marketplace/presentation/wishlist_page.dart';
 import '../../features/profile/presentation/buyer_profile_page.dart';
 import '../../features/seller/presentation/seller_pending_approval_page.dart';
@@ -29,6 +32,22 @@ final appRouter = GoRouter(
       builder: (context, state) => const SellerDashboardPage(),
     ),
     GoRoute(path: '/marketplace/cart', builder: (context, state) => const CartPage()),
+    GoRoute(
+      path: '/marketplace/checkout',
+      builder: (context, state) => const CheckoutPage(),
+    ),
+    GoRoute(
+      path: '/marketplace/product/:id',
+      builder: (context, state) {
+        final id = state.pathParameters['id'] ?? '';
+        final extra = state.extra;
+        final initial = extra is MarketplaceProduct ? extra : null;
+        return ProductDetailsPage(
+          productId: id,
+          initial: initial,
+        );
+      },
+    ),
     GoRoute(
       path: '/marketplace/wishlist',
       builder: (context, state) => const WishlistPage(),

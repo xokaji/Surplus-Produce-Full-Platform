@@ -23,7 +23,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
   final _description = TextEditingController();
   final _subType = TextEditingController();
   final _price = TextEditingController();
-  final _stock = TextEditingController(text: '0');
+  final _stock = TextEditingController(text: '1');
   final _mainImageUrl = TextEditingController();
 
   int _category = 0;
@@ -100,6 +100,15 @@ class _AddProductSheetState extends State<AddProductSheet> {
     final price = double.parse(_price.text.trim());
     final stockQty = double.parse(_stock.text.trim());
 
+    final expiryLocal = DateTime(
+      _expiryDate!.year,
+      _expiryDate!.month,
+      _expiryDate!.day,
+      23,
+      59,
+      59,
+    );
+
     final payload = <String, dynamic>{
       'title': _title.text.trim(),
       'description': _description.text.trim(),
@@ -108,7 +117,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
       'price': price,
       'unit': _unit,
       'stockQuantity': stockQty,
-      'expiryDate': _expiryDate!.toUtc().toIso8601String(),
+      'expiryDate': expiryLocal.toUtc().toIso8601String(),
       'harvestDate': _harvestDate?.toUtc().toIso8601String(),
       'isOrganic': _isOrganic,
       'mainImageUrl': _mainImageUrl.text.trim(),

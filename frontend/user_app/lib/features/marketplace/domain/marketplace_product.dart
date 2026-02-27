@@ -11,6 +11,18 @@ class MarketplaceProduct {
   final bool isOrganic;
   final String imageUrl;
 
+  final bool isOwnedByCurrentUser;
+
+  final String? description;
+  final double? stockQuantity;
+  final DateTime? expiryDate;
+  final List<String> galleryImageUrls;
+
+  final double? distanceKm;
+  final double? latitude;
+  final double? longitude;
+  final String? storeName;
+
   const MarketplaceProduct({
     required this.id,
     required this.title,
@@ -23,5 +35,14 @@ class MarketplaceProduct {
     required this.inStock,
     required this.isOrganic,
     required this.imageUrl,
+    this.isOwnedByCurrentUser = false,
+    this.description,
+    this.stockQuantity,
+    this.expiryDate,
+    this.galleryImageUrls = const [],
+    this.distanceKm,
+    this.latitude,
+    this.longitude,
+    this.storeName,
   });
 }

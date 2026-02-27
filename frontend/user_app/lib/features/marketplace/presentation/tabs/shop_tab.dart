@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/premium_widgets.dart';
@@ -24,6 +26,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   final _store = MarketplaceStore.instance;
   final _searchController = TextEditingController();
   final _bannerController = PageController(viewportFraction: 0.92);
+
+  bool _attemptedAutoLocate = false;
 
   final List<String> _categorySlots = const [
     'Fruits',
@@ -52,6 +56,11 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_store.loadProducts());
+
+      if (!_attemptedAutoLocate && !_store.hasUserLocation) {
+        _attemptedAutoLocate = true;
+        unawaited(_store.tryUseDeviceLocation());
+      }
     });
   }
 
@@ -166,6 +175,44 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
         final popular = [...visible]
           ..sort((a, b) => a.price.compareTo(b.price));
 
+        final mapCenter = _store.hasUserLocation
+            ? LatLng(_store.userLatitude!, _store.userLongitude!)
+            : const LatLng(6.9271, 79.8612);
+
+        final markers = <Marker>[];
+        if (_store.hasUserLocation) {
+          markers.add(
+            Marker(
+              point: LatLng(_store.userLatitude!, _store.userLongitude!),
+              width: 40,
+              height: 40,
+              child: const Icon(
+                Icons.my_location,
+                color: Color(0xFF2563EB),
+                size: 22,
+              ),
+            ),
+          );
+        }
+
+        for (final product in visible) {
+          final lat = product.latitude;
+          final lng = product.longitude;
+          if (lat == null || lng == null) continue;
+          markers.add(
+            Marker(
+              point: LatLng(lat, lng),
+              width: 46,
+              height: 46,
+              child: const Icon(
+                Icons.location_on,
+                color: Color(0xFF0F766E),
+                size: 30,
+              ),
+            ),
+          );
+        }
+
         return SafeArea(
           child: DecoratedBox(
             decoration: const BoxDecoration(
@@ -175,93 +222,193 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                 colors: [Color(0xFFF8FAFC), Color(0xFFF1F5F9)],
               ),
             ),
-            child: CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: pagePadding(context).copyWith(bottom: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Text(
-                              'SURU',
-                              style: TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F766E),
+            child: RefreshIndicator(
+              onRefresh: _store.refreshProducts,
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: pagePadding(context).copyWith(bottom: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                'SURU',
+                                style: TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F766E),
+                                ),
                               ),
-                            ),
-                            const Spacer(),
-                            IconButton(
-                              onPressed: () =>
-                                  context.push('/marketplace/cart'),
-                              icon: Badge.count(
-                                count: _store.cartCount,
-                                isLabelVisible: _store.cartCount > 0,
-                                child: const Icon(Icons.shopping_cart_outlined),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextField(
-                                controller: _searchController,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(
-                                  hintText: 'Search products...',
-                                  prefixIcon: const Icon(Icons.search),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16),
+                              const Spacer(),
+                              IconButton(
+                                onPressed: () =>
+                                    context.push('/marketplace/cart'),
+                                icon: Badge.count(
+                                  count: _store.cartCount,
+                                  isLabelVisible: _store.cartCount > 0,
+                                  child: const Icon(
+                                    Icons.shopping_cart_outlined,
                                   ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            IconButton.filledTonal(
-                              onPressed: _openFilterSheet,
-                              icon: const Icon(Icons.tune),
-                              style: IconButton.styleFrom(
-                                backgroundColor: const Color(0xFFE2E8F0),
-                                foregroundColor: const Color(0xFF0F172A),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            PopupMenuButton<ProductSort>(
-                              onSelected: (sort) =>
-                                  setState(() => _selectedSort = sort),
-                              itemBuilder: (_) => ProductSort.values
-                                  .map(
-                                    (s) => PopupMenuItem<ProductSort>(
-                                      value: s,
-                                      child: Text(_sortLabel(s)),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _searchController,
+                                  onChanged: (_) => setState(() {}),
+                                  decoration: InputDecoration(
+                                    hintText: 'Search products...',
+                                    prefixIcon: const Icon(Icons.search),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(16),
                                     ),
-                                  )
-                                  .toList(),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 10,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: const Color(0xFFE2E8F0),
                                   ),
                                 ),
-                                child: const Icon(Icons.sort),
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                onPressed: _openFilterSheet,
+                                icon: const Icon(Icons.tune),
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFE2E8F0),
+                                  foregroundColor: const Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              PopupMenuButton<ProductSort>(
+                                onSelected: (sort) =>
+                                    setState(() => _selectedSort = sort),
+                                itemBuilder: (_) => ProductSort.values
+                                    .map(
+                                      (s) => PopupMenuItem<ProductSort>(
+                                        value: s,
+                                        child: Text(_sortLabel(s)),
+                                      ),
+                                    )
+                                    .toList(),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: const Color(0xFFE2E8F0),
+                                    ),
+                                  ),
+                                  child: const Icon(Icons.sort),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ).animate().fadeIn(duration: 260.ms).slideY(begin: -0.05),
                   ),
-                ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        pagePadding(context).left,
+                        0,
+                        pagePadding(context).right,
+                        AppSpacing.sm,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Text(
+                                'Nearby',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const Spacer(),
+                              DropdownButton<double>(
+                                value: _store.radiusKm,
+                                items: const [2, 3, 4, 5]
+                                    .map(
+                                      (km) => DropdownMenuItem<double>(
+                                        value: km.toDouble(),
+                                        child: Text('$km km'),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) {
+                                  if (v == null) return;
+                                  unawaited(_store.setRadiusKm(v));
+                                },
+                              ),
+                              const SizedBox(width: 8),
+                              IconButton.filledTonal(
+                                onPressed: () => unawaited(
+                                  _store.tryUseDeviceLocation(),
+                                ),
+                                icon: const Icon(Icons.my_location),
+                                tooltip: 'Use my location',
+                                style: IconButton.styleFrom(
+                                  backgroundColor: const Color(0xFFE2E8F0),
+                                  foregroundColor: const Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: SizedBox(
+                              height: 190,
+                              child: FlutterMap(
+                                options: MapOptions(
+                                  initialCenter: mapCenter,
+                                  initialZoom: 12.5,
+                                  onLongPress: (tapPosition, point) {
+                                    unawaited(
+                                      _store.setManualLocation(
+                                        lat: point.latitude,
+                                        lng: point.longitude,
+                                      ),
+                                    );
+                                  },
+                                ),
+                                children: [
+                                  TileLayer(
+                                    urlTemplate:
+                                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                    userAgentPackageName: 'com.suru.user_app',
+                                  ),
+                                  MarkerLayer(markers: markers),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _store.hasUserLocation
+                                ? (_store.isManualLocation
+                                    ? 'Using selected location. Long-press map to change.'
+                                    : 'Using device location.')
+                                : 'Location not set. Long-press map to choose a location.',
+                            style: TextStyle(
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 SliverToBoxAdapter(
                   child: SizedBox(
                     height: 164,
@@ -468,11 +615,16 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         final item = trending[index];
                         return SizedBox(
                           width: 145,
-                          child: PremiumSurfaceCard(
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
+                          child: GestureDetector(
+                            onTap: () => context.push(
+                              '/marketplace/product/${item.id}',
+                              extra: item,
+                            ),
+                            child: PremiumSurfaceCard(
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
                                 ClipRRect(
                                   borderRadius: const BorderRadius.vertical(
                                     top: Radius.circular(18),
@@ -530,7 +682,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                     ),
                                   ),
                                 ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ).animate().fadeIn(
@@ -587,22 +740,12 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                               return ProductCard(
                                 product: item,
                                 wishlisted: _store.isInWishlist(item.id),
-                                quantityInCart: _store.cartQuantity(item.id),
+                                onTap: () => context.push(
+                                  '/marketplace/product/${item.id}',
+                                  extra: item,
+                                ),
                                 onWishlistTap: () =>
                                     _store.toggleWishlist(item.id),
-                                onAddToCartTap: () {
-                                  _store.addToCart(item.id);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '${item.title} added to cart',
-                                      ),
-                                      duration: const Duration(
-                                        milliseconds: 700,
-                                      ),
-                                    ),
-                                  );
-                                },
                               ).animate().fadeIn(
                                 delay: (index * 80).ms,
                                 duration: 250.ms,
@@ -611,7 +754,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                           ),
                   ),
                 ),
-              ],
+                ],
+              ),
             ),
           ),
         );

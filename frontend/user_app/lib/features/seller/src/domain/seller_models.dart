@@ -49,12 +49,22 @@ class SellerProduct {
 enum SellerOrderStatus {
   pending('Pending'),
   accepted('Accepted'),
-  packed('Packed'),
+  rejected('Rejected'),
+  completed('Completed'),
   dispatched('Dispatched'),
   delivered('Delivered'),
-  cancelled('Cancelled');
+  readyForPickup('Ready for pickup'),
+  pickedUp('Picked up');
 
   const SellerOrderStatus(this.label);
+  final String label;
+}
+
+enum SellerOrderFulfillmentType {
+  delivery('Delivery'),
+  pickup('Pickup');
+
+  const SellerOrderFulfillmentType(this.label);
   final String label;
 }
 
@@ -66,6 +76,11 @@ class SellerOrder {
     required this.totalAmount,
     required this.createdAt,
     required this.status,
+    required this.fulfillmentType,
+    this.contactPhone,
+    this.deliveryStreet,
+    this.deliveryCity,
+    this.deliveryDistrict,
   });
 
   final String id;
@@ -74,6 +89,11 @@ class SellerOrder {
   final double totalAmount;
   final DateTime createdAt;
   final SellerOrderStatus status;
+  final SellerOrderFulfillmentType fulfillmentType;
+  final String? contactPhone;
+  final String? deliveryStreet;
+  final String? deliveryCity;
+  final String? deliveryDistrict;
 
   SellerOrder copyWith({
     String? id,
@@ -82,6 +102,11 @@ class SellerOrder {
     double? totalAmount,
     DateTime? createdAt,
     SellerOrderStatus? status,
+    SellerOrderFulfillmentType? fulfillmentType,
+    String? contactPhone,
+    String? deliveryStreet,
+    String? deliveryCity,
+    String? deliveryDistrict,
   }) {
     return SellerOrder(
       id: id ?? this.id,
@@ -90,6 +115,11 @@ class SellerOrder {
       totalAmount: totalAmount ?? this.totalAmount,
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
+      fulfillmentType: fulfillmentType ?? this.fulfillmentType,
+      contactPhone: contactPhone ?? this.contactPhone,
+      deliveryStreet: deliveryStreet ?? this.deliveryStreet,
+      deliveryCity: deliveryCity ?? this.deliveryCity,
+      deliveryDistrict: deliveryDistrict ?? this.deliveryDistrict,
     );
   }
 }

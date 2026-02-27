@@ -4,9 +4,7 @@ import '../domain/seller_models.dart';
 
 class SellerDashboardStore extends ChangeNotifier {
   SellerDashboardStore({SellerDashboardRepository? repository})
-    : _repository = repository ?? SellerDashboardRepository() {
-    orders = _repository.mockOrders();
-  }
+    : _repository = repository ?? SellerDashboardRepository();
 
   final SellerDashboardRepository _repository;
 
@@ -16,6 +14,10 @@ class SellerDashboardStore extends ChangeNotifier {
   List<SellerOrder> orders = const [];
   String storeStatusLabel = 'Pending Review';
 
+  final Set<String> _updatingOrderIds = <String>{};
+
+  bool isUpdatingOrder(String orderId) => _updatingOrderIds.contains(orderId);
+
   Future<void> load() async {
     loading = true;
     errorMessage = null;
@@ -23,10 +25,12 @@ class SellerDashboardStore extends ChangeNotifier {
 
     try {
       products = await _repository.getMyProducts();
+      orders = await _repository.getMyStoreOrders();
       storeStatusLabel = 'Active';
     } catch (_) {
-      errorMessage = 'Could not load products from API. Showing dashboard with mock summaries.';
+      errorMessage = 'Could not load seller dashboard from API.';
       products = const [];
+      orders = const [];
       storeStatusLabel = 'Pending Review';
     } finally {
       loading = false;
@@ -40,6 +44,16 @@ class SellerDashboardStore extends ChangeNotifier {
       errorMessage = null;
     } catch (_) {
       errorMessage = 'Product refresh failed.';
+    }
+    notifyListeners();
+  }
+
+  Future<void> refreshOrders() async {
+    try {
+      orders = await _repository.getMyStoreOrders();
+      errorMessage = null;
+    } catch (_) {
+      errorMessage = 'Order refresh failed.';
     }
     notifyListeners();
   }
@@ -87,15 +101,65 @@ class SellerDashboardStore extends ChangeNotifier {
     await saveProduct(product.copyWith(isActive: !product.isActive));
   }
 
-  void updateOrderStatus(String orderId, SellerOrderStatus status) {
+  Future<void> updateOrderStatus(String orderId, SellerOrderStatus status) async {
     final index = orders.indexWhere((o) => o.id == orderId);
     if (index == -1) return;
+    if (_updatingOrderIds.contains(orderId)) return;
+
+    final old = orders[index];
     orders = [
       ...orders.take(index),
-      orders[index].copyWith(status: status),
+      old.copyWith(status: status),
       ...orders.skip(index + 1),
     ];
+    _updatingOrderIds.add(orderId);
     notifyListeners();
+
+    try {
+      final updated = await _applyRemoteStatus(orderId, status);
+      final nextIndex = orders.indexWhere((o) => o.id == orderId);
+      if (nextIndex != -1) {
+        orders = [
+          ...orders.take(nextIndex),
+          updated,
+          ...orders.skip(nextIndex + 1),
+        ];
+      }
+      errorMessage = null;
+    } catch (_) {
+      final revertIndex = orders.indexWhere((o) => o.id == orderId);
+      if (revertIndex != -1) {
+        orders = [
+          ...orders.take(revertIndex),
+          old,
+          ...orders.skip(revertIndex + 1),
+        ];
+      }
+      errorMessage = 'Updating order failed.';
+    } finally {
+      _updatingOrderIds.remove(orderId);
+      notifyListeners();
+    }
+  }
+
+  Future<SellerOrder> _applyRemoteStatus(String orderId, SellerOrderStatus status) {
+    switch (status) {
+      case SellerOrderStatus.accepted:
+        return _repository.acceptOrder(orderId);
+      case SellerOrderStatus.rejected:
+        return _repository.rejectOrder(orderId);
+      case SellerOrderStatus.dispatched:
+        return _repository.dispatchOrder(orderId);
+      case SellerOrderStatus.delivered:
+        return _repository.deliverOrder(orderId);
+      case SellerOrderStatus.readyForPickup:
+        return _repository.readyForPickupOrder(orderId);
+      case SellerOrderStatus.pickedUp:
+        return _repository.pickedUpOrder(orderId);
+      case SellerOrderStatus.pending:
+      case SellerOrderStatus.completed:
+        throw Exception('Unsupported status update');
+    }
   }
 
   SellerDashboardStats get stats {

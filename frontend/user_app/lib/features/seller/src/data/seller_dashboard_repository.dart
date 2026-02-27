@@ -23,41 +23,40 @@ class SellerDashboardRepository {
     await _dio.put('/produce/${product.id}', data: payload);
   }
 
-  List<SellerOrder> mockOrders() {
-    return [
-      SellerOrder(
-        id: 'ORD-2401',
-        buyerName: 'Nimal Perera',
-        itemCount: 4,
-        totalAmount: 3450,
-        createdAt: DateTime.now().subtract(const Duration(hours: 2)),
-        status: SellerOrderStatus.pending,
-      ),
-      SellerOrder(
-        id: 'ORD-2398',
-        buyerName: 'Iresha Silva',
-        itemCount: 2,
-        totalAmount: 1480,
-        createdAt: DateTime.now().subtract(const Duration(hours: 5)),
-        status: SellerOrderStatus.accepted,
-      ),
-      SellerOrder(
-        id: 'ORD-2390',
-        buyerName: 'Kasun Jay',
-        itemCount: 6,
-        totalAmount: 5220,
-        createdAt: DateTime.now().subtract(const Duration(days: 1)),
-        status: SellerOrderStatus.dispatched,
-      ),
-      SellerOrder(
-        id: 'ORD-2388',
-        buyerName: 'Dinithi Fernando',
-        itemCount: 3,
-        totalAmount: 2120,
-        createdAt: DateTime.now().subtract(const Duration(days: 2)),
-        status: SellerOrderStatus.delivered,
-      ),
-    ];
+  Future<List<SellerOrder>> getMyStoreOrders() async {
+    final response = await _dio.get('/orders/store');
+    final rows = _extractList(response.data);
+    return rows.map(_toOrder).toList();
+  }
+
+  Future<SellerOrder> acceptOrder(String orderId) async {
+    final response = await _dio.put('/orders/$orderId/accept');
+    return _toOrder(_extractMap(response.data));
+  }
+
+  Future<SellerOrder> rejectOrder(String orderId) async {
+    final response = await _dio.put('/orders/$orderId/reject');
+    return _toOrder(_extractMap(response.data));
+  }
+
+  Future<SellerOrder> dispatchOrder(String orderId) async {
+    final response = await _dio.put('/orders/$orderId/dispatch');
+    return _toOrder(_extractMap(response.data));
+  }
+
+  Future<SellerOrder> deliverOrder(String orderId) async {
+    final response = await _dio.put('/orders/$orderId/deliver');
+    return _toOrder(_extractMap(response.data));
+  }
+
+  Future<SellerOrder> readyForPickupOrder(String orderId) async {
+    final response = await _dio.put('/orders/$orderId/ready-for-pickup');
+    return _toOrder(_extractMap(response.data));
+  }
+
+  Future<SellerOrder> pickedUpOrder(String orderId) async {
+    final response = await _dio.put('/orders/$orderId/picked-up');
+    return _toOrder(_extractMap(response.data));
   }
 
   SellerDashboardStats computeStats({
@@ -65,7 +64,11 @@ class SellerDashboardRepository {
     required List<SellerOrder> orders,
   }) {
     final completedRevenue = orders
-        .where((o) => o.status == SellerOrderStatus.delivered)
+        .where(
+          (o) => o.status == SellerOrderStatus.delivered ||
+              o.status == SellerOrderStatus.pickedUp ||
+              o.status == SellerOrderStatus.completed,
+        )
         .fold<double>(0, (sum, o) => sum + o.totalAmount);
     final activeProducts = products.where((p) => p.isActive).length;
     final lowStock = products.where((p) => p.stock <= 5).length;
@@ -96,6 +99,11 @@ class SellerDashboardRepository {
     return const [];
   }
 
+  Map<String, dynamic> _extractMap(dynamic data) {
+    if (data is Map) return Map<String, dynamic>.from(data);
+    return <String, dynamic>{};
+  }
+
   SellerProduct _toProduct(Map<String, dynamic> row) {
     final id = (_first(row, const ['id']) ?? '').toString();
     final name = (_first(row, const ['title']) ?? 'Unnamed Produce').toString();
@@ -117,6 +125,55 @@ class SellerDashboardRepository {
       imageUrl: imageUrl,
       isActive: isActive,
       raw: row,
+    );
+  }
+
+  SellerOrder _toOrder(Map<String, dynamic> row) {
+    final id = (_first(row, const ['id']) ?? '').toString();
+    final buyerName = (_first(row, const ['buyerName']) ?? 'Buyer').toString();
+    final createdAt = _date(_first(row, const ['createdAt'])) ?? DateTime.now();
+    final totalAmount = _num(_first(row, const ['totalAmount']));
+
+    final statusIndex = _int(_first(row, const ['status']));
+    final status = (statusIndex >= 0 && statusIndex < SellerOrderStatus.values.length)
+        ? SellerOrderStatus.values[statusIndex]
+        : SellerOrderStatus.pending;
+
+    final fulfillmentIndex = _int(_first(row, const ['fulfillmentType']));
+    final fulfillment = (fulfillmentIndex >= 0 && fulfillmentIndex < SellerOrderFulfillmentType.values.length)
+        ? SellerOrderFulfillmentType.values[fulfillmentIndex]
+        : SellerOrderFulfillmentType.pickup;
+
+    final items = _first(row, const ['items']);
+    int itemCount = 0;
+    if (items is List) {
+      for (final it in items) {
+        if (it is Map) {
+          itemCount += _int(it['quantity']);
+        }
+      }
+    }
+
+    return SellerOrder(
+      id: id,
+      buyerName: buyerName,
+      itemCount: itemCount,
+      totalAmount: totalAmount,
+      createdAt: createdAt,
+      status: status,
+      fulfillmentType: fulfillment,
+      contactPhone: (_first(row, const ['contactPhone']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['contactPhone']) ?? '').toString(),
+      deliveryStreet: (_first(row, const ['deliveryStreet']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['deliveryStreet']) ?? '').toString(),
+      deliveryCity: (_first(row, const ['deliveryCity']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['deliveryCity']) ?? '').toString(),
+      deliveryDistrict: (_first(row, const ['deliveryDistrict']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['deliveryDistrict']) ?? '').toString(),
     );
   }
 
@@ -186,5 +243,18 @@ class SellerDashboardRepository {
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value) ?? 0;
     return 0;
+  }
+
+  int _int(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value) ?? 0;
+    return 0;
+  }
+
+  DateTime? _date(dynamic value) {
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
   }
 }

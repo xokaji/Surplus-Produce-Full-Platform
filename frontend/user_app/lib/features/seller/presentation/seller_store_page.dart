@@ -3,7 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../core/services/token_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
@@ -318,8 +321,18 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
   final _sellerRepository = SellerRepository();
   final _userRepository = UserRepository();
 
+  late final MapController _storeMapController;
+
   bool _foodSafetyAgreementAccepted = false;
   bool _creating = false;
+
+  LatLng? _pickedStoreLocation;
+
+  @override
+  void initState() {
+    super.initState();
+    _storeMapController = MapController();
+  }
 
   bool get _requiresNic =>
       widget.stepOneData.businessType == SellerBusinessType.homeFarmer ||
@@ -336,13 +349,98 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
     return null;
   }
 
-  String? _optionalUrl(String? value, String field) {
+  LatLng? _tryParseLatLng(String? text) {
+    if (text == null) return null;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return null;
+
+    final match = RegExp(r'(-?\d{1,2}(?:\.\d+)?)[,\s]+(-?\d{1,3}(?:\.\d+)?)')
+        .firstMatch(trimmed);
+    if (match == null) return null;
+
+    final lat = double.tryParse(match.group(1) ?? '');
+    final lng = double.tryParse(match.group(2) ?? '');
+    if (lat == null || lng == null) return null;
+    if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    return LatLng(lat, lng);
+  }
+
+  String _formatLatLng(LatLng point) {
+    final lat = point.latitude.toStringAsFixed(6);
+    final lng = point.longitude.toStringAsFixed(6);
+    return '$lat,$lng';
+  }
+
+  String? _optionalStoreLocation(String? value) {
     if (value == null || value.trim().isEmpty) return null;
-    final uri = Uri.tryParse(value.trim());
-    if (uri == null || !uri.hasAbsolutePath || uri.scheme.isEmpty) {
-      return 'Enter a valid $field URL';
+    final parsed = _tryParseLatLng(value);
+    if (parsed == null) {
+      return "Enter coordinates like '6.927100,79.861200' or pick on map";
     }
     return null;
+  }
+
+  void _setPickedLocation(LatLng point) {
+    setState(() => _pickedStoreLocation = point);
+    _googleMapsPinController.text = _formatLatLng(point);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _storeMapController.move(point, 15.5);
+    });
+  }
+
+  Future<void> _useDeviceLocation() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location services are off. Turn on GPS and try again.'),
+          ),
+        );
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Location permission denied.')),
+        );
+        return;
+      }
+
+      if (permission == LocationPermission.deniedForever) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Location permission permanently denied. Enable it in app settings.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      _setPickedLocation(LatLng(position.latitude, position.longitude));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to get location: $e')));
+    }
   }
 
   Widget _buildField({
@@ -444,6 +542,28 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final fallbackCenter = _tryParseLatLng(_googleMapsPinController.text) ??
+        _pickedStoreLocation ??
+        const LatLng(6.9271, 79.8612);
+
+    final markers = <Marker>[];
+    final selectedFromText = _tryParseLatLng(_googleMapsPinController.text);
+    final selected = selectedFromText ?? _pickedStoreLocation;
+    if (selected != null) {
+      markers.add(
+        Marker(
+          point: selected,
+          width: 46,
+          height: 46,
+          child: const Icon(
+            Icons.location_on,
+            color: Color(0xFF0F766E),
+            size: 30,
+          ),
+        ),
+      );
+    }
+
     return AuthLayout(
       icon: Icons.assignment_turned_in_outlined,
       title: 'Create Seller Store',
@@ -505,9 +625,72 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
                 controller: _googleMapsPinController,
                 label: 'Google Maps Pin',
                 icon: Icons.pin_drop_outlined,
-                keyboardType: TextInputType.url,
-                validator: (value) => _optionalUrl(value, 'Google Maps pin'),
+                keyboardType: TextInputType.text,
+                validator: _optionalStoreLocation,
               ),
+              const SizedBox(height: AppSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Pick location on map (long-press) or use GPS to auto-fill coordinates.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFF64748B),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    onPressed: _useDeviceLocation,
+                    icon: const Icon(Icons.my_location),
+                    tooltip: 'Use my location',
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFE2E8F0),
+                      foregroundColor: const Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  height: 190,
+                  child: FlutterMap(
+                                mapController: _storeMapController,
+                    options: MapOptions(
+                      initialCenter: fallbackCenter,
+                      initialZoom: 12.5,
+                      onLongPress: (tapPosition, point) {
+                        _setPickedLocation(point);
+                      },
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.suru.user_app',
+                      ),
+                      MarkerLayer(markers: markers),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              if (selected != null)
+                Text(
+                  'Selected: ${_formatLatLng(selected)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF0F172A),
+                  ),
+                )
+              else
+                Text(
+                  'No location selected yet.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF64748B),
+                  ),
+                ),
               const SizedBox(height: AppSpacing.md),
               _buildField(
                 controller: _nicNumberController,

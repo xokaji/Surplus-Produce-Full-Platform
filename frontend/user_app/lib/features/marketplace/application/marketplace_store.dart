@@ -1,4 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'dart:async';
+import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../data/marketplace_repository.dart';
 import '../domain/marketplace_product.dart';
 
@@ -13,13 +16,26 @@ class MarketplaceStore extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
 
+  bool _prefsLoaded = false;
+  double _radiusKm = 2;
+  double? _userLat;
+  double? _userLng;
+  bool _isManualLocation = false;
+
   final Map<String, int> _cartByProductId = {};
+  final Map<String, Timer> _cartSyncTimersByProductId = {};
   final Set<String> _wishlistProductIds = {};
 
   List<MarketplaceProduct> get products => _products;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  double get radiusKm => _radiusKm;
+  double? get userLatitude => _userLat;
+  double? get userLongitude => _userLng;
+  bool get hasUserLocation => _userLat != null && _userLng != null;
+  bool get isManualLocation => _isManualLocation;
 
   List<String> get categories {
     final set = <String>{};
@@ -29,7 +45,93 @@ class MarketplaceStore extends ChangeNotifier {
     return set.toList()..sort();
   }
 
+  Future<void> _ensurePrefsLoaded() async {
+    if (_prefsLoaded) return;
+    final prefs = await SharedPreferences.getInstance();
+
+    _radiusKm = prefs.getDouble('marketplace.radiusKm') ?? 2;
+    if (_radiusKm < 2) _radiusKm = 2;
+    if (_radiusKm > 5) _radiusKm = 5;
+
+    _userLat = prefs.getDouble('marketplace.userLat');
+    _userLng = prefs.getDouble('marketplace.userLng');
+    _isManualLocation = prefs.getBool('marketplace.isManualLocation') ?? false;
+
+    _prefsLoaded = true;
+  }
+
+  Future<void> setRadiusKm(double km) async {
+    await _ensurePrefsLoaded();
+    final next = km.clamp(2, 5).toDouble();
+    if (next == _radiusKm) return;
+
+    _radiusKm = next;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('marketplace.radiusKm', _radiusKm);
+    notifyListeners();
+    await refreshProducts();
+  }
+
+  Future<void> setManualLocation({required double lat, required double lng}) async {
+    await _ensurePrefsLoaded();
+    _userLat = lat;
+    _userLng = lng;
+    _isManualLocation = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('marketplace.userLat', lat);
+    await prefs.setDouble('marketplace.userLng', lng);
+    await prefs.setBool('marketplace.isManualLocation', true);
+    notifyListeners();
+    await refreshProducts();
+  }
+
+  Future<void> tryUseDeviceLocation() async {
+    await _ensurePrefsLoaded();
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        _errorMessage = 'Location services are disabled.';
+        notifyListeners();
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        _errorMessage = 'Location permission denied. Tap the map to set location.';
+        notifyListeners();
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+        ),
+      );
+
+      _userLat = position.latitude;
+      _userLng = position.longitude;
+      _isManualLocation = false;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setDouble('marketplace.userLat', _userLat!);
+      await prefs.setDouble('marketplace.userLng', _userLng!);
+      await prefs.setBool('marketplace.isManualLocation', false);
+
+      notifyListeners();
+      await refreshProducts();
+    } catch (e) {
+      _errorMessage = 'Failed to fetch location.';
+      notifyListeners();
+    }
+  }
+
   Future<void> loadProducts({bool force = false}) async {
+    await _ensurePrefsLoaded();
     if (_isLoading) return;
     if (!force && _products.isNotEmpty) return;
 
@@ -38,7 +140,13 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final next = await _repository.getProducts();
+      final next = hasUserLocation
+          ? await _repository.getNearbyProducts(
+              lat: _userLat!,
+              lng: _userLng!,
+              radiusKm: _radiusKm,
+            )
+          : await _repository.getProducts();
       _products = next;
     } catch (e) {
       _errorMessage = 'Failed to load products';
@@ -48,6 +156,18 @@ class MarketplaceStore extends ChangeNotifier {
     }
   }
 
+  void upsertProduct(MarketplaceProduct product) {
+    final index = _products.indexWhere((p) => p.id == product.id);
+    if (index >= 0) {
+      final next = [..._products];
+      next[index] = product;
+      _products = next;
+    } else {
+      _products = [product, ..._products];
+    }
+    notifyListeners();
+  }
+
   Future<void> refreshProducts() => loadProducts(force: true);
 
   int get cartCount => _cartByProductId.values.fold(0, (a, b) => a + b);
@@ -55,6 +175,41 @@ class MarketplaceStore extends ChangeNotifier {
 
   bool isInWishlist(String productId) => _wishlistProductIds.contains(productId);
   int cartQuantity(String productId) => _cartByProductId[productId] ?? 0;
+
+  void _scheduleCartSync(String productId) {
+    _cartSyncTimersByProductId[productId]?.cancel();
+
+    _cartSyncTimersByProductId[productId] = Timer(
+      const Duration(milliseconds: 250),
+      () async {
+        final qty = cartQuantity(productId);
+        try {
+          await _repository.setCartItemQuantity(
+            productId: productId,
+            quantity: qty,
+          );
+        } catch (_) {
+          // Keep UI optimistic; we'll re-sync on next change.
+        }
+      },
+    );
+  }
+
+  void setCartQuantity(String productId, int quantity, {bool syncToBackend = true}) {
+    final nextQty = quantity < 0 ? 0 : quantity;
+
+    if (nextQty <= 0) {
+      _cartByProductId.remove(productId);
+    } else {
+      _cartByProductId[productId] = nextQty;
+    }
+
+    notifyListeners();
+
+    if (syncToBackend) {
+      _scheduleCartSync(productId);
+    }
+  }
 
   void toggleWishlist(String productId) {
     if (_wishlistProductIds.contains(productId)) {
@@ -66,17 +221,19 @@ class MarketplaceStore extends ChangeNotifier {
   }
 
   void addToCart(String productId) {
-    _cartByProductId[productId] = (_cartByProductId[productId] ?? 0) + 1;
-    notifyListeners();
+    setCartQuantity(productId, cartQuantity(productId) + 1);
   }
 
   void removeFromCart(String productId) {
-    final qty = _cartByProductId[productId] ?? 0;
-    if (qty <= 1) {
-      _cartByProductId.remove(productId);
-    } else {
-      _cartByProductId[productId] = qty - 1;
+    setCartQuantity(productId, cartQuantity(productId) - 1);
+  }
+
+  void clearCart() {
+    for (final t in _cartSyncTimersByProductId.values) {
+      t.cancel();
     }
+    _cartSyncTimersByProductId.clear();
+    _cartByProductId.clear();
     notifyListeners();
   }
 

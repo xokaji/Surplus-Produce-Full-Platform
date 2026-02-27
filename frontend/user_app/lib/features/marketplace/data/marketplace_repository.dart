@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/network/dio_client.dart';
 import '../domain/marketplace_product.dart';
+import '../domain/marketplace_order.dart';
 
 class MarketplaceRepository {
   MarketplaceRepository({Dio? dio}) : _dio = dio ?? DioClient.instance;
@@ -13,6 +14,75 @@ class MarketplaceRepository {
     final rows = _extractList(response.data);
 
     return rows.map(_toProduct).toList();
+  }
+
+  Future<MarketplaceProduct> getProductById({required String id}) async {
+    final response = await _dio.get('/produce/$id');
+    if (response.data is Map) {
+      return _toProduct(Map<String, dynamic>.from(response.data));
+    }
+    throw Exception('Invalid product response');
+  }
+
+  Future<List<MarketplaceProduct>> getNearbyProducts({
+    required double lat,
+    required double lng,
+    required double radiusKm,
+  }) async {
+    final response = await _dio.get(
+      '/produce/nearby',
+      queryParameters: {
+        'lat': lat,
+        'lng': lng,
+        'radiusKm': radiusKm,
+      },
+    );
+
+    final rows = _extractList(response.data);
+    return rows.map(_toNearbyProduct).toList();
+  }
+
+  Future<void> setCartItemQuantity({
+    required String productId,
+    required int quantity,
+  }) async {
+    await _dio.put(
+      '/cart/items/$productId',
+      data: {
+        'quantity': quantity,
+      },
+    );
+  }
+
+  Future<String> placeOrderFromCart({
+    required int fulfillmentType,
+    String? deliveryStreet,
+    String? deliveryCity,
+    String? deliveryDistrict,
+    String? contactPhone,
+  }) async {
+    final response = await _dio.post(
+      '/orders',
+      data: {
+        'fulfillmentType': fulfillmentType,
+        'deliveryStreet': deliveryStreet,
+        'deliveryCity': deliveryCity,
+        'deliveryDistrict': deliveryDistrict,
+        'contactPhone': contactPhone,
+      },
+    );
+    if (response.data is Map) {
+      final map = Map<String, dynamic>.from(response.data);
+      final id = (map['id'] ?? map['orderId'] ?? '').toString();
+      if (id.isNotEmpty) return id;
+    }
+    return '';
+  }
+
+  Future<List<MarketplaceOrder>> getMyOrders() async {
+    final response = await _dio.get('/orders/my');
+    final rows = _extractList(response.data);
+    return rows.map(MarketplaceOrder.fromJson).toList();
   }
 
   List<Map<String, dynamic>> _extractList(dynamic data) {
@@ -42,15 +112,21 @@ class MarketplaceRepository {
   MarketplaceProduct _toProduct(Map<String, dynamic> row) {
     final id = (_first(row, const ['id']) ?? '').toString();
     final title = (_first(row, const ['title']) ?? 'Unnamed Produce').toString();
+    final description = (_first(row, const ['description']) ?? '').toString();
     final category = _categoryLabel(_first(row, const ['category']));
     final price = _num(_first(row, const ['price']));
     final unit = _unitLabel(_first(row, const ['unit']));
     final stockQty = _num(_first(row, const ['stockQuantity']));
+    final expiryDate = _date(_first(row, const ['expiryDate']));
     final visibility = _first(row, const ['visibilityStatus']);
     final isOrganic = _bool(_first(row, const ['isOrganic']));
     final imageUrl = (_first(row, const ['mainImageUrl']) ?? '').toString();
+    final gallery = _stringList(_first(row, const ['galleryImageUrls', 'gallery']));
     final rating = _num(_first(row, const ['averageRating']));
     final reviews = _int(_first(row, const ['reviewCount']));
+
+    final isOwnedByCurrentUser =
+      _bool(_first(row, const ['isOwnedByCurrentUser']));
 
     final inStock = stockQty > 0 && _isPublished(visibility);
 
@@ -66,6 +142,59 @@ class MarketplaceRepository {
       inStock: inStock,
       isOrganic: isOrganic,
       imageUrl: imageUrl,
+      isOwnedByCurrentUser: isOwnedByCurrentUser,
+      description: description.trim().isEmpty ? null : description.trim(),
+      stockQuantity: stockQty,
+      expiryDate: expiryDate,
+      galleryImageUrls: gallery,
+    );
+  }
+
+  MarketplaceProduct _toNearbyProduct(Map<String, dynamic> row) {
+    final base = _toProduct(row);
+
+    final storeName = (_first(row, const ['sellerStoreName', 'storeName']) ?? '')
+        .toString();
+    final city = (_first(row, const ['sellerCity', 'city']) ?? '').toString();
+    final district = (_first(row, const ['sellerDistrict', 'district']) ?? '')
+        .toString();
+
+    final rawDistance = _first(row, const ['distanceKm', 'distance']);
+    final rawLat = _first(row, const ['storeLatitude', 'latitude', 'lat']);
+    final rawLng = _first(row, const ['storeLongitude', 'longitude', 'lng']);
+
+    final distanceKm = rawDistance == null ? null : _num(rawDistance);
+    final lat = rawLat == null ? null : _num(rawLat);
+    final lng = rawLng == null ? null : _num(rawLng);
+
+    final labelBase = city.trim().isNotEmpty
+        ? city.trim()
+        : (district.trim().isNotEmpty ? district.trim() : base.location);
+
+    final locationLabel = distanceKm == null
+      ? labelBase
+      : '$labelBase • ${distanceKm.toStringAsFixed(1)} km';
+
+    return MarketplaceProduct(
+      id: base.id,
+      title: base.title,
+      category: base.category,
+      price: base.price,
+      unit: base.unit,
+      rating: base.rating,
+      reviews: base.reviews,
+      location: locationLabel,
+      inStock: base.inStock,
+      isOrganic: base.isOrganic,
+      imageUrl: base.imageUrl,
+      description: base.description,
+      stockQuantity: base.stockQuantity,
+      expiryDate: base.expiryDate,
+      galleryImageUrls: base.galleryImageUrls,
+      distanceKm: distanceKm,
+      latitude: lat,
+      longitude: lng,
+      storeName: storeName.trim().isEmpty ? null : storeName.trim(),
     );
   }
 
@@ -131,6 +260,23 @@ class MarketplaceRepository {
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value) ?? 0;
     return 0;
+  }
+
+  DateTime? _date(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) return value;
+    if (value is String) return DateTime.tryParse(value);
+    return null;
+  }
+
+  List<String> _stringList(dynamic value) {
+    if (value is List) {
+      return value
+          .map((e) => e?.toString() ?? '')
+          .where((e) => e.trim().isNotEmpty)
+          .toList();
+    }
+    return const [];
   }
 
   int _int(dynamic value) {
