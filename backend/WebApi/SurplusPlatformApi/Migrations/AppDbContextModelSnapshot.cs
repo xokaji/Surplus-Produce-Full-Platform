@@ -22,6 +22,117 @@ namespace SurplusPlatformApi.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.CartItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ProduceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProduceId");
+
+                    b.HasIndex("UserId", "ProduceId")
+                        .IsUnique();
+
+                    b.ToTable("CartItems");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BuyerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ContactPhone")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DeliveryCity")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeliveryDistrict")
+                        .HasColumnType("text");
+
+                    b.Property<string>("DeliveryStreet")
+                        .HasColumnType("text");
+
+                    b.Property<string>("FulfillmentType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("SellerStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuyerUserId");
+
+                    b.HasIndex("SellerStoreId");
+
+                    b.ToTable("Orders");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.OrderItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProduceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("ProduceId");
+
+                    b.ToTable("OrderItems");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
                 {
                     b.Property<Guid>("Id")
@@ -270,6 +381,63 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.CartItem", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Produce", "Produce")
+                        .WithMany("CartItems")
+                        .HasForeignKey("ProduceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithMany("CartItems")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Produce");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "BuyerUser")
+                        .WithMany()
+                        .HasForeignKey("BuyerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.SellerStore", "SellerStore")
+                        .WithMany()
+                        .HasForeignKey("SellerStoreId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("BuyerUser");
+
+                    b.Navigation("SellerStore");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.OrderItem", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Order", "Order")
+                        .WithMany("Items")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Produce", "Produce")
+                        .WithMany()
+                        .HasForeignKey("ProduceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("Produce");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
                 {
                     b.HasOne("SurplusPlatformApi.src.Domain.Entities.SellerStore", "SellerStore")
@@ -311,8 +479,15 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
+                {
+                    b.Navigation("Items");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
                 {
+                    b.Navigation("CartItems");
+
                     b.Navigation("Reviews");
                 });
 
@@ -323,6 +498,8 @@ namespace SurplusPlatformApi.Migrations
 
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
                 {
+                    b.Navigation("CartItems");
+
                     b.Navigation("Reviews");
 
                     b.Navigation("SellerStores");
