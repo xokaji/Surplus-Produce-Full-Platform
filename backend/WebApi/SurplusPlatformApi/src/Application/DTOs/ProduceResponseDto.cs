@@ -7,6 +7,8 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public Guid Id { get; set; }
         public Guid SellerStoreId { get; set; }
 
+        public bool IsOwnedByCurrentUser { get; set; }
+
         public string Title { get; set; } = string.Empty;
         public string Description { get; set; } = string.Empty;
         public ProduceCategory Category { get; set; }

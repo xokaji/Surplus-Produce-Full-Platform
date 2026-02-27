@@ -1,0 +1,21 @@
+using SurplusPlatformApi.src.Application.DTOs;
+
+namespace SurplusPlatformApi.src.Application.Interfaces
+{
+    public interface IOrderService
+    {
+        Task<OrderResponseDto> PlaceOrderFromCartAsync(string firebaseUid, PlaceOrderRequestDto? request);
+        Task<IReadOnlyList<OrderResponseDto>> GetMyOrdersAsync(string firebaseUid);
+        Task<IReadOnlyList<OrderResponseDto>> GetMyStoreOrdersAsync(string firebaseUid);
+        Task<OrderResponseDto> AcceptOrderAsync(Guid orderId, string firebaseUid);
+        Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid);
+
+        Task<OrderResponseDto> MarkDispatchedAsync(Guid orderId, string firebaseUid);
+        Task<OrderResponseDto> MarkDeliveredAsync(Guid orderId, string firebaseUid);
+        Task<OrderResponseDto> MarkReadyForPickupAsync(Guid orderId, string firebaseUid);
+        Task<OrderResponseDto> MarkPickedUpAsync(Guid orderId, string firebaseUid);
+
+        // Backward-compatible alias (marks final state based on fulfillment type).
+        Task<OrderResponseDto> CompleteOrderAsync(Guid orderId, string firebaseUid);
+    }
+}
