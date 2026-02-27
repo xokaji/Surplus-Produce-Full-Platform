@@ -6,7 +6,8 @@ namespace SurplusPlatformApi.src.Application.Interfaces
     {
         Task<ProduceResponseDto> AddProduceAsync(AddProduceRequest request, string userId);
         Task<IEnumerable<ProduceResponseDto>> GetAllAsync();
-        Task<ProduceResponseDto> GetByIdAsync(Guid id);
+        Task<IEnumerable<NearbyProduceResponseDto>> GetNearbyAsync(double latitude, double longitude, double radiusKm, string? firebaseUid);
+        Task<ProduceResponseDto> GetByIdAsync(Guid id, string? firebaseUid);
         Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId);
         Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId);
         Task DeleteProduceAsync(Guid id, string userId);

@@ -34,5 +34,6 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
+        public ICollection<CartItem> CartItems { get; set; } = new List<CartItem>();
     }
 }

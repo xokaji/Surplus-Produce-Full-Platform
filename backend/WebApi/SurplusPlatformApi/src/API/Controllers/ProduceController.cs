@@ -50,12 +50,31 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(await _produceService.GetAllAsync());
         }
 
+        [HttpGet("nearby")]
+        public async Task<IActionResult> GetNearby(
+            [FromQuery] double lat,
+            [FromQuery] double lng,
+            [FromQuery] double radiusKm = 2
+        )
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            try
+            {
+                return Ok(await _produceService.GetNearbyAsync(lat, lng, radiusKm, firebaseUid));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             try
             {
-                return Ok(await _produceService.GetByIdAsync(id));
+                return Ok(await _produceService.GetByIdAsync(id, firebaseUid));
             }
             catch (KeyNotFoundException ex)
             {

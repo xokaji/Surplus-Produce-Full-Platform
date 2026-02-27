@@ -10,6 +10,9 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
         public DbSet<Produce> Produces { get; set; } = null!;
         public DbSet<SellerStore> SellerStores { get; set; } = null!;
         public DbSet<Review> Reviews { get; set; } = null!;
+        public DbSet<CartItem> CartItems { get; set; } = null!;
+        public DbSet<Order> Orders { get; set; } = null!;
+        public DbSet<OrderItem> OrderItems { get; set; } = null!;
 
         public AppDbContext(DbContextOptions<AppDbContext> options)
             : base(options)
@@ -87,6 +90,62 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
             modelBuilder.Entity<Review>()
                 .Property(r => r.Rating)
                 .HasDefaultValue(5);
+
+            modelBuilder.Entity<CartItem>()
+                .HasIndex(c => new { c.UserId, c.ProduceId })
+                .IsUnique();
+
+            modelBuilder.Entity<CartItem>()
+                .HasOne(c => c.User)
+                .WithMany(u => u.CartItems)
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<CartItem>()
+                .HasOne(c => c.Produce)
+                .WithMany(p => p.CartItems)
+                .HasForeignKey(c => c.ProduceId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.Status)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.FulfillmentType)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.TotalAmount)
+                .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.BuyerUser)
+                .WithMany()
+                .HasForeignKey(o => o.BuyerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.SellerStore)
+                .WithMany()
+                .HasForeignKey(o => o.SellerStoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<OrderItem>()
+                .HasOne(oi => oi.Order)
+                .WithMany(o => o.Items)
+                .HasForeignKey(oi => oi.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<OrderItem>()
+                .HasOne(oi => oi.Produce)
+                .WithMany()
+                .HasForeignKey(oi => oi.ProduceId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<OrderItem>()
+                .Property(oi => oi.UnitPrice)
+                .HasColumnType("numeric(18,2)");
         }
     }
 }

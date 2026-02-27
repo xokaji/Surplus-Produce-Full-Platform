@@ -1,5 +1,6 @@
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Application.Utils;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
 
@@ -29,6 +30,8 @@ namespace SurplusPlatformApi.src.Application.Services
             ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
 
             var sellerStore = await GetApprovedStoreForUser(userId);
+
+            EnsureStoreHasLocationIfPublishing(sellerStore, request.VisibilityStatus);
 
             var produce = new Produce
             {
@@ -61,22 +64,81 @@ namespace SurplusPlatformApi.src.Application.Services
         public async Task<IEnumerable<ProduceResponseDto>> GetAllAsync()
         {
             var produces = await _produceRepository.GetAllAsync();
-            return produces.Select(MapToDto);
+            return produces.Select(p => MapToDto(p));
         }
 
-        public async Task<ProduceResponseDto> GetByIdAsync(Guid id)
+        public async Task<IEnumerable<NearbyProduceResponseDto>> GetNearbyAsync(
+            double latitude,
+            double longitude,
+            double radiusKm,
+            string? firebaseUid
+        )
+        {
+            if (latitude is < -90 or > 90)
+                throw new ArgumentException("Latitude must be between -90 and 90.");
+            if (longitude is < -180 or > 180)
+                throw new ArgumentException("Longitude must be between -180 and 180.");
+            if (radiusKm is < 2 or > 5)
+                throw new ArgumentException("Radius must be between 2km and 5km.");
+
+            var currentUser = string.IsNullOrWhiteSpace(firebaseUid)
+                ? null
+                : await _userRepository.GetByFirebaseUidAsync(firebaseUid);
+
+            var produces = await _produceRepository.GetAvailableWithSellerStoreAsync();
+
+            var results = new List<NearbyProduceResponseDto>();
+            foreach (var produce in produces)
+            {
+                var store = produce.SellerStore;
+                if (store == null)
+                    continue;
+
+                var isOwnedByCurrentUser = currentUser != null && store.UserId == currentUser.Id;
+
+                if (!GeoUtils.TryParseLatLng(store.GoogleMapsPin, out var storeLat, out var storeLng))
+                    continue;
+
+                var distanceKm = GeoUtils.HaversineDistanceKm(latitude, longitude, storeLat, storeLng);
+                if (distanceKm > radiusKm)
+                    continue;
+
+                results.Add(MapToNearbyDto(
+                    produce,
+                    store,
+                    storeLat,
+                    storeLng,
+                    distanceKm,
+                    isOwnedByCurrentUser
+                ));
+            }
+
+            return results
+                .OrderBy(r => r.DistanceKm)
+                .ThenByDescending(r => r.CreatedAt);
+        }
+
+        public async Task<ProduceResponseDto> GetByIdAsync(Guid id, string? firebaseUid)
         {
             var produce = await _produceRepository.GetByIdAsync(id)
                 ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
 
-            return MapToDto(produce);
+            var currentUser = string.IsNullOrWhiteSpace(firebaseUid)
+                ? null
+                : await _userRepository.GetByFirebaseUidAsync(firebaseUid);
+
+            var isOwnedByCurrentUser = currentUser != null
+                && produce.SellerStore != null
+                && produce.SellerStore.UserId == currentUser.Id;
+
+            return MapToDto(produce, isOwnedByCurrentUser);
         }
 
         public async Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId)
         {
             var sellerStore = await GetApprovedStoreForUser(userId);
             var produces = await _produceRepository.GetBySellerStoreIdAsync(sellerStore.Id);
-            return produces.Select(MapToDto);
+            return produces.Select(p => MapToDto(p));
         }
 
         public async Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId)
@@ -84,6 +146,8 @@ namespace SurplusPlatformApi.src.Application.Services
             ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
 
             var sellerStore = await GetApprovedStoreForUser(userId);
+
+            EnsureStoreHasLocationIfPublishing(sellerStore, request.VisibilityStatus);
             var produce = await _produceRepository.GetByIdAsync(id)
                 ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
 
@@ -171,6 +235,20 @@ namespace SurplusPlatformApi.src.Application.Services
             return store;
         }
 
+        private static void EnsureStoreHasLocationIfPublishing(
+            SellerStore store,
+            ProduceVisibilityStatus requestedStatus
+        )
+        {
+            if (requestedStatus != ProduceVisibilityStatus.Published)
+                return;
+
+            if (!GeoUtils.TryParseLatLng(store.GoogleMapsPin, out _, out _))
+                throw new InvalidOperationException(
+                    "Store location is required to publish produce. Please set your store location pin first."
+                );
+        }
+
         private static void ValidateProduceRequest(
             string title,
             string description,
@@ -194,12 +272,13 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new ArgumentException("Main image URL is required.");
         }
 
-        private static ProduceResponseDto MapToDto(Produce produce)
+        private static ProduceResponseDto MapToDto(Produce produce, bool isOwnedByCurrentUser = false)
         {
             return new ProduceResponseDto
             {
                 Id = produce.Id,
                 SellerStoreId = produce.SellerStoreId,
+                IsOwnedByCurrentUser = isOwnedByCurrentUser,
                 Title = produce.Title,
                 Description = produce.Description,
                 Category = produce.Category,
@@ -216,6 +295,45 @@ namespace SurplusPlatformApi.src.Application.Services
                 AverageRating = produce.AverageRating,
                 ReviewCount = produce.ReviewCount,
                 CreatedAt = produce.CreatedAt
+            };
+        }
+
+        private static NearbyProduceResponseDto MapToNearbyDto(
+            Produce produce,
+            SellerStore store,
+            double storeLat,
+            double storeLng,
+            double distanceKm,
+            bool isOwnedByCurrentUser
+        )
+        {
+            return new NearbyProduceResponseDto
+            {
+                Id = produce.Id,
+                SellerStoreId = produce.SellerStoreId,
+                IsOwnedByCurrentUser = isOwnedByCurrentUser,
+                Title = produce.Title,
+                Description = produce.Description,
+                Category = produce.Category,
+                SubType = produce.SubType,
+                Price = produce.Price,
+                Unit = produce.Unit,
+                StockQuantity = produce.StockQuantity,
+                ExpiryDate = produce.ExpiryDate,
+                HarvestDate = produce.HarvestDate,
+                IsOrganic = produce.IsOrganic,
+                MainImageUrl = produce.MainImageUrl,
+                GalleryImageUrls = produce.GalleryImageUrls ?? Array.Empty<string>(),
+                VisibilityStatus = produce.VisibilityStatus,
+                AverageRating = produce.AverageRating,
+                ReviewCount = produce.ReviewCount,
+                CreatedAt = produce.CreatedAt,
+                SellerStoreName = store.StoreName,
+                SellerCity = store.City,
+                SellerDistrict = store.District,
+                StoreLatitude = storeLat,
+                StoreLongitude = storeLng,
+                DistanceKm = distanceKm
             };
         }
     }

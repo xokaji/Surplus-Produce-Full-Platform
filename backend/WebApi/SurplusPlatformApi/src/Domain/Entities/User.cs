@@ -28,5 +28,6 @@ namespace SurplusPlatformApi.src.Domain.Entities
 
         public ICollection<SellerStore> SellerStores { get; set; } = new List<SellerStore>();
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
+        public ICollection<CartItem> CartItems { get; set; } = new List<CartItem>();
     }
 }

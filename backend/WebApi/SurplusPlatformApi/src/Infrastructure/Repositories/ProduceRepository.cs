@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Domain.Entities;
+using SurplusPlatformApi.src.Domain.Enums;
 using SurplusPlatformApi.src.Infrastructure.Persistence;
 
 namespace SurplusPlatformApi.src.Infrastructure.Repositories
@@ -27,11 +28,34 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
                 .ToListAsync();
         }
 
+        public async Task<IEnumerable<Produce>> GetAvailableWithSellerStoreAsync()
+        {
+            var now = DateTime.UtcNow;
+            return await _context.Produces
+                .AsNoTracking()
+                .Include(p => p.SellerStore)
+                .Where(p => p.VisibilityStatus == ProduceVisibilityStatus.Published)
+                .Where(p => p.StockQuantity > 0)
+                .Where(p => p.ExpiryDate > now)
+                .ToListAsync();
+        }
+
         public async Task<Produce?> GetByIdAsync(Guid id)
         {
             return await _context.Produces
                 .Include(p => p.SellerStore)
                 .FirstOrDefaultAsync(p => p.Id == id);
+        }
+
+        public async Task<List<Produce>> GetByIdsWithSellerStoreAsync(IEnumerable<Guid> ids)
+        {
+            var idList = ids.Distinct().ToList();
+            if (idList.Count == 0) return new List<Produce>();
+
+            return await _context.Produces
+                .Include(p => p.SellerStore)
+                .Where(p => idList.Contains(p.Id))
+                .ToListAsync();
         }
 
         public async Task<IEnumerable<Produce>> GetBySellerStoreIdAsync(Guid sellerStoreId)
