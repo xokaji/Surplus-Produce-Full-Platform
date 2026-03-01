@@ -53,10 +53,110 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("CartItems");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DeliveryRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("DriverId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DriverId");
+
+                    b.HasIndex("OrderId", "DriverId", "Status");
+
+                    b.ToTable("DeliveryRequests");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DriverProfile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("CompletedDeliveriesCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0);
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<double>("CurrentLatitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("CurrentLongitude")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("IsApproved")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("LicenseNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("MaxDeliveryRadiusKm")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double precision")
+                        .HasDefaultValue(5.0);
+
+                    b.Property<string>("NIC")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<double>("Rating")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double precision")
+                        .HasDefaultValue(0.0);
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("VehicleRegistrationNumber")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("VehicleType")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
+
+                    b.ToTable("DriverProfiles");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminReviewReason")
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("AssignedDriverId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("BuyerUserId")
@@ -71,7 +171,23 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<string>("DeliveryCity")
                         .HasColumnType("text");
 
+                    b.Property<double>("DeliveryDistanceKm")
+                        .HasColumnType("double precision");
+
                     b.Property<string>("DeliveryDistrict")
+                        .HasColumnType("text");
+
+                    b.Property<decimal>("DeliveryFee")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<double>("DeliveryLat")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("DeliveryLng")
+                        .HasColumnType("double precision");
+
+                    b.Property<string>("DeliveryStatus")
+                        .IsRequired()
                         .HasColumnType("text");
 
                     b.Property<string>("DeliveryStreet")
@@ -80,6 +196,15 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<string>("FulfillmentType")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<double>("PickupLat")
+                        .HasColumnType("double precision");
+
+                    b.Property<double>("PickupLng")
+                        .HasColumnType("double precision");
+
+                    b.Property<bool>("RequiresAdminReview")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("SellerStoreId")
                         .HasColumnType("uuid");
@@ -95,6 +220,8 @@ namespace SurplusPlatformApi.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AssignedDriverId");
 
                     b.HasIndex("BuyerUserId");
 
@@ -400,8 +527,43 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DeliveryRequest", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.DriverProfile", "Driver")
+                        .WithMany("DeliveryRequests")
+                        .HasForeignKey("DriverId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Order", "Order")
+                        .WithMany("DeliveryRequests")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Driver");
+
+                    b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DriverProfile", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithOne("DriverProfile")
+                        .HasForeignKey("SurplusPlatformApi.src.Domain.Entities.DriverProfile", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
                 {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.DriverProfile", "AssignedDriver")
+                        .WithMany()
+                        .HasForeignKey("AssignedDriverId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "BuyerUser")
                         .WithMany()
                         .HasForeignKey("BuyerUserId")
@@ -413,6 +575,8 @@ namespace SurplusPlatformApi.Migrations
                         .HasForeignKey("SellerStoreId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("AssignedDriver");
 
                     b.Navigation("BuyerUser");
 
@@ -479,8 +643,15 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DriverProfile", b =>
+                {
+                    b.Navigation("DeliveryRequests");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
                 {
+                    b.Navigation("DeliveryRequests");
+
                     b.Navigation("Items");
                 });
 
@@ -499,6 +670,8 @@ namespace SurplusPlatformApi.Migrations
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
                 {
                     b.Navigation("CartItems");
+
+                    b.Navigation("DriverProfile");
 
                     b.Navigation("Reviews");
 
