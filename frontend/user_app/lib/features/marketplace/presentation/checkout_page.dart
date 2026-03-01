@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
+import 'package:geolocator/geolocator.dart';
 
 import 'dart:async';
 
@@ -32,6 +33,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _city = TextEditingController();
   final _district = TextEditingController();
   final _phone = TextEditingController();
+  double? _deliveryLat;
+  double? _deliveryLng;
 
   bool _placing = false;
 
@@ -77,6 +80,16 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (_fulfillment == FulfillmentType.delivery) {
       final ok = _formKey.currentState?.validate() ?? false;
       if (!ok) return;
+      if (_deliveryLat == null || _deliveryLng == null) {
+        await _captureDeliveryLocation();
+      }
+      if (_deliveryLat == null || _deliveryLng == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please capture your delivery location.')),
+        );
+        return;
+      }
     }
 
     setState(() => _placing = true);
@@ -91,6 +104,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
           _fulfillment == FulfillmentType.delivery ? _district.text.trim() : null,
         contactPhone:
           _fulfillment == FulfillmentType.delivery ? _phone.text.trim() : null,
+        deliveryLat: _fulfillment == FulfillmentType.delivery ? _deliveryLat : null,
+        deliveryLng: _fulfillment == FulfillmentType.delivery ? _deliveryLng : null,
         );
       store.clearCart();
       unawaited(store.refreshProducts());
@@ -113,6 +128,38 @@ class _CheckoutPageState extends State<CheckoutPage> {
     } finally {
       if (mounted) setState(() => _placing = false);
     }
+  }
+
+  Future<void> _captureDeliveryLocation() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Location services are disabled.')),
+      );
+      return;
+    }
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Location permission is required for delivery.')),
+      );
+      return;
+    }
+
+    final position = await Geolocator.getCurrentPosition();
+    if (!mounted) return;
+    setState(() {
+      _deliveryLat = position.latitude;
+      _deliveryLng = position.longitude;
+    });
   }
 
   String? _errorMessage(Object error) {
@@ -283,6 +330,24 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             prefixIcon: Icon(Icons.phone_outlined),
                           ),
                           validator: _phoneValidator,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _deliveryLat == null || _deliveryLng == null
+                                    ? 'Delivery location not captured yet'
+                                    : 'Location: ${_deliveryLat!.toStringAsFixed(5)}, ${_deliveryLng!.toStringAsFixed(5)}',
+                                style: TextStyle(color: Colors.grey.shade700),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: _captureDeliveryLocation,
+                              icon: const Icon(Icons.my_location_outlined),
+                              label: const Text('Use GPS'),
+                            ),
+                          ],
                         ),
                       ] else ...[
                         const SizedBox(height: 6),

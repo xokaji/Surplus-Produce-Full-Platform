@@ -40,70 +40,70 @@ class SellerOrdersTab extends StatelessWidget {
                     ),
                   )
                 else
-                  ...orders.map(
-                    (order) {
-                      final nextStatuses = _allowedNextStatuses(
-                        order.status,
-                        order.fulfillmentType,
-                      );
-                      final isUpdating = store.isUpdatingOrder(order.id);
+                  ...orders.map((order) {
+                    final nextStatuses = _allowedNextStatuses(
+                      order.status,
+                      order.fulfillmentType,
+                    );
+                    final isUpdating = store.isUpdatingOrder(order.id);
 
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: PremiumSurfaceCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      order.id,
-                                      style: const TextStyle(fontWeight: FontWeight.w700),
-                                    ),
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: PremiumSurfaceCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    order.id,
+                                    style: const TextStyle(fontWeight: FontWeight.w700),
                                   ),
-                                  _StatusBadge(status: order.status),
-                                ],
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                '${order.buyerName} • ${order.itemCount} items • ${order.fulfillmentType.label}',
-                              ),
-                              if (order.fulfillmentType == SellerOrderFulfillmentType.delivery) ...[
-                                const SizedBox(height: 6),
-                                if (order.contactPhone != null)
-                                  Text('Phone: ${order.contactPhone}'),
-                                Text(
-                                  'Address: ${[
-                                    order.deliveryStreet,
-                                    order.deliveryCity,
-                                    order.deliveryDistrict,
-                                  ].where((e) => (e ?? '').trim().isNotEmpty).join(', ')}',
                                 ),
+                                _StatusBadge(status: order.status),
                               ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              '${order.buyerName} • ${order.itemCount} items • ${order.fulfillmentType.label}',
+                            ),
+                            if (order.fulfillmentType == SellerOrderFulfillmentType.delivery) ...[
                               const SizedBox(height: 4),
-                              Text('LKR ${order.totalAmount.toStringAsFixed(0)}'),
-                              const SizedBox(height: AppSpacing.sm),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: nextStatuses
-                                    .map(
-                                      (next) => OutlinedButton(
-                                        onPressed: isUpdating
-                                            ? null
-                                            : () => store.updateOrderStatus(order.id, next),
-                                        child: Text(next.label),
-                                      ),
-                                    )
-                                    .toList(),
+                              Text('Delivery: ${order.deliveryStatus.label}'),
+                              const SizedBox(height: 6),
+                              if (order.contactPhone != null)
+                                Text('Phone: ${order.contactPhone}'),
+                              Text(
+                                'Address: ${[
+                                  order.deliveryStreet,
+                                  order.deliveryCity,
+                                  order.deliveryDistrict,
+                                ].where((e) => (e ?? '').trim().isNotEmpty).join(', ')}',
                               ),
                             ],
-                          ),
+                            const SizedBox(height: 4),
+                            Text('LKR ${order.totalAmount.toStringAsFixed(0)}'),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: nextStatuses
+                                  .map(
+                                    (next) => OutlinedButton(
+                                      onPressed: isUpdating
+                                          ? null
+                                          : () => store.updateOrderStatus(order.id, next),
+                                      child: Text(next.label),
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  }),
               ],
             ),
           );
@@ -118,13 +118,15 @@ class SellerOrdersTab extends StatelessWidget {
   ) {
     switch (current) {
       case SellerOrderStatus.pending:
-        return [SellerOrderStatus.accepted, SellerOrderStatus.rejected];
+      case SellerOrderStatus.pendingSellerConfirmation:
+        return [SellerOrderStatus.sellerConfirmed, SellerOrderStatus.rejected];
       case SellerOrderStatus.accepted:
-        return fulfillment == SellerOrderFulfillmentType.delivery
-            ? [SellerOrderStatus.dispatched, SellerOrderStatus.delivered]
-            : [SellerOrderStatus.readyForPickup, SellerOrderStatus.pickedUp];
+      case SellerOrderStatus.sellerConfirmed:
+        return fulfillment == SellerOrderFulfillmentType.pickup
+            ? [SellerOrderStatus.readyForPickup, SellerOrderStatus.pickedUp]
+            : const [];
       case SellerOrderStatus.dispatched:
-        return [SellerOrderStatus.delivered];
+        return const [];
       case SellerOrderStatus.readyForPickup:
         return [SellerOrderStatus.pickedUp];
       case SellerOrderStatus.delivered:
@@ -152,6 +154,8 @@ class _StatusBadge extends StatelessWidget {
       SellerOrderStatus.pickedUp => const Color(0xFF15803D),
       SellerOrderStatus.rejected => const Color(0xFFB91C1C),
       SellerOrderStatus.completed => const Color(0xFF15803D),
+      SellerOrderStatus.pendingSellerConfirmation => const Color(0xFFD97706),
+      SellerOrderStatus.sellerConfirmed => const Color(0xFF2563EB),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -159,7 +163,10 @@ class _StatusBadge extends StatelessWidget {
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Text(status.label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+      child: Text(
+        status.label,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      ),
     );
   }
 }

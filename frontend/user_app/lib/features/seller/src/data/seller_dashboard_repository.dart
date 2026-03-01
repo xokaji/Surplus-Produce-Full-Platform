@@ -134,10 +134,8 @@ class SellerDashboardRepository {
     final createdAt = _date(_first(row, const ['createdAt'])) ?? DateTime.now();
     final totalAmount = _num(_first(row, const ['totalAmount']));
 
-    final statusIndex = _int(_first(row, const ['status']));
-    final status = (statusIndex >= 0 && statusIndex < SellerOrderStatus.values.length)
-        ? SellerOrderStatus.values[statusIndex]
-        : SellerOrderStatus.pending;
+    final status = _parseOrderStatus(_first(row, const ['status']));
+    final deliveryStatus = _parseDeliveryStatus(_first(row, const ['deliveryStatus']));
 
     final fulfillmentIndex = _int(_first(row, const ['fulfillmentType']));
     final fulfillment = (fulfillmentIndex >= 0 && fulfillmentIndex < SellerOrderFulfillmentType.values.length)
@@ -162,6 +160,7 @@ class SellerDashboardRepository {
       createdAt: createdAt,
       status: status,
       fulfillmentType: fulfillment,
+      deliveryStatus: deliveryStatus,
       contactPhone: (_first(row, const ['contactPhone']) ?? '').toString().trim().isEmpty
           ? null
           : (_first(row, const ['contactPhone']) ?? '').toString(),
@@ -256,5 +255,37 @@ class SellerDashboardRepository {
     if (value is DateTime) return value;
     if (value is String) return DateTime.tryParse(value);
     return null;
+  }
+
+  SellerOrderStatus _parseOrderStatus(dynamic raw) {
+    if (raw is num) {
+      final i = raw.toInt();
+      if (i >= 0 && i < SellerOrderStatus.values.length) {
+        return SellerOrderStatus.values[i];
+      }
+    }
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      for (final s in SellerOrderStatus.values) {
+        if (s.name.toLowerCase() == normalized) return s;
+      }
+    }
+    return SellerOrderStatus.pending;
+  }
+
+  SellerDeliveryStatus _parseDeliveryStatus(dynamic raw) {
+    if (raw is num) {
+      final i = raw.toInt();
+      if (i >= 0 && i < SellerDeliveryStatus.values.length) {
+        return SellerDeliveryStatus.values[i];
+      }
+    }
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      for (final s in SellerDeliveryStatus.values) {
+        if (s.name.toLowerCase() == normalized) return s;
+      }
+    }
+    return SellerDeliveryStatus.none;
   }
 }

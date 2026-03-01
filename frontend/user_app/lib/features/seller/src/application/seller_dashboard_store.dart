@@ -145,6 +145,7 @@ class SellerDashboardStore extends ChangeNotifier {
   Future<SellerOrder> _applyRemoteStatus(String orderId, SellerOrderStatus status) {
     switch (status) {
       case SellerOrderStatus.accepted:
+      case SellerOrderStatus.sellerConfirmed:
         return _repository.acceptOrder(orderId);
       case SellerOrderStatus.rejected:
         return _repository.rejectOrder(orderId);
@@ -158,6 +159,7 @@ class SellerDashboardStore extends ChangeNotifier {
         return _repository.pickedUpOrder(orderId);
       case SellerOrderStatus.pending:
       case SellerOrderStatus.completed:
+      case SellerOrderStatus.pendingSellerConfirmation:
         throw Exception('Unsupported status update');
     }
   }

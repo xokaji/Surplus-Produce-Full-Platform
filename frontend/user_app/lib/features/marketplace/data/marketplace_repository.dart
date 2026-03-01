@@ -60,6 +60,8 @@ class MarketplaceRepository {
     String? deliveryCity,
     String? deliveryDistrict,
     String? contactPhone,
+    double? deliveryLat,
+    double? deliveryLng,
   }) async {
     final response = await _dio.post(
       '/orders',
@@ -69,6 +71,8 @@ class MarketplaceRepository {
         'deliveryCity': deliveryCity,
         'deliveryDistrict': deliveryDistrict,
         'contactPhone': contactPhone,
+        'deliveryLat': deliveryLat,
+        'deliveryLng': deliveryLng,
       },
     );
     if (response.data is Map) {
@@ -83,6 +87,10 @@ class MarketplaceRepository {
     final response = await _dio.get('/orders/my');
     final rows = _extractList(response.data);
     return rows.map(MarketplaceOrder.fromJson).toList();
+  }
+
+  Future<void> switchOrderToPickup(String orderId) async {
+    await _dio.put('/orders/$orderId/switch-to-pickup');
   }
 
   List<Map<String, dynamic>> _extractList(dynamic data) {

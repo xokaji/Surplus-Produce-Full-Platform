@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
+
+import 'package:flutter/material.dart';
 
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/premium_widgets.dart';
@@ -110,6 +111,8 @@ class _OrdersTabState extends State<OrdersTab> {
                         ),
                         const SizedBox(height: 6),
                         Text('${order.itemCount} items • ${order.fulfillmentType.label}'),
+                        if (order.fulfillmentType == MarketplaceOrderFulfillmentType.delivery)
+                          Text('Delivery: ${order.deliveryStatus.label}'),
                         const SizedBox(height: 4),
                         Text('LKR ${order.totalAmount.toStringAsFixed(0)}'),
                         const SizedBox(height: 4),
@@ -117,6 +120,28 @@ class _OrdersTabState extends State<OrdersTab> {
                           'Order ID: ${order.id}',
                           style: TextStyle(color: Colors.grey.shade700),
                         ),
+                        if (order.fulfillmentType == MarketplaceOrderFulfillmentType.delivery &&
+                            order.deliveryStatus == MarketplaceDeliveryStatus.driverNotAvailable) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton(
+                            onPressed: () async {
+                              try {
+                                await _repository.switchOrderToPickup(order.id);
+                                await _refresh();
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Order switched to pickup.')),
+                                );
+                              } catch (_) {
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Failed to switch to pickup.')),
+                                );
+                              }
+                            },
+                            child: const Text('Switch to Pickup'),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -152,6 +177,8 @@ class _BuyerStatusBadge extends StatelessWidget {
       MarketplaceOrderStatus.pickedUp => const Color(0xFF15803D),
       MarketplaceOrderStatus.rejected => const Color(0xFFB91C1C),
       MarketplaceOrderStatus.completed => const Color(0xFF15803D),
+      MarketplaceOrderStatus.pendingSellerConfirmation => const Color(0xFFD97706),
+      MarketplaceOrderStatus.sellerConfirmed => const Color(0xFF2563EB),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

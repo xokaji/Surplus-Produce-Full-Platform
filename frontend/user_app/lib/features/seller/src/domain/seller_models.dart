@@ -54,7 +54,9 @@ enum SellerOrderStatus {
   dispatched('Dispatched'),
   delivered('Delivered'),
   readyForPickup('Ready for pickup'),
-  pickedUp('Picked up');
+  pickedUp('Picked up'),
+  pendingSellerConfirmation('Pending seller confirmation'),
+  sellerConfirmed('Seller confirmed');
 
   const SellerOrderStatus(this.label);
   final String label;
@@ -68,6 +70,20 @@ enum SellerOrderFulfillmentType {
   final String label;
 }
 
+enum SellerDeliveryStatus {
+  none('None'),
+  pendingAssignment('Pending assignment'),
+  assigned('Driver Assigned'),
+  pickedUp('Picked Up by Driver'),
+  delivered('Delivered'),
+  cancelled('Cancelled'),
+  searchingDriver('Searching Driver'),
+  driverNotAvailable('Driver Not Available');
+
+  const SellerDeliveryStatus(this.label);
+  final String label;
+}
+
 class SellerOrder {
   const SellerOrder({
     required this.id,
@@ -77,6 +93,7 @@ class SellerOrder {
     required this.createdAt,
     required this.status,
     required this.fulfillmentType,
+    required this.deliveryStatus,
     this.contactPhone,
     this.deliveryStreet,
     this.deliveryCity,
@@ -90,6 +107,7 @@ class SellerOrder {
   final DateTime createdAt;
   final SellerOrderStatus status;
   final SellerOrderFulfillmentType fulfillmentType;
+  final SellerDeliveryStatus deliveryStatus;
   final String? contactPhone;
   final String? deliveryStreet;
   final String? deliveryCity;
@@ -103,6 +121,7 @@ class SellerOrder {
     DateTime? createdAt,
     SellerOrderStatus? status,
     SellerOrderFulfillmentType? fulfillmentType,
+    SellerDeliveryStatus? deliveryStatus,
     String? contactPhone,
     String? deliveryStreet,
     String? deliveryCity,
@@ -116,6 +135,7 @@ class SellerOrder {
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
       fulfillmentType: fulfillmentType ?? this.fulfillmentType,
+      deliveryStatus: deliveryStatus ?? this.deliveryStatus,
       contactPhone: contactPhone ?? this.contactPhone,
       deliveryStreet: deliveryStreet ?? this.deliveryStreet,
       deliveryCity: deliveryCity ?? this.deliveryCity,

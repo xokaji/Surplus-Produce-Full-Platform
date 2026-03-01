@@ -1,0 +1,167 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../data/driver_repository.dart';
+import '../domain/driver_models.dart';
+
+class DriverState {
+  const DriverState({
+    required this.profile,
+    required this.orders,
+    required this.requests,
+  });
+
+  final DriverProfile? profile;
+  final List<DriverOrder> orders;
+  final List<DeliveryRequestModel> requests;
+
+  DriverState copyWith({
+    DriverProfile? profile,
+    List<DriverOrder>? orders,
+    List<DeliveryRequestModel>? requests,
+  }) {
+    return DriverState(
+      profile: profile ?? this.profile,
+      orders: orders ?? this.orders,
+      requests: requests ?? this.requests,
+    );
+  }
+}
+
+final driverRepositoryProvider = Provider<DriverRepository>((ref) {
+  return DriverRepository();
+});
+
+final driverControllerProvider =
+    AsyncNotifierProvider<DriverController, DriverState>(DriverController.new);
+
+class DriverController extends AsyncNotifier<DriverState> {
+  DriverRepository get _repo => ref.read(driverRepositoryProvider);
+
+  @override
+  Future<DriverState> build() async {
+    final profile = await _repo.getMeOrNull();
+    final orders = profile == null ? <DriverOrder>[] : await _repo.getMyOrders();
+    final requests = profile == null ? <DeliveryRequestModel>[] : await _repo.getPendingRequests();
+    return DriverState(profile: profile, orders: orders, requests: requests);
+  }
+
+  Future<void> refreshAll() async {
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(build);
+  }
+
+  Future<void> apply({
+    required String vehicleType,
+    required String licenseNumber,
+    required String nic,
+    required String vehicleRegistrationNumber,
+    required double latitude,
+    required double longitude,
+    required double maxDeliveryRadiusKm,
+  }) async {
+    final previous = state.valueOrNull;
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      try {
+        await _repo.apply(
+          vehicleType: vehicleType,
+          licenseNumber: licenseNumber,
+          nic: nic,
+          vehicleRegistrationNumber: vehicleRegistrationNumber,
+          latitude: latitude,
+          longitude: longitude,
+          maxDeliveryRadiusKm: maxDeliveryRadiusKm,
+        );
+      } on DioException catch (e) {
+        // If profile already exists, recover by loading existing profile.
+        final code = e.response?.statusCode;
+        final message = (e.response?.data is Map)
+            ? (e.response?.data['message']?.toString().toLowerCase() ?? '')
+            : '';
+        final isAlreadyExists = code == 409 || message.contains('already exists');
+        if (!isAlreadyExists) rethrow;
+      }
+      final profile = await _repo.getMeOrNull();
+      return DriverState(
+        profile: profile,
+        orders: previous?.orders ?? const [],
+        requests: previous?.requests ?? const [],
+      );
+    });
+  }
+
+  Future<void> updateLocation({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final previous = state.value;
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final updated = await _repo.updateLocation(
+        latitude: latitude,
+        longitude: longitude,
+      );
+      final orders = previous?.orders ?? await _repo.getMyOrders();
+      final requests = previous?.requests ?? await _repo.getPendingRequests();
+      return DriverState(profile: updated, orders: orders, requests: requests);
+    });
+  }
+
+  Future<void> updateAvailability(bool isAvailable) async {
+    final previous = state.value;
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final updated = await _repo.updateAvailability(isAvailable);
+      return DriverState(
+        profile: updated,
+        orders: previous?.orders ?? const [],
+        requests: previous?.requests ?? const [],
+      );
+    });
+  }
+
+  Future<void> refreshOrders() async {
+    final current = state.valueOrNull;
+    try {
+      final profile = current?.profile ?? await _repo.getMeOrNull();
+      if (profile == null) {
+        state = const AsyncData(
+          DriverState(
+            profile: null,
+            orders: <DriverOrder>[],
+            requests: <DeliveryRequestModel>[],
+          ),
+        );
+        return;
+      }
+
+      final orders = await _repo.getMyOrders();
+      final requests = await _repo.getPendingRequests();
+      state = AsyncData(
+        DriverState(
+          profile: profile,
+          orders: orders,
+          requests: requests,
+        ),
+      );
+    } catch (_) {
+      // Keep prior UI state when background polling fails.
+      if (current != null) {
+        state = AsyncData(current);
+      }
+    }
+  }
+
+  Future<void> acceptRequest(String requestId) async {
+    await _repo.acceptRequest(requestId);
+    await refreshAll();
+  }
+
+  Future<void> updateOrderStatus({
+    required String orderId,
+    required DriverDeliveryStatus statusValue,
+  }) async {
+    await _repo.updateOrderStatus(orderId: orderId, status: statusValue);
+    await refreshAll();
+  }
+}

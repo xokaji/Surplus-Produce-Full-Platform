@@ -1,0 +1,119 @@
+import 'package:dio/dio.dart';
+import '../../../core/network/dio_client.dart';
+import '../domain/driver_models.dart';
+
+class DriverRepository {
+  DriverRepository({Dio? dio}) : _dio = dio ?? DioClient.instance;
+
+  final Dio _dio;
+
+  Future<void> apply({
+    required String vehicleType,
+    required String licenseNumber,
+    required String nic,
+    required String vehicleRegistrationNumber,
+    required double latitude,
+    required double longitude,
+    double maxDeliveryRadiusKm = 5,
+  }) async {
+    await _dio.post(
+      '/driver/apply',
+      data: {
+        'vehicleType': vehicleType,
+        'licenseNumber': licenseNumber,
+        'nic': nic,
+        'vehicleRegistrationNumber': vehicleRegistrationNumber,
+        'currentLatitude': latitude,
+        'currentLongitude': longitude,
+        'maxDeliveryRadiusKm': maxDeliveryRadiusKm,
+      },
+    );
+  }
+
+  Future<DriverProfile?> getMeOrNull() async {
+    try {
+      final response = await _dio.get('/driver/me');
+      if (response.data is Map) {
+        return DriverProfile.fromJson(Map<String, dynamic>.from(response.data));
+      }
+      return null;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 400 || code == 404) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<DriverProfile> updateLocation({
+    required double latitude,
+    required double longitude,
+  }) async {
+    final response = await _dio.put(
+      '/driver/location',
+      data: {
+        'latitude': latitude,
+        'longitude': longitude,
+      },
+    );
+    return DriverProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<DriverProfile> updateAvailability(bool isAvailable) async {
+    final response = await _dio.put(
+      '/driver/availability',
+      data: {'isAvailable': isAvailable},
+    );
+    return DriverProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
+  Future<List<DriverOrder>> getMyOrders() async {
+    try {
+      final response = await _dio.get('/driver/orders');
+      if (response.data is! List) return const [];
+      return (response.data as List)
+          .whereType<Map>()
+          .map((row) => DriverOrder.fromJson(Map<String, dynamic>.from(row)))
+          .toList();
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 400 || code == 404) {
+        return const [];
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<DeliveryRequestModel>> getPendingRequests() async {
+    try {
+      final response = await _dio.get('/driver/requests/pending');
+      if (response.data is! List) return const [];
+      return (response.data as List)
+          .whereType<Map>()
+          .map((row) => DeliveryRequestModel.fromJson(Map<String, dynamic>.from(row)))
+          .toList();
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 400 || code == 404) {
+        return const [];
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> acceptRequest(String requestId) async {
+    await _dio.put('/driver/requests/$requestId/accept');
+  }
+
+  Future<void> updateOrderStatus({
+    required String orderId,
+    required DriverDeliveryStatus status,
+  }) async {
+    await _dio.put(
+      '/driver/update-status/$orderId',
+      // Backend enum binding currently expects numeric enum values.
+      data: {'deliveryStatus': status.index},
+    );
+  }
+}

@@ -125,6 +125,12 @@ class _ProfileTabState extends State<ProfileTab> {
               icon: const Icon(Icons.person_outline),
               label: const Text('Open Detailed Profile'),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            OutlinedButton.icon(
+              onPressed: () => context.go('/driver'),
+              icon: const Icon(Icons.delivery_dining_outlined),
+              label: const Text('Driver Delivery Hub'),
+            ),
             const Spacer(),
             OutlinedButton.icon(
               onPressed: _logout,

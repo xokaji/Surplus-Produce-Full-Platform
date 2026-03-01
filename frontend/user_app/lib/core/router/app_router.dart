@@ -10,6 +10,7 @@ import '../../features/marketplace/presentation/product_details_page.dart';
 import '../../features/marketplace/domain/marketplace_product.dart';
 import '../../features/marketplace/presentation/wishlist_page.dart';
 import '../../features/profile/presentation/buyer_profile_page.dart';
+import '../../features/driver/presentation/driver_hub_page.dart';
 import '../../features/seller/presentation/seller_pending_approval_page.dart';
 import '../../features/seller/presentation/seller_store_page.dart';
 
@@ -31,6 +32,7 @@ final appRouter = GoRouter(
       path: '/dashboard/seller',
       builder: (context, state) => const SellerDashboardPage(),
     ),
+    GoRoute(path: '/driver', builder: (context, state) => const DriverHubPage()),
     GoRoute(path: '/marketplace/cart', builder: (context, state) => const CartPage()),
     GoRoute(
       path: '/marketplace/checkout',
