@@ -9,11 +9,13 @@ namespace SurplusPlatformApi.src.Application.Interfaces
         Task<IReadOnlyList<OrderResponseDto>> GetMyStoreOrdersAsync(string firebaseUid);
         Task<OrderResponseDto> AcceptOrderAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid);
+        Task<OrderResponseDto> SwitchToPickupAsync(Guid orderId, string firebaseUid);
 
         Task<OrderResponseDto> MarkDispatchedAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> MarkDeliveredAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> MarkReadyForPickupAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> MarkPickedUpAsync(Guid orderId, string firebaseUid);
+        Task BroadcastDeliveryRequestsAsync(Guid orderId, Guid? excludedDriverId = null);
 
         // Backward-compatible alias (marks final state based on fulfillment type).
         Task<OrderResponseDto> CompleteOrderAsync(Guid orderId, string firebaseUid);

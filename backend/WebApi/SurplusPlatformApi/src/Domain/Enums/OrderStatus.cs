@@ -13,6 +13,10 @@ namespace SurplusPlatformApi.src.Domain.Enums
 
         // Pickup flow
         ReadyForPickup = 6,
-        PickedUp = 7
+        PickedUp = 7,
+
+        // New delivery workflow (v2)
+        PendingSellerConfirmation = 8,
+        SellerConfirmed = 9
     }
 }

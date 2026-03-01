@@ -11,5 +11,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? DeliveryCity { get; set; }
         public string? DeliveryDistrict { get; set; }
         public string? ContactPhone { get; set; }
+        public double? DeliveryLat { get; set; }
+        public double? DeliveryLng { get; set; }
     }
 }

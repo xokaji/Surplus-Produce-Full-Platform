@@ -27,6 +27,7 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<SellerStore> SellerStores { get; set; } = new List<SellerStore>();
+        public DriverProfile? DriverProfile { get; set; }
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
         public ICollection<CartItem> CartItems { get; set; } = new List<CartItem>();
     }

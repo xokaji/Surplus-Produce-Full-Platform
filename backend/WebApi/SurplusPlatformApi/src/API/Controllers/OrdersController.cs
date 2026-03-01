@@ -260,5 +260,30 @@ namespace SurplusPlatformApi.src.API.Controllers
                 return BadRequest(new { message = ex.Message });
             }
         }
+
+        [HttpPut("{orderId:guid}/switch-to-pickup")]
+        public async Task<IActionResult> SwitchToPickup(Guid orderId)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _orderService.SwitchToPickupAsync(orderId, firebaseUid));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
     }
 }

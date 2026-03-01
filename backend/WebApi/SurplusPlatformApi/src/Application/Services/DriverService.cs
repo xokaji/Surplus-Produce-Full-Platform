@@ -1,0 +1,325 @@
+using System.Data;
+using Microsoft.EntityFrameworkCore;
+using SurplusPlatformApi.src.Application.DTOs;
+using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Domain.Entities;
+using SurplusPlatformApi.src.Domain.Enums;
+using SurplusPlatformApi.src.Infrastructure.Persistence;
+
+namespace SurplusPlatformApi.src.Application.Services
+{
+    public class DriverService : IDriverService
+    {
+        private readonly IUserRepository _userRepository;
+        private readonly IDriverProfileRepository _driverProfileRepository;
+        private readonly IOrderRepository _orderRepository;
+        private readonly IDeliveryRequestRepository _deliveryRequestRepository;
+        private readonly IOrderService _orderService;
+        private readonly AppDbContext _context;
+
+        public DriverService(
+            IUserRepository userRepository,
+            IDriverProfileRepository driverProfileRepository,
+            IOrderRepository orderRepository,
+            IDeliveryRequestRepository deliveryRequestRepository,
+            IOrderService orderService,
+            AppDbContext context)
+        {
+            _userRepository = userRepository;
+            _driverProfileRepository = driverProfileRepository;
+            _orderRepository = orderRepository;
+            _deliveryRequestRepository = deliveryRequestRepository;
+            _orderService = orderService;
+            _context = context;
+        }
+
+        public async Task<string> ApplyAsync(string firebaseUid, DriverApplyRequestDto dto)
+        {
+            ValidateApplyRequest(dto);
+
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found.");
+
+            var existing = await _driverProfileRepository.GetByUserIdAsync(user.Id);
+            if (existing != null)
+                throw new InvalidOperationException("Driver profile already exists.");
+
+            var profile = new DriverProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                VehicleType = dto.VehicleType.Trim(),
+                LicenseNumber = dto.LicenseNumber.Trim(),
+                NIC = dto.NIC.Trim(),
+                VehicleRegistrationNumber = dto.VehicleRegistrationNumber.Trim(),
+                IsApproved = false,
+                IsAvailable = false,
+                CurrentLatitude = dto.CurrentLatitude ?? 0d,
+                CurrentLongitude = dto.CurrentLongitude ?? 0d,
+                MaxDeliveryRadiusKm = dto.MaxDeliveryRadiusKm ?? 5d,
+                Rating = 0d,
+                CompletedDeliveriesCount = 0,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            await _driverProfileRepository.AddAsync(profile);
+            return "Pending approval";
+        }
+
+        public async Task<DriverProfileResponseDto> GetMeAsync(string firebaseUid)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            return MapToDto(profile);
+        }
+
+        public async Task<DriverProfileResponseDto> UpdateLocationAsync(string firebaseUid, UpdateDriverLocationRequestDto dto)
+        {
+            if (dto.Latitude is < -90 or > 90)
+                throw new ArgumentException("Latitude must be between -90 and 90.");
+            if (dto.Longitude is < -180 or > 180)
+                throw new ArgumentException("Longitude must be between -180 and 180.");
+
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            profile.CurrentLatitude = dto.Latitude;
+            profile.CurrentLongitude = dto.Longitude;
+
+            await _driverProfileRepository.UpdateAsync(profile);
+            return MapToDto(profile);
+        }
+
+        public async Task<DriverProfileResponseDto> UpdateAvailabilityAsync(string firebaseUid, UpdateDriverAvailabilityRequestDto dto)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+
+            if (dto.IsAvailable && !profile.IsApproved)
+                throw new InvalidOperationException("Only approved drivers can become available.");
+
+            if (dto.IsAvailable && await _orderRepository.HasActiveDeliveryForDriverAsync(profile.Id))
+                throw new InvalidOperationException("You already have an active assigned delivery.");
+
+            profile.IsAvailable = dto.IsAvailable;
+            await _driverProfileRepository.UpdateAsync(profile);
+            return MapToDto(profile);
+        }
+
+        public async Task<IReadOnlyList<DeliveryRequestResponseDto>> GetPendingRequestsAsync(string firebaseUid)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            var now = DateTime.UtcNow;
+            var requests = await _deliveryRequestRepository.GetPendingForDriverAsync(profile.Id, now);
+
+            return requests.Select(r => new DeliveryRequestResponseDto
+            {
+                Id = r.Id,
+                OrderId = r.OrderId,
+                Status = r.Status,
+                CreatedAt = r.CreatedAt,
+                ExpiresAt = r.ExpiresAt,
+                SellerStoreName = r.Order.SellerStore?.StoreName ?? string.Empty,
+                DeliveryStreet = r.Order.DeliveryStreet,
+                DeliveryCity = r.Order.DeliveryCity,
+                DeliveryDistrict = r.Order.DeliveryDistrict,
+                ContactPhone = r.Order.ContactPhone,
+                TotalAmount = r.Order.TotalAmount
+            }).ToList();
+        }
+
+        public async Task<OrderResponseDto> AcceptDeliveryRequestAsync(string firebaseUid, Guid requestId)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+
+            if (!profile.IsApproved || !profile.IsAvailable)
+                throw new InvalidOperationException("Driver must be approved and available.");
+
+            if (await _orderRepository.HasActiveDeliveryForDriverAsync(profile.Id))
+                throw new InvalidOperationException("Driver already has an active delivery.");
+
+            var request = await _deliveryRequestRepository.GetByIdAsync(requestId)
+                ?? throw new KeyNotFoundException("Delivery request not found.");
+
+            if (request.DriverId != profile.Id)
+                throw new UnauthorizedAccessException("This request is not assigned to you.");
+
+            if (request.Status != DeliveryRequestStatus.Pending || request.ExpiresAt <= DateTime.UtcNow)
+                throw new InvalidOperationException("Delivery request is no longer pending.");
+
+            var now = DateTime.UtcNow;
+            await using var tx = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+            var requestRows = await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE ""DeliveryRequests""
+                SET ""Status"" = {"Accepted"}
+                WHERE ""Id"" = {request.Id}
+                  AND ""Status"" = {"Pending"}
+                  AND ""ExpiresAt"" > {now};");
+
+            if (requestRows == 0)
+                throw new InvalidOperationException("Delivery request already handled.");
+
+            var orderRows = await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                UPDATE ""Orders""
+                SET ""AssignedDriverId"" = {profile.Id},
+                    ""DeliveryStatus"" = {"Assigned"},
+                    ""UpdatedAt"" = {now}
+                WHERE ""Id"" = {request.OrderId}
+                  AND ""AssignedDriverId"" IS NULL
+                  AND ""DeliveryStatus"" = {"SearchingDriver"};");
+
+            if (orderRows == 0)
+                throw new InvalidOperationException("Order already assigned to another driver.");
+
+            var expireOthers = await _context.DeliveryRequests
+                .Where(r =>
+                    r.OrderId == request.OrderId &&
+                    r.Id != request.Id &&
+                    r.Status == DeliveryRequestStatus.Pending)
+                .ToListAsync();
+
+            foreach (var item in expireOthers)
+            {
+                item.Status = DeliveryRequestStatus.Expired;
+            }
+
+            profile.IsAvailable = false;
+            _context.DriverProfiles.Update(profile);
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            var order = await _orderRepository.GetByIdAsync(request.OrderId)
+                ?? throw new KeyNotFoundException("Order not found.");
+
+            return OrderService.MapToDto(order);
+        }
+
+        public async Task<IReadOnlyList<OrderResponseDto>> GetMyOrdersAsync(string firebaseUid)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            var orders = await _orderRepository.GetByAssignedDriverIdAsync(profile.Id);
+            return orders.Select(OrderService.MapToDto).ToList();
+        }
+
+        public async Task<OrderResponseDto> UpdateOrderStatusAsync(string firebaseUid, Guid orderId, UpdateDriverOrderStatusRequestDto dto)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            var order = await _orderRepository.GetByIdAsync(orderId)
+                ?? throw new KeyNotFoundException("Order not found.");
+
+            if (order.AssignedDriverId != profile.Id)
+                throw new UnauthorizedAccessException("You can only update orders assigned to you.");
+
+            if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                throw new InvalidOperationException("Only delivery orders can be updated by drivers.");
+
+            switch (dto.DeliveryStatus)
+            {
+                case DeliveryStatus.PickedUp:
+                    if (order.DeliveryStatus != DeliveryStatus.Assigned)
+                        throw new InvalidOperationException("Order must be assigned before pickup.");
+                    order.DeliveryStatus = DeliveryStatus.PickedUp;
+                    break;
+
+                case DeliveryStatus.Delivered:
+                    if (order.DeliveryStatus != DeliveryStatus.PickedUp && order.DeliveryStatus != DeliveryStatus.Assigned)
+                        throw new InvalidOperationException("Order must be picked up before delivery.");
+                    order.DeliveryStatus = DeliveryStatus.Delivered;
+                    order.Status = OrderStatus.Completed;
+                    profile.IsAvailable = true;
+                    profile.CompletedDeliveriesCount += 1;
+                    _context.DriverProfiles.Update(profile);
+                    break;
+
+                case DeliveryStatus.Cancelled:
+                    if (order.DeliveryStatus == DeliveryStatus.Assigned)
+                    {
+                        // Cancellation before pickup: re-broadcast to other drivers.
+                        order.AssignedDriverId = null;
+                        order.DeliveryStatus = DeliveryStatus.SearchingDriver;
+                        order.Status = OrderStatus.SellerConfirmed;
+                        profile.IsAvailable = true;
+                        _context.DriverProfiles.Update(profile);
+                        _context.Orders.Update(order);
+                        await _context.SaveChangesAsync();
+                        await _orderService.BroadcastDeliveryRequestsAsync(order.Id, profile.Id);
+
+                        var refreshed = await _orderRepository.GetByIdAsync(orderId)
+                            ?? throw new KeyNotFoundException("Order not found.");
+                        return OrderService.MapToDto(refreshed);
+                    }
+
+                    if (order.DeliveryStatus == DeliveryStatus.PickedUp)
+                    {
+                        // Cancellation after pickup: flag for admin review.
+                        order.DeliveryStatus = DeliveryStatus.Cancelled;
+                        order.RequiresAdminReview = true;
+                        order.AdminReviewReason = "Driver cancelled after pickup.";
+                        order.AssignedDriverId = null;
+                        order.Status = OrderStatus.SellerConfirmed;
+                        profile.IsAvailable = true;
+                        _context.DriverProfiles.Update(profile);
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException("Only assigned or picked up deliveries can be cancelled.");
+                    }
+                    break;
+
+                default:
+                    throw new InvalidOperationException("Drivers can only set PickedUp, Delivered, or Cancelled.");
+            }
+
+            order.UpdatedAt = DateTime.UtcNow;
+            _context.Orders.Update(order);
+            await _context.SaveChangesAsync();
+
+            return OrderService.MapToDto(order);
+        }
+
+        private async Task<DriverProfile> GetDriverProfileForUserAsync(string firebaseUid)
+        {
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found.");
+
+            return await _driverProfileRepository.GetByUserIdAsync(user.Id)
+                ?? throw new KeyNotFoundException("Driver profile not found.");
+        }
+
+        private static DriverProfileResponseDto MapToDto(DriverProfile profile)
+        {
+            return new DriverProfileResponseDto
+            {
+                Id = profile.Id,
+                UserId = profile.UserId,
+                VehicleType = profile.VehicleType,
+                LicenseNumber = profile.LicenseNumber,
+                NIC = profile.NIC,
+                VehicleRegistrationNumber = profile.VehicleRegistrationNumber,
+                IsApproved = profile.IsApproved,
+                IsAvailable = profile.IsAvailable,
+                CurrentLatitude = profile.CurrentLatitude,
+                CurrentLongitude = profile.CurrentLongitude,
+                MaxDeliveryRadiusKm = profile.MaxDeliveryRadiusKm,
+                Rating = profile.Rating,
+                CompletedDeliveriesCount = profile.CompletedDeliveriesCount,
+                CreatedAt = profile.CreatedAt
+            };
+        }
+
+        private static void ValidateApplyRequest(DriverApplyRequestDto dto)
+        {
+            if (string.IsNullOrWhiteSpace(dto.VehicleType))
+                throw new ArgumentException("Vehicle type is required.");
+            if (string.IsNullOrWhiteSpace(dto.LicenseNumber))
+                throw new ArgumentException("License number is required.");
+            if (string.IsNullOrWhiteSpace(dto.NIC))
+                throw new ArgumentException("NIC is required.");
+            if (string.IsNullOrWhiteSpace(dto.VehicleRegistrationNumber))
+                throw new ArgumentException("Vehicle registration number is required.");
+            if (dto.CurrentLatitude.HasValue && dto.CurrentLatitude.Value is < -90 or > 90)
+                throw new ArgumentException("Latitude must be between -90 and 90.");
+            if (dto.CurrentLongitude.HasValue && dto.CurrentLongitude.Value is < -180 or > 180)
+                throw new ArgumentException("Longitude must be between -180 and 180.");
+            if (dto.MaxDeliveryRadiusKm.HasValue && (dto.MaxDeliveryRadiusKm.Value < 2 || dto.MaxDeliveryRadiusKm.Value > 5))
+                throw new ArgumentException("Max delivery radius must be between 2km and 5km.");
+        }
+    }
+}

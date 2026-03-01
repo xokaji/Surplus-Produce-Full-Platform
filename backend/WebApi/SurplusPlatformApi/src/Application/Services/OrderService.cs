@@ -1,6 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Application.Utils;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
 using SurplusPlatformApi.src.Infrastructure.Persistence;
@@ -9,12 +11,17 @@ namespace SurplusPlatformApi.src.Application.Services
 {
     public class OrderService : IOrderService
     {
+        private const int DeliveryRequestTtlSeconds = 30;
+
         private readonly AppDbContext _context;
         private readonly IUserRepository _userRepository;
         private readonly ISellerStoreRepository _sellerStoreRepository;
         private readonly ICartRepository _cartRepository;
         private readonly IProduceRepository _produceRepository;
         private readonly IOrderRepository _orderRepository;
+        private readonly IDriverProfileRepository _driverProfileRepository;
+        private readonly IDeliveryRequestRepository _deliveryRequestRepository;
+        private readonly DeliveryFeeConfig _deliveryFeeConfig;
 
         public OrderService(
             AppDbContext context,
@@ -22,7 +29,10 @@ namespace SurplusPlatformApi.src.Application.Services
             ISellerStoreRepository sellerStoreRepository,
             ICartRepository cartRepository,
             IProduceRepository produceRepository,
-            IOrderRepository orderRepository)
+            IOrderRepository orderRepository,
+            IDriverProfileRepository driverProfileRepository,
+            IDeliveryRequestRepository deliveryRequestRepository,
+            IOptions<DeliveryFeeConfig> deliveryFeeConfig)
         {
             _context = context;
             _userRepository = userRepository;
@@ -30,6 +40,9 @@ namespace SurplusPlatformApi.src.Application.Services
             _cartRepository = cartRepository;
             _produceRepository = produceRepository;
             _orderRepository = orderRepository;
+            _driverProfileRepository = driverProfileRepository;
+            _deliveryRequestRepository = deliveryRequestRepository;
+            _deliveryFeeConfig = deliveryFeeConfig.Value;
         }
 
         public async Task<OrderResponseDto> PlaceOrderFromCartAsync(string firebaseUid, PlaceOrderRequestDto? request)
@@ -44,15 +57,14 @@ namespace SurplusPlatformApi.src.Application.Services
 
             var produceIds = cartItems.Select(c => c.ProduceId).ToList();
             var produces = await _produceRepository.GetByIdsWithSellerStoreAsync(produceIds);
-
             var produceById = produces.ToDictionary(p => p.Id, p => p);
+
             foreach (var cartItem in cartItems)
             {
                 if (!produceById.ContainsKey(cartItem.ProduceId))
                     throw new KeyNotFoundException("One or more cart items no longer exist.");
             }
 
-            // Enforce single seller store per order.
             var sellerStoreIds = cartItems
                 .Select(c => produceById[c.ProduceId].SellerStoreId)
                 .Distinct()
@@ -62,48 +74,77 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new InvalidOperationException("Your cart has items from multiple stores. Please place separate orders per store.");
 
             var sellerStoreId = sellerStoreIds[0];
-            var sellerStore = await _sellerStoreRepository.GetByIdAsync(sellerStoreId);
-            if (sellerStore == null)
-                throw new KeyNotFoundException("Seller store not found.");
+            var sellerStore = await _sellerStoreRepository.GetByIdAsync(sellerStoreId)
+                ?? throw new KeyNotFoundException("Seller store not found.");
 
             if (sellerStore.UserId == buyer.Id)
                 throw new UnauthorizedAccessException("You can't buy products from your own store.");
 
             var now = DateTime.UtcNow;
-
-            // Backward compatible default: old clients did not send fulfillment details.
             request ??= new PlaceOrderRequestDto { FulfillmentType = OrderFulfillmentType.Pickup };
+
+            var pickupLat = 0d;
+            var pickupLng = 0d;
+            var deliveryDistanceKm = 0d;
+            var deliveryFee = 0m;
 
             if (request.FulfillmentType == OrderFulfillmentType.Delivery)
             {
                 if (string.IsNullOrWhiteSpace(request.DeliveryStreet) ||
                     string.IsNullOrWhiteSpace(request.DeliveryCity) ||
                     string.IsNullOrWhiteSpace(request.DeliveryDistrict) ||
-                    string.IsNullOrWhiteSpace(request.ContactPhone))
+                    string.IsNullOrWhiteSpace(request.ContactPhone) ||
+                    !request.DeliveryLat.HasValue ||
+                    !request.DeliveryLng.HasValue)
                 {
-                    throw new InvalidOperationException("Delivery address and contact phone are required.");
+                    throw new InvalidOperationException("Delivery address, contact phone, and coordinates are required.");
                 }
+
+                if (request.DeliveryLat.Value is < -90 or > 90)
+                    throw new InvalidOperationException("Delivery latitude must be between -90 and 90.");
+                if (request.DeliveryLng.Value is < -180 or > 180)
+                    throw new InvalidOperationException("Delivery longitude must be between -180 and 180.");
+
+                if (!GeoUtils.TryParseLatLng(sellerStore.GoogleMapsPin, out pickupLat, out pickupLng))
+                    throw new InvalidOperationException("Seller store location is required for delivery orders.");
+
+                deliveryDistanceKm = GeoUtils.HaversineDistanceKm(
+                    pickupLat,
+                    pickupLng,
+                    request.DeliveryLat.Value,
+                    request.DeliveryLng.Value);
+
+                if (deliveryDistanceKm > 5d)
+                    throw new InvalidOperationException("Delivery location must be within 5km of the seller store.");
+
+                deliveryFee = CalculateDeliveryFee(deliveryDistanceKm);
             }
 
             await using var tx = await _context.Database.BeginTransactionAsync();
 
-            // Validate availability and compute totals.
             var order = new Order
             {
                 Id = Guid.NewGuid(),
                 BuyerUserId = buyer.Id,
                 SellerStoreId = sellerStoreId,
                 FulfillmentType = request.FulfillmentType,
+                DeliveryStatus = DeliveryStatus.None,
                 ContactPhone = request.ContactPhone?.Trim(),
                 DeliveryStreet = request.DeliveryStreet?.Trim(),
                 DeliveryCity = request.DeliveryCity?.Trim(),
                 DeliveryDistrict = request.DeliveryDistrict?.Trim(),
-                Status = OrderStatus.Pending,
+                PickupLat = pickupLat,
+                PickupLng = pickupLng,
+                DeliveryLat = request.DeliveryLat ?? 0d,
+                DeliveryLng = request.DeliveryLng ?? 0d,
+                DeliveryDistanceKm = deliveryDistanceKm,
+                DeliveryFee = deliveryFee,
+                Status = OrderStatus.PendingSellerConfirmation,
                 CreatedAt = now,
                 UpdatedAt = now,
             };
 
-            decimal total = 0m;
+            decimal subtotal = 0m;
 
             foreach (var cartItem in cartItems)
             {
@@ -125,12 +166,9 @@ namespace SurplusPlatformApi.src.Application.Services
                 if (requestedQty > maxQty)
                     throw new InvalidOperationException($"Not enough stock for {produce.Title}. Available: {maxQty}.");
 
-                // Reduce stock immediately (your chosen rule).
                 produce.StockQuantity -= requestedQty;
                 produce.UpdatedAt = now;
                 _context.Produces.Update(produce);
-
-                var unitPrice = produce.Price;
 
                 var item = new OrderItem
                 {
@@ -138,28 +176,24 @@ namespace SurplusPlatformApi.src.Application.Services
                     OrderId = order.Id,
                     ProduceId = produce.Id,
                     Quantity = requestedQty,
-                    UnitPrice = unitPrice,
+                    UnitPrice = produce.Price,
                     CreatedAt = now
                 };
 
-                total += unitPrice * requestedQty;
+                subtotal += item.UnitPrice * requestedQty;
                 order.Items.Add(item);
             }
 
-            order.TotalAmount = total;
+            order.TotalAmount = subtotal + order.DeliveryFee;
 
             _context.Orders.Add(order);
-
-            // Clear cart after order is created.
             _context.CartItems.RemoveRange(cartItems);
 
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
 
-            // Re-load with includes for response.
-            var saved = await _orderRepository.GetByIdAsync(order.Id);
-            if (saved == null)
-                throw new InvalidOperationException("Failed to create order.");
+            var saved = await _orderRepository.GetByIdAsync(order.Id)
+                ?? throw new InvalidOperationException("Failed to create order.");
 
             return MapToDto(saved);
         }
@@ -190,26 +224,33 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task<OrderResponseDto> AcceptOrderAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
-            if (order.Status != OrderStatus.Pending)
-                throw new InvalidOperationException("Only pending orders can be accepted.");
+            if (order.Status != OrderStatus.PendingSellerConfirmation)
+                throw new InvalidOperationException("Only pending seller confirmation orders can be accepted.");
 
-            order.Status = OrderStatus.Accepted;
+            order.Status = OrderStatus.SellerConfirmed;
             order.UpdatedAt = DateTime.UtcNow;
             await _orderRepository.UpdateAsync(order);
+
+            if (order.FulfillmentType == OrderFulfillmentType.Delivery)
+            {
+                await BroadcastDeliveryRequestsAsync(order.Id);
+                order = await _orderRepository.GetByIdAsync(order.Id)
+                    ?? throw new KeyNotFoundException("Order not found");
+            }
 
             return MapToDto(order);
         }
 
         public async Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
-            if (order.Status != OrderStatus.Pending)
-                throw new InvalidOperationException("Only pending orders can be rejected.");
+            if (order.Status != OrderStatus.PendingSellerConfirmation &&
+                order.Status != OrderStatus.SellerConfirmed)
+                throw new InvalidOperationException("Only pending or seller-confirmed orders can be rejected.");
 
-            // Restock when rejecting (since we reduced stock at order placement).
             var now = DateTime.UtcNow;
             await using var tx = await _context.Database.BeginTransactionAsync();
 
@@ -224,8 +265,13 @@ namespace SurplusPlatformApi.src.Application.Services
             }
 
             order.Status = OrderStatus.Rejected;
+            order.DeliveryStatus = order.FulfillmentType == OrderFulfillmentType.Delivery
+                ? DeliveryStatus.Cancelled
+                : DeliveryStatus.None;
             order.UpdatedAt = now;
             _context.Orders.Update(order);
+
+            await _deliveryRequestRepository.ExpirePendingForOrderAsync(order.Id);
 
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
@@ -233,11 +279,41 @@ namespace SurplusPlatformApi.src.Application.Services
             return MapToDto(order);
         }
 
+        public async Task<OrderResponseDto> SwitchToPickupAsync(Guid orderId, string firebaseUid)
+        {
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+
+            var order = await _orderRepository.GetByIdAsync(orderId)
+                ?? throw new KeyNotFoundException("Order not found");
+
+            if (order.BuyerUserId != user.Id)
+                throw new UnauthorizedAccessException("You can only update your own order.");
+
+            if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                throw new InvalidOperationException("Order is already pickup.");
+
+            if (order.DeliveryStatus != DeliveryStatus.DriverNotAvailable)
+                throw new InvalidOperationException("You can switch to pickup only when driver is not available.");
+
+            order.FulfillmentType = OrderFulfillmentType.Pickup;
+            order.DeliveryStatus = DeliveryStatus.None;
+            order.AssignedDriverId = null;
+            order.DeliveryFee = 0m;
+            order.DeliveryDistanceKm = 0d;
+            order.TotalAmount = order.Items.Sum(i => i.UnitPrice * i.Quantity);
+            order.UpdatedAt = DateTime.UtcNow;
+
+            await _deliveryRequestRepository.ExpirePendingForOrderAsync(order.Id);
+            await _orderRepository.UpdateAsync(order);
+
+            return MapToDto(order);
+        }
+
         public async Task<OrderResponseDto> CompleteOrderAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
-            // Backward compatible: route this to the correct final state based on fulfillment type.
             return order.FulfillmentType switch
             {
                 OrderFulfillmentType.Delivery => await MarkDeliveredAsync(orderId, firebaseUid),
@@ -248,33 +324,27 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task<OrderResponseDto> MarkDispatchedAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            // Legacy endpoint kept for compatibility; use delivery status transitions instead.
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
             if (order.FulfillmentType != OrderFulfillmentType.Delivery)
                 throw new InvalidOperationException("Only delivery orders can be dispatched.");
 
-            if (order.Status != OrderStatus.Accepted)
-                throw new InvalidOperationException("Only accepted orders can be dispatched.");
-
-            order.Status = OrderStatus.Dispatched;
-            order.UpdatedAt = DateTime.UtcNow;
-            await _orderRepository.UpdateAsync(order);
+            if (order.DeliveryStatus != DeliveryStatus.Assigned && order.DeliveryStatus != DeliveryStatus.PickedUp)
+                throw new InvalidOperationException("Order must have an assigned driver before dispatch.");
 
             return MapToDto(order);
         }
 
         public async Task<OrderResponseDto> MarkDeliveredAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
             if (order.FulfillmentType != OrderFulfillmentType.Delivery)
                 throw new InvalidOperationException("Only delivery orders can be delivered.");
 
-            if (order.Status != OrderStatus.Dispatched && order.Status != OrderStatus.Accepted)
-                throw new InvalidOperationException("Only dispatched orders can be delivered.");
-
-            // Allow a direct Accepted -> Delivered as a safety net.
-            order.Status = OrderStatus.Delivered;
+            order.DeliveryStatus = DeliveryStatus.Delivered;
+            order.Status = OrderStatus.Completed;
             order.UpdatedAt = DateTime.UtcNow;
             await _orderRepository.UpdateAsync(order);
 
@@ -283,13 +353,13 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task<OrderResponseDto> MarkReadyForPickupAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
             if (order.FulfillmentType != OrderFulfillmentType.Pickup)
                 throw new InvalidOperationException("Only pickup orders can be marked ready for pickup.");
 
-            if (order.Status != OrderStatus.Accepted)
-                throw new InvalidOperationException("Only accepted orders can be marked ready for pickup.");
+            if (order.Status != OrderStatus.SellerConfirmed)
+                throw new InvalidOperationException("Only seller confirmed pickup orders can be marked ready for pickup.");
 
             order.Status = OrderStatus.ReadyForPickup;
             order.UpdatedAt = DateTime.UtcNow;
@@ -300,20 +370,88 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task<OrderResponseDto> MarkPickedUpAsync(Guid orderId, string firebaseUid)
         {
-            var (order, store) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
+            var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
             if (order.FulfillmentType != OrderFulfillmentType.Pickup)
                 throw new InvalidOperationException("Only pickup orders can be marked picked up.");
 
-            if (order.Status != OrderStatus.ReadyForPickup && order.Status != OrderStatus.Accepted)
-                throw new InvalidOperationException("Only ready-for-pickup orders can be picked up.");
+            if (order.Status != OrderStatus.ReadyForPickup && order.Status != OrderStatus.SellerConfirmed)
+                throw new InvalidOperationException("Only ready pickup orders can be picked up.");
 
-            // Allow a direct Accepted -> PickedUp as a safety net.
-            order.Status = OrderStatus.PickedUp;
+            order.Status = OrderStatus.Completed;
             order.UpdatedAt = DateTime.UtcNow;
             await _orderRepository.UpdateAsync(order);
 
             return MapToDto(order);
+        }
+
+        public async Task BroadcastDeliveryRequestsAsync(Guid orderId, Guid? excludedDriverId = null)
+        {
+            var order = await _context.Orders
+                .Include(o => o.SellerStore)
+                .FirstOrDefaultAsync(o => o.Id == orderId)
+                ?? throw new KeyNotFoundException("Order not found.");
+
+            if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                throw new InvalidOperationException("Broadcast applies only to delivery orders.");
+
+            if (order.AssignedDriverId != null)
+                throw new InvalidOperationException("Order already has an assigned driver.");
+
+            var now = DateTime.UtcNow;
+            await _deliveryRequestRepository.ExpirePendingForOrderAsync(order.Id);
+
+            var drivers = await _driverProfileRepository.GetApprovedAndAvailableAsync();
+            var eligibleDrivers = drivers
+                .Where(d => excludedDriverId == null || d.Id != excludedDriverId.Value)
+                .Select(d => new
+                {
+                    Driver = d,
+                    DistanceKm = GeoUtils.HaversineDistanceKm(
+                        d.CurrentLatitude,
+                        d.CurrentLongitude,
+                        order.PickupLat,
+                        order.PickupLng)
+                })
+                .Where(x => x.DistanceKm <= 5d && x.DistanceKm <= x.Driver.MaxDeliveryRadiusKm)
+                .OrderBy(x => x.DistanceKm)
+                .Select(x => x.Driver)
+                .ToList();
+
+            if (eligibleDrivers.Count == 0)
+            {
+                order.DeliveryStatus = DeliveryStatus.DriverNotAvailable;
+                order.UpdatedAt = now;
+                _context.Orders.Update(order);
+                await _context.SaveChangesAsync();
+                return;
+            }
+
+            var expiresAt = now.AddSeconds(DeliveryRequestTtlSeconds);
+            var requests = eligibleDrivers.Select(driver => new DeliveryRequest
+            {
+                Id = Guid.NewGuid(),
+                OrderId = order.Id,
+                DriverId = driver.Id,
+                Status = DeliveryRequestStatus.Pending,
+                CreatedAt = now,
+                ExpiresAt = expiresAt
+            }).ToList();
+
+            order.DeliveryStatus = DeliveryStatus.SearchingDriver;
+            order.UpdatedAt = now;
+            _context.Orders.Update(order);
+            await _context.SaveChangesAsync();
+
+            await _deliveryRequestRepository.AddRangeAsync(requests);
+        }
+
+        private decimal CalculateDeliveryFee(double distanceKm)
+        {
+            var distance = (decimal)distanceKm;
+            var raw = _deliveryFeeConfig.BaseFee + (distance * _deliveryFeeConfig.PerKmRate);
+            var clamped = Math.Min(_deliveryFeeConfig.MaximumFee, Math.Max(_deliveryFeeConfig.MinimumFee, raw));
+            return Math.Round(clamped, 2, MidpointRounding.AwayFromZero);
         }
 
         private async Task<(Order order, SellerStore store)> GetOrderForMyStoreAsync(Guid orderId, string firebaseUid)
@@ -336,7 +474,7 @@ namespace SurplusPlatformApi.src.Application.Services
             return (order, store);
         }
 
-        private static OrderResponseDto MapToDto(Order order)
+        public static OrderResponseDto MapToDto(Order order)
         {
             return new OrderResponseDto
             {
@@ -350,7 +488,17 @@ namespace SurplusPlatformApi.src.Application.Services
                 DeliveryStreet = order.DeliveryStreet,
                 DeliveryCity = order.DeliveryCity,
                 DeliveryDistrict = order.DeliveryDistrict,
+                PickupLat = order.PickupLat,
+                PickupLng = order.PickupLng,
+                DeliveryLat = order.DeliveryLat,
+                DeliveryLng = order.DeliveryLng,
+                DeliveryDistanceKm = order.DeliveryDistanceKm,
                 Status = order.Status,
+                DeliveryStatus = order.DeliveryStatus,
+                AssignedDriverId = order.AssignedDriverId,
+                DeliveryFee = order.DeliveryFee,
+                RequiresAdminReview = order.RequiresAdminReview,
+                AdminReviewReason = order.AdminReviewReason,
                 TotalAmount = order.TotalAmount,
                 CreatedAt = order.CreatedAt,
                 Items = order.Items

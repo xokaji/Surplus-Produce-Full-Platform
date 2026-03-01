@@ -17,8 +17,18 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? DeliveryStreet { get; set; }
         public string? DeliveryCity { get; set; }
         public string? DeliveryDistrict { get; set; }
+        public double PickupLat { get; set; }
+        public double PickupLng { get; set; }
+        public double DeliveryLat { get; set; }
+        public double DeliveryLng { get; set; }
+        public double DeliveryDistanceKm { get; set; }
 
         public OrderStatus Status { get; set; }
+        public DeliveryStatus DeliveryStatus { get; set; }
+        public Guid? AssignedDriverId { get; set; }
+        public decimal DeliveryFee { get; set; }
+        public bool RequiresAdminReview { get; set; }
+        public string? AdminReviewReason { get; set; }
 
         public decimal TotalAmount { get; set; }
         public DateTime CreatedAt { get; set; }

@@ -11,6 +11,8 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
         public DbSet<SellerStore> SellerStores { get; set; } = null!;
         public DbSet<Review> Reviews { get; set; } = null!;
         public DbSet<CartItem> CartItems { get; set; } = null!;
+        public DbSet<DriverProfile> DriverProfiles { get; set; } = null!;
+        public DbSet<DeliveryRequest> DeliveryRequests { get; set; } = null!;
         public DbSet<Order> Orders { get; set; } = null!;
         public DbSet<OrderItem> OrderItems { get; set; } = null!;
 
@@ -26,6 +28,28 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
             modelBuilder.Entity<SellerStore>()
                 .HasIndex(s => s.UserId)
                 .IsUnique();
+
+            modelBuilder.Entity<DriverProfile>()
+                .HasIndex(d => d.UserId)
+                .IsUnique();
+
+            modelBuilder.Entity<DriverProfile>()
+                .HasOne(d => d.User)
+                .WithOne(u => u.DriverProfile)
+                .HasForeignKey<DriverProfile>(d => d.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<DriverProfile>()
+                .Property(d => d.MaxDeliveryRadiusKm)
+                .HasDefaultValue(5d);
+
+            modelBuilder.Entity<DriverProfile>()
+                .Property(d => d.Rating)
+                .HasDefaultValue(0d);
+
+            modelBuilder.Entity<DriverProfile>()
+                .Property(d => d.CompletedDeliveriesCount)
+                .HasDefaultValue(0);
 
             modelBuilder.Entity<SellerStore>()
                 .HasOne(s => s.User)
@@ -116,7 +140,15 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasConversion<string>();
 
             modelBuilder.Entity<Order>()
+                .Property(o => o.DeliveryStatus)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<Order>()
                 .Property(o => o.TotalAmount)
+                .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.DeliveryFee)
                 .HasColumnType("numeric(18,2)");
 
             modelBuilder.Entity<Order>()
@@ -129,6 +161,31 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasOne(o => o.SellerStore)
                 .WithMany()
                 .HasForeignKey(o => o.SellerStoreId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Order>()
+                .HasOne(o => o.AssignedDriver)
+                .WithMany()
+                .HasForeignKey(o => o.AssignedDriverId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<DeliveryRequest>()
+                .Property(dr => dr.Status)
+                .HasConversion<string>();
+
+            modelBuilder.Entity<DeliveryRequest>()
+                .HasIndex(dr => new { dr.OrderId, dr.DriverId, dr.Status });
+
+            modelBuilder.Entity<DeliveryRequest>()
+                .HasOne(dr => dr.Order)
+                .WithMany(o => o.DeliveryRequests)
+                .HasForeignKey(dr => dr.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<DeliveryRequest>()
+                .HasOne(dr => dr.Driver)
+                .WithMany(d => d.DeliveryRequests)
+                .HasForeignKey(dr => dr.DriverId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<OrderItem>()

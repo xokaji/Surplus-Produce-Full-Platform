@@ -48,4 +48,60 @@ public class AdminController : ControllerBase
         await _adminService.ActivateUserAsync(id);
         return Ok("User activated");
     }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("drivers")]
+    public async Task<IActionResult> GetDrivers()
+    {
+        return Ok(await _adminService.GetAllDriversAsync());
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("drivers/pending")]
+    public async Task<IActionResult> GetPendingDrivers()
+    {
+        return Ok(await _adminService.GetPendingDriversAsync());
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("drivers/{id:guid}/approve")]
+    public async Task<IActionResult> ApproveDriver(Guid id)
+    {
+        try
+        {
+            return Ok(await _adminService.ApproveDriverAsync(id));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("drivers/{id:guid}/reject")]
+    public async Task<IActionResult> RejectDriver(Guid id)
+    {
+        try
+        {
+            return Ok(await _adminService.RejectDriverAsync(id));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("drivers/{id:guid}/suspend")]
+    public async Task<IActionResult> SuspendDriver(Guid id)
+    {
+        try
+        {
+            return Ok(await _adminService.SuspendDriverAsync(id));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
 }

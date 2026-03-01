@@ -12,13 +12,25 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public Guid SellerStoreId { get; set; }
         public SellerStore SellerStore { get; set; } = null!;
 
+        public Guid? AssignedDriverId { get; set; }
+        public DriverProfile? AssignedDriver { get; set; }
+
         public OrderFulfillmentType FulfillmentType { get; set; } = OrderFulfillmentType.Pickup;
+        public DeliveryStatus DeliveryStatus { get; set; } = DeliveryStatus.None;
 
         // Snapshot contact/delivery details from checkout (optional for pickup)
         public string? ContactPhone { get; set; }
         public string? DeliveryStreet { get; set; }
         public string? DeliveryCity { get; set; }
         public string? DeliveryDistrict { get; set; }
+        public double PickupLat { get; set; }
+        public double PickupLng { get; set; }
+        public double DeliveryLat { get; set; }
+        public double DeliveryLng { get; set; }
+        public double DeliveryDistanceKm { get; set; }
+        public decimal DeliveryFee { get; set; }
+        public bool RequiresAdminReview { get; set; }
+        public string? AdminReviewReason { get; set; }
 
         public OrderStatus Status { get; set; } = OrderStatus.Pending;
 
@@ -28,5 +40,6 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();
+        public ICollection<DeliveryRequest> DeliveryRequests { get; set; } = new List<DeliveryRequest>();
     }
 }
