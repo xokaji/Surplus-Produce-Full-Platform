@@ -97,7 +97,7 @@ class _GetStartedPageState extends State<GetStartedPage>
 
                     /// App Name
                     const Text(
-                      'Surplus Platform',
+                      'Surplify',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 28,

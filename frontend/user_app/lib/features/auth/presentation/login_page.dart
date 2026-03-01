@@ -253,8 +253,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 onPressed: _handleLogin,
               ),
               const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
                 children: [
                   Text(
                     'Don\'t have an account?',
@@ -262,7 +264,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       color: const Color(0xFF64748B),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: () => context.go('/register'),
                     child: const Text('Register'),

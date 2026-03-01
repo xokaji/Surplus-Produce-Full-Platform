@@ -9,7 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:user_app/main.dart';
+import 'package:surplify/main.dart';
 
 void main() {
   testWidgets('App shows login screen', (WidgetTester tester) async {
