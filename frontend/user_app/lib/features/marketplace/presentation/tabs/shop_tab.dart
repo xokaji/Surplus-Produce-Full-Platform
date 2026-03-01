@@ -236,7 +236,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                           Row(
                             children: [
                               const Text(
-                                'SURU',
+                                'Surplify',
                                 style: TextStyle(
                                   fontSize: 26,
                                   fontWeight: FontWeight.w800,
@@ -386,7 +386,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                   TileLayer(
                                     urlTemplate:
                                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                                    userAgentPackageName: 'com.suru.user_app',
+                                    userAgentPackageName: 'com.surplify.surplify',
                                   ),
                                   MarkerLayer(markers: markers),
                                 ],

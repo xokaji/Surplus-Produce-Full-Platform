@@ -188,7 +188,8 @@ class _RegisterPageState extends State<RegisterPage> {
     final theme = Theme.of(context);
     return AuthLayout(
       icon: Icons.person_add_alt_1_rounded,
-      title: 'Surplus Platform',
+      logoAssetPath: 'assets/icons/app_icon1.png',
+      title: 'Surplify',
       subtitle: 'Join. Trade. Sustain.',
       child: AuthSurfaceCard(
         child: Form(
@@ -270,8 +271,10 @@ class _RegisterPageState extends State<RegisterPage> {
                 onPressed: _register,
               ),
               const SizedBox(height: 16),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+              Wrap(
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
                 children: [
                   Text(
                     'Already have an account?',
@@ -279,7 +282,6 @@ class _RegisterPageState extends State<RegisterPage> {
                       color: const Color(0xFF64748B),
                     ),
                   ),
-                  const SizedBox(width: 8),
                   TextButton(
                     onPressed: () => context.go('/login'),
                     child: const Text('Login'),

@@ -184,7 +184,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
     return AuthLayout(
       icon: Icons.eco_rounded,
-      title: 'Surplus Platform',
+      logoAssetPath: 'assets/icons/app_icon1.png',
+      title: 'Surplify',
       subtitle: 'Connect. Trade. Sustain.',
       child: AuthSurfaceCard(
         child: Form(

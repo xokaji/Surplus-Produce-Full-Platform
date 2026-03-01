@@ -3,13 +3,18 @@ import 'package:flutter/material.dart';
 class AuthLayout extends StatelessWidget {
   const AuthLayout({
     super.key,
-    required this.icon,
+    this.icon,
+    this.logoAssetPath,
     required this.title,
     required this.subtitle,
     required this.child,
-  });
+  }) : assert(
+         icon != null || logoAssetPath != null,
+         'Provide either icon or logoAssetPath.',
+       );
 
-  final IconData icon;
+  final IconData? icon;
+  final String? logoAssetPath;
   final String title;
   final String subtitle;
   final Widget child;
@@ -64,6 +69,7 @@ class AuthLayout extends StatelessWidget {
                           Center(
                             child: _BrandMark(
                               icon: icon,
+                              logoAssetPath: logoAssetPath,
                               title: title,
                               subtitle: subtitle,
                               theme: theme,
@@ -114,12 +120,14 @@ class AuthSurfaceCard extends StatelessWidget {
 class _BrandMark extends StatelessWidget {
   const _BrandMark({
     required this.icon,
+    required this.logoAssetPath,
     required this.title,
     required this.subtitle,
     required this.theme,
   });
 
-  final IconData icon;
+  final IconData? icon;
+  final String? logoAssetPath;
   final String title;
   final String subtitle;
   final ThemeData theme;
@@ -144,7 +152,22 @@ class _BrandMark extends StatelessWidget {
               ),
             ],
           ),
-          child: Icon(icon, color: Colors.white, size: 34),
+          child: logoAssetPath != null
+              ? ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: Image.asset(
+                    logoAssetPath!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Icon(
+                        icon ?? Icons.eco_rounded,
+                        color: Colors.white,
+                        size: 34,
+                      );
+                    },
+                  ),
+                )
+              : Icon(icon ?? Icons.eco_rounded, color: Colors.white, size: 34),
         ),
         const SizedBox(height: 16),
         Text(
