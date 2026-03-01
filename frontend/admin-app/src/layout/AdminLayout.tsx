@@ -3,6 +3,7 @@ import {
   DashboardOutlined,
   TeamOutlined,
   ShopOutlined,
+  CarOutlined,
   InboxOutlined,
   StarOutlined,
   LogoutOutlined,
@@ -72,6 +73,12 @@ export function AdminLayout() {
               icon: <ShopOutlined />,
               label: 'Seller Stores',
               onClick: () => navigate('/sellers'),
+            },
+            {
+              key: 'drivers',
+              icon: <CarOutlined />,
+              label: 'Drivers',
+              onClick: () => navigate('/drivers'),
             },
             {
               key: 'reviews',

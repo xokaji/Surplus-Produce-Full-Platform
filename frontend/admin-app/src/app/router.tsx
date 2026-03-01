@@ -7,6 +7,7 @@ import { UsersPage } from '../pages/UsersPage'
 import { ProducePage } from '../pages/ProducePage'
 import { SellersPage } from '../pages/SellersPage'
 import { ReviewsPage } from '../pages/ReviewsPage'
+import { DriversPage } from '../pages/DriversPage'
 
 export function AppRouter() {
   return (
@@ -25,6 +26,7 @@ export function AppRouter() {
         <Route path="users" element={<UsersPage />} />
         <Route path="produce" element={<ProducePage />} />
         <Route path="sellers" element={<SellersPage />} />
+        <Route path="drivers" element={<DriversPage />} />
         <Route path="reviews" element={<ReviewsPage />} />
       </Route>
 

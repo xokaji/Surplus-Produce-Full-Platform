@@ -90,3 +90,20 @@ export type Review = {
   comment: string
   createdAt: string
 }
+
+export type DriverProfile = {
+  id: string
+  userId: string
+  vehicleType: string
+  licenseNumber: string
+  nic: string
+  vehicleRegistrationNumber: string
+  isApproved: boolean
+  isAvailable: boolean
+  currentLatitude: number
+  currentLongitude: number
+  maxDeliveryRadiusKm: number
+  rating: number
+  completedDeliveriesCount: number
+  createdAt: string
+}
