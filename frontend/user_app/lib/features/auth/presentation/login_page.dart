@@ -100,14 +100,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
 
     if (error is DioException) {
-      final message = error.response?.data?['message'];
-      if (message is String && message.trim().isNotEmpty) {
-        return message;
+      final data = error.response?.data;
+      if (data is Map && data['message'] is String) {
+        final message = (data['message'] as String).trim();
+        if (message.isNotEmpty) return message;
+      }
+      if (data is String && data.trim().isNotEmpty) {
+        return data.trim();
       }
       if (error.type == DioExceptionType.connectionTimeout ||
           error.type == DioExceptionType.sendTimeout ||
           error.type == DioExceptionType.receiveTimeout) {
         return 'Request timed out. Please try again.';
+      }
+      if (error.type == DioExceptionType.connectionError) {
+        return 'Cannot reach server at 192.168.1.36:5200. Check backend and Wi-Fi.';
       }
     }
 

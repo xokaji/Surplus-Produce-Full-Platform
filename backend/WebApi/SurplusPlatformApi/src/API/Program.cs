@@ -88,7 +88,10 @@ namespace SurplusPlatformApi.src.API
 
             app.UseCors("AllowAll");
 
-            app.UseHttpsRedirection();
+            if (!app.Environment.IsDevelopment())
+            {
+                app.UseHttpsRedirection();
+            }
 
             app.UseMiddleware<FirebaseAuthMiddleware>();
             app.UseAuthentication();

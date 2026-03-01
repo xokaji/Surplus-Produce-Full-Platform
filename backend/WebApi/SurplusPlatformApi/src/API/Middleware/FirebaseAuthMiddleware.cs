@@ -16,7 +16,8 @@ namespace SurplusPlatformApi.src.API.Middleware
 
         private static bool IsPublicPath(string path)
             => path.StartsWith("/swagger", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase);
+                || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/api/health", StringComparison.OrdinalIgnoreCase);
 
         private static bool IsPreRegistrationAllowedPath(string path)
             => path.StartsWith("/api/users/register", StringComparison.OrdinalIgnoreCase)
@@ -56,8 +57,11 @@ namespace SurplusPlatformApi.src.API.Middleware
             {
                 if (!context.Response.HasStarted)
                 {
-                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    await context.Response.WriteAsync("Missing or invalid Authorization header");
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status401Unauthorized,
+                        "Missing or invalid Authorization header"
+                    );
                 }
                 return;
             }
@@ -76,8 +80,11 @@ namespace SurplusPlatformApi.src.API.Middleware
                 Console.WriteLine("================================");
                 if (!context.Response.HasStarted)
                 {
-                    context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-                    await context.Response.WriteAsync("Invalid Firebase token");
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status401Unauthorized,
+                        "Invalid Firebase token"
+                    );
                 }
                 return;
             }
@@ -101,8 +108,11 @@ namespace SurplusPlatformApi.src.API.Middleware
             {
                 if (!context.Response.HasStarted)
                 {
-                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
-                    await context.Response.WriteAsync("User not registered in system");
+                    await WriteErrorAsync(
+                        context,
+                        StatusCodes.Status403Forbidden,
+                        "User not registered in system"
+                    );
                 }
                 return;
             }
@@ -122,6 +132,12 @@ namespace SurplusPlatformApi.src.API.Middleware
             context.User = new ClaimsPrincipal(new ClaimsIdentity(claims, "Firebase"));
 
             await _next(context);
+        }
+
+        private static Task WriteErrorAsync(HttpContext context, int statusCode, string message)
+        {
+            context.Response.StatusCode = statusCode;
+            return context.Response.WriteAsJsonAsync(new { message });
         }
     }
 }
