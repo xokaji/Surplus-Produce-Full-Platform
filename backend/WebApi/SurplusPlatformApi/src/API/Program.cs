@@ -2,6 +2,7 @@ using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.API.Auth;
 using SurplusPlatformApi.src.API.Middleware;
 using SurplusPlatformApi.src.Application.Interfaces;
@@ -40,6 +41,12 @@ namespace SurplusPlatformApi.src.API
             builder.Services.AddScoped<ICartService, CartService>();
             builder.Services.AddScoped<IOrderRepository, OrderRepository>();
             builder.Services.AddScoped<IOrderService, OrderService>();
+            builder.Services.AddScoped<IDriverProfileRepository, DriverProfileRepository>();
+            builder.Services.AddScoped<IDeliveryRequestRepository, DeliveryRequestRepository>();
+            builder.Services.AddScoped<IDriverService, DriverService>();
+            builder.Services.Configure<DeliveryFeeConfig>(
+                builder.Configuration.GetSection("DeliveryFeeConfig"));
+            builder.Services.AddHostedService<DeliveryRequestCleanupService>();
 
             // Add ML services to the container
             builder.Services.AddHttpClient<IMlPredictionClient, MlPredictionClient>(client =>
