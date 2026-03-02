@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/dio_client.dart';
 import '../../../core/services/token_service.dart';
 import '../../seller/data/seller_repository.dart';
 import '../application/auth_controller.dart';
@@ -114,7 +115,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         return 'Request timed out. Please try again.';
       }
       if (error.type == DioExceptionType.connectionError) {
-        return 'Cannot reach server at 192.168.1.36:5200. Check backend and Wi-Fi.';
+        return 'Cannot reach server at ${DioClient.serverAddress}. Check backend and Wi-Fi.';
       }
     }
 
