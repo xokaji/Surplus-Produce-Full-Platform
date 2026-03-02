@@ -1,0 +1,25 @@
+Use your new Wi-Fi PC IP here:
+
+flutter run --dart-define=API_BASE_URL=http://<NEW_PC_IP>:5200/api
+or for APK:
+
+flutter build apk --dart-define=API_BASE_URL=http://<NEW_PC_IP>:5200/api
+Example:
+
+flutter run --dart-define=API_BASE_URL=http://192.168.8.24:5200/api
+Also make sure:
+
+PC and phone are on the same Wi-Fi.
+Backend is running on PC (http://0.0.0.0:5200 is already set).
+Windows Firewall allows port 5200.
+
+If your phone gives hotspot and your PC connects to it:
+
+Start backend on PC.
+Find PC IP on that hotspot network (it will change from old Wi-Fi IP).
+Build/run app with that IP in API_BASE_URL.
+Use the app on the same phone.
+Command format stays the same:
+
+flutter run --dart-define=API_BASE_URL=http://<PC_IP_ON_HOTSPOT>:5200/api
+Main risk: some hotspot/firewall settings block device-to-device traffic. If blocked, app cannot reach PC backend. If needed, allow port 5200 in Windows Firewall and keep backend bound to 0.0.0.0 (already done).
