@@ -26,6 +26,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   final _store = MarketplaceStore.instance;
   final _searchController = TextEditingController();
   final _bannerController = PageController(viewportFraction: 0.92);
+  Timer? _bannerAutoSlideTimer;
+  int _activeBannerIndex = 0;
 
   bool _attemptedAutoLocate = false;
 
@@ -51,9 +53,49 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   bool _inStockOnly = false;
   bool _organicOnly = false;
 
+  IconData _categoryIcon(String category) {
+    switch (category) {
+      case 'Fruits':
+        return Icons.apple;
+      case 'Vegetables':
+        return Icons.eco_outlined;
+      case 'Dairy':
+        return Icons.breakfast_dining_outlined;
+      case 'Bakery':
+        return Icons.bakery_dining_outlined;
+      default:
+        return Icons.category_outlined;
+    }
+  }
+
+  String _categoryLabel(String category) {
+    switch (category) {
+      case 'Vegetables':
+        return 'Veggie';
+      case 'Dairy':
+        return 'Diary';
+      default:
+        return category;
+    }
+  }
+
+  void _startBannerAutoSlide() {
+    _bannerAutoSlideTimer?.cancel();
+    _bannerAutoSlideTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (!_bannerController.hasClients || _bannerTitles.isEmpty) return;
+      final nextPage = (_activeBannerIndex + 1) % _bannerTitles.length;
+      _bannerController.animateToPage(
+        nextPage,
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _startBannerAutoSlide();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_store.loadProducts());
 
@@ -66,6 +108,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
 
   @override
   void dispose() {
+    _bannerAutoSlideTimer?.cancel();
     _searchController.dispose();
     _bannerController.dispose();
     super.dispose();
@@ -134,12 +177,39 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     }
   }
 
+  bool _categoryMatches({
+    required String productCategory,
+    required String selectedCategory,
+  }) {
+    final product = productCategory.trim().toLowerCase();
+    final selected = selectedCategory.trim().toLowerCase();
+    if (product == selected) return true;
+
+    if (selected == 'vegetables') {
+      return product == 'vegetable' || product.contains('vegetable');
+    }
+    if (selected == 'fruits') {
+      return product == 'fruit' || product.contains('fruit');
+    }
+    if (selected == 'dairy') {
+      return product == 'diary' || product.contains('dairy');
+    }
+    if (selected == 'bakery') {
+      return product.contains('bakery') || product.contains('bread');
+    }
+
+    return product.contains(selected);
+  }
+
   List<MarketplaceProduct> _filteredProducts() {
     final query = _searchController.text.trim().toLowerCase();
     final list = _store.products.where((product) {
       final categoryMatch =
           _selectedCategory == null ||
-          product.category.toLowerCase() == _selectedCategory!.toLowerCase();
+          _categoryMatches(
+            productCategory: product.category,
+            selectedCategory: _selectedCategory!,
+          );
       final searchMatch =
           query.isEmpty ||
           product.title.toLowerCase().contains(query) ||
@@ -176,6 +246,11 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
           ..sort((a, b) => b.rating.compareTo(a.rating));
         final popular = [...visible]
           ..sort((a, b) => a.price.compareTo(b.price));
+        final shopAgain = [...visible]
+          ..sort((a, b) => b.reviews.compareTo(a.reviews));
+        final topDeals = [...visible]
+          ..sort((a, b) => b.price.compareTo(a.price));
+        final showHomeSections = _selectedCategory == null;
 
         final mapCenter = _store.hasUserLocation
             ? LatLng(_store.userLatitude!, _store.userLongitude!)
@@ -429,104 +504,6 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                     ),
                   ),
                   SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 164,
-                      child: PageView.builder(
-                        controller: _bannerController,
-                        itemCount: _bannerTitles.length,
-                        itemBuilder: (context, index) {
-                          return Padding(
-                            padding: EdgeInsets.fromLTRB(
-                              pagePadding(context).left,
-                              4,
-                              8,
-                              0,
-                            ),
-                            child: Container(
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(20),
-                                gradient: const LinearGradient(
-                                  colors: [
-                                    Color(0xFF1F7A4D),
-                                    Color(0xFF165A39),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                boxShadow: const [
-                                  BoxShadow(
-                                    color: Color(0x260F766E),
-                                    blurRadius: 18,
-                                    offset: Offset(0, 8),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          _bannerTitles[index],
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 22,
-                                            fontWeight: FontWeight.w700,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          _bannerSubtitles[index],
-                                          style: const TextStyle(
-                                            color: Colors.white70,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () {
-                                      ScaffoldMessenger.of(
-                                        context,
-                                      ).showSnackBar(
-                                        const SnackBar(
-                                          content: Text('Deals loaded'),
-                                        ),
-                                      );
-                                    },
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.white,
-                                      foregroundColor: const Color(0xFF0F172A),
-                                    ),
-                                    child: const Text('Shop Now'),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ).animate().fadeIn(delay: 80.ms, duration: 300.ms),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Center(
-                      child: SmoothPageIndicator(
-                        controller: _bannerController,
-                        count: _bannerTitles.length,
-                        effect: ExpandingDotsEffect(
-                          dotHeight: 7,
-                          dotWidth: 7,
-                          expansionFactor: 3,
-                          activeDotColor: const Color(0xFF1F7A4D),
-                          dotColor: Colors.grey.shade400,
-                        ),
-                      ),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
                         pagePadding(context).left,
@@ -534,113 +511,403 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         pagePadding(context).right,
                         0,
                       ),
-                      child: SizedBox(
-                        height: 86,
-                        child: Row(
-                          children: _categorySlots.map((category) {
-                            final active = _selectedCategory == category;
-                            IconData icon;
-                            if (category == 'Fruits') {
-                              icon = Icons.apple_outlined;
-                            } else if (category == 'Vegetables') {
-                              icon = Icons.grass_outlined;
-                            } else if (category == 'Dairy') {
-                              icon = Icons.local_drink_outlined;
-                            } else {
-                              icon = Icons.bakery_dining_outlined;
-                            }
-
-                            return Expanded(
-                              child: GestureDetector(
-                                onTap: () => setState(
-                                  () => _selectedCategory = category,
-                                ),
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 220),
-                                  margin: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(16),
-                                    color: active
-                                        ? const Color(0xFF1F7A4D)
-                                        : Colors.white,
-                                    border: Border.all(
-                                      color: active
-                                          ? const Color(0xFF1F7A4D)
-                                          : const Color(0xFFDCE7DF),
-                                    ),
-                                    boxShadow: active
-                                        ? const [
-                                            BoxShadow(
-                                              color: Color(0x260F766E),
-                                              blurRadius: 14,
-                                              offset: Offset(0, 6),
-                                            ),
-                                          ]
-                                        : null,
-                                  ),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        icon,
-                                        size: 20,
-                                        color: active
-                                            ? Colors.white
-                                            : Colors.black87,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const PremiumSectionTitle(
+                            title: 'Categories',
+                            subtitle: 'Tap icons to filter quickly',
+                          ),
+                          const SizedBox(height: 8),
+                          SizedBox(
+                            height: 92,
+                            child: Row(
+                              children: _categorySlots.map((category) {
+                                final active = _selectedCategory == category;
+                                return Expanded(
+                                  child: Tooltip(
+                                    message: category,
+                                    child: GestureDetector(
+                                      onTap: () => setState(
+                                        () => _selectedCategory = active
+                                            ? null
+                                            : category,
                                       ),
-                                      const SizedBox(height: 6),
-                                      Text(
-                                        category,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        margin: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
                                           color: active
-                                              ? Colors.white
-                                              : Colors.black87,
+                                              ? const Color(0xFF1F7A4D)
+                                              : Colors.white,
+                                          border: Border.all(
+                                            color: active
+                                                ? const Color(0xFF1F7A4D)
+                                                : const Color(0xFFDCE7DF),
+                                          ),
+                                          boxShadow: active
+                                              ? const [
+                                                  BoxShadow(
+                                                    color: Color(0x260F766E),
+                                                    blurRadius: 14,
+                                                    offset: Offset(0, 6),
+                                                  ),
+                                                ]
+                                              : null,
+                                        ),
+                                        child: Column(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Icon(
+                                              _categoryIcon(category),
+                                              size: 22,
+                                              color: active
+                                                  ? Colors.white
+                                                  : const Color(0xFF0F172A),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              _categoryLabel(category),
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w600,
+                                                color: active
+                                                    ? Colors.white
+                                                    : const Color(0xFF334155),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ],
+                      ).animate().fadeIn(delay: 120.ms, duration: 280.ms),
+                    ),
+                  ),
+                  if (showHomeSections) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left,
+                          AppSpacing.md,
+                          pagePadding(context).right,
+                          AppSpacing.xs,
+                        ),
+                        child: const PremiumSectionTitle(
+                          title: 'Trending Foods',
+                          subtitle: 'Top-rated picks from nearby sellers',
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 192,
+                        child: ListView.separated(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: pagePadding(context).left,
+                          ),
+                          scrollDirection: Axis.horizontal,
+                          itemCount: trending.length.clamp(0, 8),
+                          separatorBuilder: (_, _) => const SizedBox(width: 12),
+                          itemBuilder: (context, index) {
+                            final item = trending[index];
+                            return SizedBox(
+                              width: 145,
+                              child: GestureDetector(
+                                onTap: () => context.push(
+                                  '/marketplace/product/${item.id}',
+                                  extra: item,
+                                ),
+                                child: PremiumSurfaceCard(
+                                  padding: EdgeInsets.zero,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius:
+                                            const BorderRadius.vertical(
+                                              top: Radius.circular(18),
+                                            ),
+                                        child: SizedBox(
+                                          height: 96,
+                                          width: double.infinity,
+                                          child: Image.network(
+                                            item.imageUrl,
+                                            fit: BoxFit.cover,
+                                          ),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          8,
+                                          8,
+                                          8,
+                                          2,
+                                        ),
+                                        child: Text(
+                                          item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                        ),
+                                        child: Text(
+                                          'LKR ${item.price.toStringAsFixed(0)}',
+                                          style: const TextStyle(
+                                            color: Color(0xFF1F7A4D),
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: IconButton(
+                                          onPressed: () =>
+                                              _store.toggleWishlist(item.id),
+                                          icon: Icon(
+                                            _store.isInWishlist(item.id)
+                                                ? Icons.favorite
+                                                : Icons.favorite_border,
+                                            color: _store.isInWishlist(item.id)
+                                                ? Colors.red
+                                                : Colors.black54,
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
                               ),
+                            ).animate().fadeIn(
+                              delay: (index * 70).ms,
+                              duration: 240.ms,
                             );
-                          }).toList(),
+                          },
                         ),
-                      ).animate().fadeIn(delay: 120.ms, duration: 280.ms),
-                    ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        pagePadding(context).left,
-                        AppSpacing.md,
-                        pagePadding(context).right,
-                        AppSpacing.xs,
-                      ),
-                      child: const PremiumSectionTitle(
-                        title: 'Trending Foods',
-                        subtitle: 'Top-rated picks from nearby sellers',
                       ),
                     ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(
-                      height: 192,
-                      child: ListView.separated(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: pagePadding(context).left,
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left,
+                          AppSpacing.md,
+                          pagePadding(context).right,
+                          AppSpacing.xs,
                         ),
-                        scrollDirection: Axis.horizontal,
-                        itemCount: trending.length.clamp(0, 8),
-                        separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, index) {
-                          final item = trending[index];
-                          return SizedBox(
-                            width: 145,
-                            child: GestureDetector(
+                        child: const PremiumSectionTitle(
+                          title: 'Popular Picks',
+                          subtitle: 'Best value and highest demand today',
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left - 4,
+                          0,
+                          pagePadding(context).right - 4,
+                          AppSpacing.md,
+                        ),
+                        child: popular.isEmpty
+                            ? SizedBox(
+                                height: 180,
+                                child: Center(
+                                  child: _store.isLoading
+                                      ? const CircularProgressIndicator()
+                                      : Text(
+                                          _store.errorMessage ??
+                                              'No products found.',
+                                        ),
+                                ),
+                              )
+                            : MasonryGridView.count(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                crossAxisCount: 2,
+                                itemCount: popular.length.clamp(0, 12),
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                itemBuilder: (context, index) {
+                                  final item = popular[index];
+                                  return ProductCard(
+                                    product: item,
+                                    wishlisted: _store.isInWishlist(item.id),
+                                    onTap: () => context.push(
+                                      '/marketplace/product/${item.id}',
+                                      extra: item,
+                                    ),
+                                    onWishlistTap: () =>
+                                        _store.toggleWishlist(item.id),
+                                  ).animate().fadeIn(
+                                    delay: (index * 80).ms,
+                                    duration: 250.ms,
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 164,
+                        child: PageView.builder(
+                          controller: _bannerController,
+                          itemCount: _bannerTitles.length,
+                          onPageChanged: (index) => _activeBannerIndex = index,
+                          itemBuilder: (context, index) {
+                            return Padding(
+                              padding: EdgeInsets.fromLTRB(
+                                pagePadding(context).left,
+                                4,
+                                8,
+                                0,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.all(16),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(20),
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF1F7A4D),
+                                      Color(0xFF165A39),
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x260F766E),
+                                      blurRadius: 18,
+                                      offset: Offset(0, 8),
+                                    ),
+                                  ],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _bannerTitles[index],
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 22,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            _bannerSubtitles[index],
+                                            style: const TextStyle(
+                                              color: Colors.white70,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Deals loaded'),
+                                          ),
+                                        );
+                                      },
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: Colors.white,
+                                        foregroundColor: const Color(
+                                          0xFF0F172A,
+                                        ),
+                                      ),
+                                      child: const Text('Shop Now'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ).animate().fadeIn(delay: 80.ms, duration: 300.ms),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Center(
+                        child: SmoothPageIndicator(
+                          controller: _bannerController,
+                          count: _bannerTitles.length,
+                          effect: ExpandingDotsEffect(
+                            dotHeight: 7,
+                            dotWidth: 7,
+                            expansionFactor: 3,
+                            activeDotColor: const Color(0xFF1F7A4D),
+                            dotColor: Colors.grey.shade400,
+                          ),
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left,
+                          0,
+                          pagePadding(context).right,
+                          AppSpacing.xs,
+                        ),
+                        child: const PremiumSectionTitle(
+                          title: 'Top Deals & Discounts',
+                          subtitle: 'Best discounts across nearby shops',
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left - 2,
+                          0,
+                          pagePadding(context).right - 2,
+                          AppSpacing.lg,
+                        ),
+                        child: GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: topDeals.length.clamp(0, 6),
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                crossAxisSpacing: 10,
+                                mainAxisSpacing: 10,
+                                childAspectRatio: 0.88,
+                              ),
+                          itemBuilder: (context, index) {
+                            final item = topDeals[index];
+                            final discountPercent = 10 + ((index % 4) * 5);
+                            final discountedPrice =
+                                item.price * (1 - (discountPercent / 100));
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(16),
                               onTap: () => context.push(
                                 '/marketplace/product/${item.id}',
                                 extra: item,
@@ -650,24 +917,53 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(
-                                        top: Radius.circular(18),
-                                      ),
-                                      child: SizedBox(
-                                        height: 96,
-                                        width: double.infinity,
-                                        child: Image.network(
-                                          item.imageUrl,
-                                          fit: BoxFit.cover,
-                                        ),
+                                    Expanded(
+                                      child: Stack(
+                                        children: [
+                                          Positioned.fill(
+                                            child: ClipRRect(
+                                              borderRadius:
+                                                  const BorderRadius.vertical(
+                                                    top: Radius.circular(16),
+                                                  ),
+                                              child: Image.network(
+                                                item.imageUrl,
+                                                fit: BoxFit.cover,
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            left: 8,
+                                            top: 8,
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 4,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: const Color(0xFFDC2626),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                              child: Text(
+                                                '-$discountPercent%',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                     Padding(
                                       padding: const EdgeInsets.fromLTRB(
-                                        8,
-                                        8,
-                                        8,
+                                        10,
+                                        10,
+                                        10,
                                         2,
                                       ),
                                       child: Text(
@@ -675,110 +971,163 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                     ),
                                     Padding(
                                       padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
+                                        horizontal: 10,
                                       ),
-                                      child: Text(
-                                        'LKR ${item.price.toStringAsFixed(0)}',
-                                        style: const TextStyle(
-                                          color: Color(0xFF1F7A4D),
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                      child: Row(
+                                        children: [
+                                          Text(
+                                            'LKR ${discountedPrice.toStringAsFixed(0)}',
+                                            style: const TextStyle(
+                                              color: Color(0xFF1F7A4D),
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'LKR ${item.price.toStringAsFixed(0)}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Color(0xFF64748B),
+                                                decoration:
+                                                    TextDecoration.lineThrough,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const Spacer(),
-                                    Align(
-                                      alignment: Alignment.centerRight,
-                                      child: IconButton(
-                                        onPressed: () =>
-                                            _store.toggleWishlist(item.id),
-                                        icon: Icon(
-                                          _store.isInWishlist(item.id)
-                                              ? Icons.favorite
-                                              : Icons.favorite_border,
-                                          color: _store.isInWishlist(item.id)
-                                              ? Colors.red
-                                              : Colors.black54,
-                                        ),
-                                      ),
-                                    ),
+                                    const SizedBox(height: 10),
                                   ],
                                 ),
                               ),
-                            ),
-                          ).animate().fadeIn(
-                            delay: (index * 70).ms,
-                            duration: 240.ms,
-                          );
-                        },
+                            ).animate().fadeIn(
+                              delay: (index * 70).ms,
+                              duration: 220.ms,
+                            );
+                          },
+                        ),
                       ),
                     ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        pagePadding(context).left,
-                        AppSpacing.md,
-                        pagePadding(context).right,
-                        AppSpacing.xs,
-                      ),
-                      child: const PremiumSectionTitle(
-                        title: 'Popular Picks',
-                        subtitle: 'Best value and highest demand today',
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left,
+                          0,
+                          pagePadding(context).right,
+                          AppSpacing.xs,
+                        ),
+                        child: const PremiumSectionTitle(
+                          title: 'More Shops For You',
+                          subtitle: 'Another set of recommended shop cards',
+                        ),
                       ),
                     ),
-                  ),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        pagePadding(context).left - 4,
-                        0,
-                        pagePadding(context).right - 4,
-                        AppSpacing.md,
-                      ),
-                      child: popular.isEmpty
-                          ? SizedBox(
-                              height: 180,
-                              child: Center(
-                                child: _store.isLoading
-                                    ? const CircularProgressIndicator()
-                                    : Text(
-                                        _store.errorMessage ??
-                                            'No products found.',
-                                      ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left - 4,
+                          0,
+                          pagePadding(context).right - 4,
+                          AppSpacing.md,
+                        ),
+                        child: MasonryGridView.count(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisCount: 2,
+                          itemCount: shopAgain.length.clamp(0, 6),
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          itemBuilder: (context, index) {
+                            final item = shopAgain[index];
+                            return ProductCard(
+                              product: item,
+                              wishlisted: _store.isInWishlist(item.id),
+                              onTap: () => context.push(
+                                '/marketplace/product/${item.id}',
+                                extra: item,
                               ),
-                            )
-                          : MasonryGridView.count(
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              crossAxisCount: 2,
-                              itemCount: popular.length.clamp(0, 8),
-                              mainAxisSpacing: 10,
-                              crossAxisSpacing: 10,
-                              itemBuilder: (context, index) {
-                                final item = popular[index];
-                                return ProductCard(
-                                  product: item,
-                                  wishlisted: _store.isInWishlist(item.id),
-                                  onTap: () => context.push(
-                                    '/marketplace/product/${item.id}',
-                                    extra: item,
-                                  ),
-                                  onWishlistTap: () =>
-                                      _store.toggleWishlist(item.id),
-                                ).animate().fadeIn(
-                                  delay: (index * 80).ms,
-                                  duration: 250.ms,
-                                );
-                              },
-                            ),
+                              onWishlistTap: () =>
+                                  _store.toggleWishlist(item.id),
+                            ).animate().fadeIn(
+                              delay: (index * 80).ms,
+                              duration: 250.ms,
+                            );
+                          },
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
+                  if (!showHomeSections) ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left,
+                          AppSpacing.md,
+                          pagePadding(context).right,
+                          AppSpacing.xs,
+                        ),
+                        child: PremiumSectionTitle(
+                          title: '${_categoryLabel(_selectedCategory!)} Picks',
+                          subtitle: 'Filtered products for this category',
+                        ),
+                      ),
+                    ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(
+                          pagePadding(context).left - 4,
+                          0,
+                          pagePadding(context).right - 4,
+                          AppSpacing.md,
+                        ),
+                        child: visible.isEmpty
+                            ? SizedBox(
+                                height: 160,
+                                child: Center(
+                                  child: Text(
+                                    'No products found for this category.',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : MasonryGridView.count(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                crossAxisCount: 2,
+                                itemCount: visible.length.clamp(0, 12),
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                itemBuilder: (context, index) {
+                                  final item = visible[index];
+                                  return ProductCard(
+                                    product: item,
+                                    wishlisted: _store.isInWishlist(item.id),
+                                    onTap: () => context.push(
+                                      '/marketplace/product/${item.id}',
+                                      extra: item,
+                                    ),
+                                    onWishlistTap: () =>
+                                        _store.toggleWishlist(item.id),
+                                  ).animate().fadeIn(
+                                    delay: (index * 80).ms,
+                                    duration: 250.ms,
+                                  );
+                                },
+                              ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
