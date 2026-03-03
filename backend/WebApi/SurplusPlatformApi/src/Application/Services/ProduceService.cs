@@ -63,8 +63,13 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task<IEnumerable<ProduceResponseDto>> GetAllAsync()
         {
+            var now = DateTime.UtcNow;
             var produces = await _produceRepository.GetAllAsync();
-            return produces.Select(p => MapToDto(p));
+            return produces
+                .Where(p => p.VisibilityStatus == ProduceVisibilityStatus.Published)
+                .Where(p => p.StockQuantity > 0)
+                .Where(p => p.ExpiryDate > now)
+                .Select(p => MapToDto(p));
         }
 
         public async Task<IEnumerable<NearbyProduceResponseDto>> GetNearbyAsync(
@@ -130,6 +135,13 @@ namespace SurplusPlatformApi.src.Application.Services
             var isOwnedByCurrentUser = currentUser != null
                 && produce.SellerStore != null
                 && produce.SellerStore.UserId == currentUser.Id;
+
+            var now = DateTime.UtcNow;
+            var isHiddenFromPublic = produce.VisibilityStatus != ProduceVisibilityStatus.Published
+                || produce.StockQuantity <= 0
+                || produce.ExpiryDate <= now;
+            if (isHiddenFromPublic && !isOwnedByCurrentUser)
+                throw new KeyNotFoundException(ProduceNotFoundMessage);
 
             return MapToDto(produce, isOwnedByCurrentUser);
         }
@@ -268,6 +280,13 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new ArgumentException("Stock quantity cannot be negative.");
             if (expiryDate == default)
                 throw new ArgumentException("Expiry date is required.");
+            var expiryUtcDate = DateTime.SpecifyKind(expiryDate, DateTimeKind.Utc).Date;
+            var todayUtc = DateTime.UtcNow.Date;
+            var maxAllowedUtc = todayUtc.AddDays(8);
+            if (expiryUtcDate < todayUtc)
+                throw new ArgumentException("Expiry date cannot be in the past.");
+            if (expiryUtcDate > maxAllowedUtc)
+                throw new ArgumentException("Expiry date cannot be more than 8 days from today.");
             if (string.IsNullOrWhiteSpace(mainImageUrl))
                 throw new ArgumentException("Main image URL is required.");
         }
