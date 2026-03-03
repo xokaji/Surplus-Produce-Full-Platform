@@ -5,16 +5,16 @@ class AppTheme {
   static ThemeData lightTheme = ThemeData(
     useMaterial3: true,
     colorScheme: ColorScheme.fromSeed(
-      seedColor: const Color(0xFF0F766E),
+      seedColor: const Color(0xFF1F7A4D),
       brightness: Brightness.light,
-      primary: const Color(0xFF0F766E),
+      primary: const Color(0xFF1F7A4D),
       secondary: const Color(0xFF334155),
-      surface: const Color(0xFFF8FAFC),
+      surface: const Color(0xFFF6FAF7),
     ),
-    scaffoldBackgroundColor: const Color(0xFFF8FAFC),
+    scaffoldBackgroundColor: const Color(0xFFF6FAF7),
     textTheme: GoogleFonts.poppinsTextTheme(),
     appBarTheme: const AppBarTheme(
-      backgroundColor: Color(0xFFF8FAFC),
+      backgroundColor: Color(0xFFF6FAF7),
       foregroundColor: Color(0xFF0F172A),
       elevation: 0,
     ),
@@ -24,15 +24,15 @@ class AppTheme {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: const BorderSide(color: Color(0xFFDCE7DF)),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+        borderSide: const BorderSide(color: Color(0xFFDCE7DF)),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF0F766E), width: 1.5),
+        borderSide: const BorderSide(color: Color(0xFF1F7A4D), width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -50,7 +50,7 @@ class AppTheme {
         elevation: 0,
         minimumSize: const Size.fromHeight(56),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        backgroundColor: const Color(0xFF0F766E),
+        backgroundColor: const Color(0xFF1F7A4D),
         foregroundColor: Colors.white,
         textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16),
       ),

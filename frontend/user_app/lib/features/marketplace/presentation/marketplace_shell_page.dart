@@ -37,7 +37,7 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6FAF7),
       body: PageTransitionSwitcher(
         duration: const Duration(milliseconds: 280),
         reverse: false,

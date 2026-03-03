@@ -51,7 +51,7 @@ class SellerHomeTab extends StatelessWidget {
                 PremiumSurfaceCard(
                   child: Row(
                     children: [
-                      const Icon(Icons.verified_user_outlined, color: Color(0xFF0F766E)),
+                      const Icon(Icons.verified_user_outlined, color: Color(0xFF1F7A4D)),
                       const SizedBox(width: AppSpacing.sm),
                       Text('Store Status: ${stats.storeStatusLabel}'),
                     ],

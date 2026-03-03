@@ -58,7 +58,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6FAF7),
       builder: (context) {
         final theme = Theme.of(context);
         return SafeArea(
@@ -104,7 +104,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                                   Text(
                                     'LKR ${product.price.toStringAsFixed(2)} / ${product.unit}',
                                     style: const TextStyle(
-                                      color: Color(0xFF0F766E),
+                                      color: Color(0xFF1F7A4D),
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -229,7 +229,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(title: const Text('Product Details')),
       body: FutureBuilder<MarketplaceProduct>(
         future: _future,
@@ -300,7 +300,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                           url,
                           fit: BoxFit.cover,
                           errorBuilder: (_, _, _) => Container(
-                            color: const Color(0xFFE2E8F0),
+                            color: const Color(0xFFDCE7DF),
                             child: const Center(
                               child: Icon(Icons.image_not_supported_outlined),
                             ),
@@ -322,7 +322,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
               Text(
                 'LKR ${product.price.toStringAsFixed(2)} / ${product.unit}',
                 style: theme.textTheme.titleMedium?.copyWith(
-                  color: const Color(0xFF0F766E),
+                  color: const Color(0xFF1F7A4D),
                   fontWeight: FontWeight.w800,
                 ),
               ),
@@ -343,7 +343,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F766E),
+                        color: const Color(0xFF1F7A4D),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Text(

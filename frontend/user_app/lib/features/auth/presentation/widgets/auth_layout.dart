@@ -28,7 +28,7 @@ class AuthLayout extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Color(0xFFF8FAFC), Color(0xFFF1F5F9)],
+            colors: [Color(0xFFF6FAF7), Color(0xFFF1F5F9)],
           ),
         ),
         child: SafeArea(
@@ -103,7 +103,7 @@ class AuthSurfaceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDCE7DF)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x0F0F172A),
@@ -142,7 +142,7 @@ class _BrandMark extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: const LinearGradient(
-              colors: [Color(0xFF0F766E), Color(0xFF0A5A55)],
+              colors: [Color(0xFF1F7A4D), Color(0xFF165A39)],
             ),
             boxShadow: const [
               BoxShadow(

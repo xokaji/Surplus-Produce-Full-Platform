@@ -146,16 +146,16 @@ class _StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (status) {
-      SellerOrderStatus.pending => const Color(0xFFD97706),
+      SellerOrderStatus.pending => const Color(0xFFF59E0B),
       SellerOrderStatus.accepted => const Color(0xFF0EA5E9),
-      SellerOrderStatus.dispatched => const Color(0xFF0F766E),
-      SellerOrderStatus.delivered => const Color(0xFF15803D),
+      SellerOrderStatus.dispatched => const Color(0xFF1F7A4D),
+      SellerOrderStatus.delivered => const Color(0xFF16A34A),
       SellerOrderStatus.readyForPickup => const Color(0xFF7C3AED),
-      SellerOrderStatus.pickedUp => const Color(0xFF15803D),
-      SellerOrderStatus.rejected => const Color(0xFFB91C1C),
-      SellerOrderStatus.completed => const Color(0xFF15803D),
-      SellerOrderStatus.pendingSellerConfirmation => const Color(0xFFD97706),
-      SellerOrderStatus.sellerConfirmed => const Color(0xFF2563EB),
+      SellerOrderStatus.pickedUp => const Color(0xFF16A34A),
+      SellerOrderStatus.rejected => const Color(0xFFDC2626),
+      SellerOrderStatus.completed => const Color(0xFF16A34A),
+      SellerOrderStatus.pendingSellerConfirmation => const Color(0xFFF59E0B),
+      SellerOrderStatus.sellerConfirmed => const Color(0xFF0EA5E9),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

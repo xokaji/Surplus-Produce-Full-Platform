@@ -169,16 +169,16 @@ class _BuyerStatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = switch (status) {
-      MarketplaceOrderStatus.pending => const Color(0xFFD97706),
+      MarketplaceOrderStatus.pending => const Color(0xFFF59E0B),
       MarketplaceOrderStatus.accepted => const Color(0xFF0EA5E9),
-      MarketplaceOrderStatus.dispatched => const Color(0xFF0F766E),
-      MarketplaceOrderStatus.delivered => const Color(0xFF15803D),
+      MarketplaceOrderStatus.dispatched => const Color(0xFF1F7A4D),
+      MarketplaceOrderStatus.delivered => const Color(0xFF16A34A),
       MarketplaceOrderStatus.readyForPickup => const Color(0xFF7C3AED),
-      MarketplaceOrderStatus.pickedUp => const Color(0xFF15803D),
-      MarketplaceOrderStatus.rejected => const Color(0xFFB91C1C),
-      MarketplaceOrderStatus.completed => const Color(0xFF15803D),
-      MarketplaceOrderStatus.pendingSellerConfirmation => const Color(0xFFD97706),
-      MarketplaceOrderStatus.sellerConfirmed => const Color(0xFF2563EB),
+      MarketplaceOrderStatus.pickedUp => const Color(0xFF16A34A),
+      MarketplaceOrderStatus.rejected => const Color(0xFFDC2626),
+      MarketplaceOrderStatus.completed => const Color(0xFF16A34A),
+      MarketplaceOrderStatus.pendingSellerConfirmation => const Color(0xFFF59E0B),
+      MarketplaceOrderStatus.sellerConfirmed => const Color(0xFF0EA5E9),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

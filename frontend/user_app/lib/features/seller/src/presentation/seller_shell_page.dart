@@ -42,7 +42,7 @@ class _SellerShellPageState extends State<SellerShellPage> {
     ];
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6FAF7),
       body: PageTransitionSwitcher(
         duration: const Duration(milliseconds: 280),
         transitionBuilder: (child, primaryAnimation, secondaryAnimation) {

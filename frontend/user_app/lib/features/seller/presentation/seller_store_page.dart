@@ -557,7 +557,7 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
           height: 46,
           child: const Icon(
             Icons.location_on,
-            color: Color(0xFF0F766E),
+            color: Color(0xFF1F7A4D),
             size: 30,
           ),
         ),
@@ -645,7 +645,7 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
                     icon: const Icon(Icons.my_location),
                     tooltip: 'Use my location',
                     style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFE2E8F0),
+                      backgroundColor: const Color(0xFFDCE7DF),
                       foregroundColor: const Color(0xFF0F172A),
                     ),
                   ),

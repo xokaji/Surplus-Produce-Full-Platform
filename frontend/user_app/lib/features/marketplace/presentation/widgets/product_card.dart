@@ -40,7 +40,7 @@ class ProductCard extends StatelessWidget {
                         product.imageUrl,
                         fit: BoxFit.cover,
                         errorBuilder: (_, _, _) => Container(
-                          color: const Color(0xFFE2E8F0),
+                          color: const Color(0xFFDCE7DF),
                           child: const Center(
                             child: Icon(Icons.image_not_supported_outlined),
                           ),
@@ -58,7 +58,7 @@ class ProductCard extends StatelessWidget {
                           vertical: 4,
                         ),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0F766E),
+                          color: const Color(0xFF1F7A4D),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Text(
@@ -143,7 +143,7 @@ class ProductCard extends StatelessWidget {
               child: Text(
                 'LKR ${product.price.toStringAsFixed(2)} / ${product.unit}',
                 style: const TextStyle(
-                  color: Color(0xFF0F766E),
+                  color: Color(0xFF1F7A4D),
                   fontWeight: FontWeight.bold,
                 ),
               ),

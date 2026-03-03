@@ -88,13 +88,13 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                   title: const Text('In-stock only'),
                   value: tempInStock,
                   onChanged: (v) => setModalState(() => tempInStock = v),
-                  activeThumbColor: const Color(0xFF0F766E),
+                  activeThumbColor: const Color(0xFF1F7A4D),
                 ),
                 SwitchListTile(
                   title: const Text('Organic only'),
                   value: tempOrganic,
                   onChanged: (v) => setModalState(() => tempOrganic = v),
-                  activeThumbColor: const Color(0xFF0F766E),
+                  activeThumbColor: const Color(0xFF1F7A4D),
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
@@ -108,7 +108,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                       Navigator.pop(context);
                     },
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF0F766E),
+                      backgroundColor: const Color(0xFF1F7A4D),
                     ),
                     child: const Text('Apply'),
                   ),
@@ -178,6 +178,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
         final mapCenter = _store.hasUserLocation
             ? LatLng(_store.userLatitude!, _store.userLongitude!)
             : const LatLng(6.9271, 79.8612);
+        final mapRadiusMeters = _store.radiusKm * 1000;
 
         final markers = <Marker>[];
         if (_store.hasUserLocation) {
@@ -188,7 +189,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
               height: 40,
               child: const Icon(
                 Icons.my_location,
-                color: Color(0xFF2563EB),
+                color: Color(0xFF0EA5E9),
                 size: 22,
               ),
             ),
@@ -206,7 +207,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
               height: 46,
               child: const Icon(
                 Icons.location_on,
-                color: Color(0xFF0F766E),
+                color: Color(0xFF1F7A4D),
                 size: 30,
               ),
             ),
@@ -219,7 +220,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0xFFF8FAFC), Color(0xFFF1F5F9)],
+                colors: [Color(0xFFF6FAF7), Color(0xFFF1F5F9)],
               ),
             ),
             child: RefreshIndicator(
@@ -240,7 +241,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 style: TextStyle(
                                   fontSize: 26,
                                   fontWeight: FontWeight.w800,
-                                  color: Color(0xFF0F766E),
+                                  color: Color(0xFF1F7A4D),
                                 ),
                               ),
                               const Spacer(),
@@ -277,7 +278,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 onPressed: _openFilterSheet,
                                 icon: const Icon(Icons.tune),
                                 style: IconButton.styleFrom(
-                                  backgroundColor: const Color(0xFFE2E8F0),
+                                  backgroundColor: const Color(0xFFDCE7DF),
                                   foregroundColor: const Color(0xFF0F172A),
                                 ),
                               ),
@@ -302,7 +303,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                     color: Colors.white,
                                     borderRadius: BorderRadius.circular(14),
                                     border: Border.all(
-                                      color: const Color(0xFFE2E8F0),
+                                      color: const Color(0xFFDCE7DF),
                                     ),
                                   ),
                                   child: const Icon(Icons.sort),
@@ -358,7 +359,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 icon: const Icon(Icons.my_location),
                                 tooltip: 'Use my location',
                                 style: IconButton.styleFrom(
-                                  backgroundColor: const Color(0xFFE2E8F0),
+                                  backgroundColor: const Color(0xFFDCE7DF),
                                   foregroundColor: const Color(0xFF0F172A),
                                 ),
                               ),
@@ -388,6 +389,21 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                         'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
                                     userAgentPackageName: 'com.surplify.surplify',
                                   ),
+                                  if (_store.hasUserLocation)
+                                    CircleLayer(
+                                      circles: [
+                                        CircleMarker(
+                                          point: mapCenter,
+                                          radius: mapRadiusMeters,
+                                          useRadiusInMeter: true,
+                                          color: const Color(
+                                            0xFF1F7A4D,
+                                          ).withValues(alpha: 0.14),
+                                          borderColor: const Color(0xFF1F7A4D),
+                                          borderStrokeWidth: 2,
+                                        ),
+                                      ],
+                                    ),
                                   MarkerLayer(markers: markers),
                                 ],
                               ),
@@ -428,7 +444,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(20),
                               gradient: const LinearGradient(
-                                colors: [Color(0xFF0F766E), Color(0xFF155E75)],
+                                colors: [Color(0xFF1F7A4D), Color(0xFF165A39)],
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
                               ),
@@ -496,7 +512,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         dotHeight: 7,
                         dotWidth: 7,
                         expansionFactor: 3,
-                        activeDotColor: const Color(0xFF0F766E),
+                        activeDotColor: const Color(0xFF1F7A4D),
                         dotColor: Colors.grey.shade400,
                       ),
                     ),
@@ -539,12 +555,12 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 decoration: BoxDecoration(
                                   borderRadius: BorderRadius.circular(16),
                                   color: active
-                                      ? const Color(0xFF0F766E)
+                                      ? const Color(0xFF1F7A4D)
                                       : Colors.white,
                                   border: Border.all(
                                     color: active
-                                        ? const Color(0xFF0F766E)
-                                        : const Color(0xFFE2E8F0),
+                                        ? const Color(0xFF1F7A4D)
+                                        : const Color(0xFFDCE7DF),
                                   ),
                                   boxShadow: active
                                       ? const [
@@ -661,7 +677,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                   child: Text(
                                     'LKR ${item.price.toStringAsFixed(0)}',
                                     style: const TextStyle(
-                                      color: Color(0xFF0F766E),
+                                      color: Color(0xFF1F7A4D),
                                       fontWeight: FontWeight.bold,
                                     ),
                                   ),

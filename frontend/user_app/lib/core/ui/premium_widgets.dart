@@ -19,7 +19,7 @@ class PremiumSurfaceCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: const Color(0xFFDCE7DF)),
         boxShadow: const [
           BoxShadow(
             color: Color(0x140F172A),

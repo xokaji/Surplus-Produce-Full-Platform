@@ -12,7 +12,7 @@ class CartPage extends StatelessWidget {
     final store = MarketplaceStore.instance;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(title: const Text('My Cart')),
       body: AnimatedBuilder(
         animation: store,
