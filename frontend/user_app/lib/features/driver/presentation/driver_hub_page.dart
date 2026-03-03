@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -83,7 +84,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
 
   void _showSnack(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   String _errorMessage(Object error) {
@@ -112,7 +115,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
 
     try {
-      await ref.read(driverControllerProvider.notifier).apply(
+      await ref
+          .read(driverControllerProvider.notifier)
+          .apply(
             vehicleType: _vehicleType.text.trim(),
             licenseNumber: _licenseNumber.text.trim(),
             nic: _nic.text.trim(),
@@ -136,7 +141,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       _currentLng = position.longitude;
     });
     try {
-      await ref.read(driverControllerProvider.notifier).updateLocation(
+      await ref
+          .read(driverControllerProvider.notifier)
+          .updateLocation(
             latitude: position.latitude,
             longitude: position.longitude,
           );
@@ -148,14 +155,19 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
 
   Future<void> _updateAvailability(bool value) async {
     try {
-      await ref.read(driverControllerProvider.notifier).updateAvailability(value);
+      await ref
+          .read(driverControllerProvider.notifier)
+          .updateAvailability(value);
       _showSnack(value ? 'You are now available.' : 'You are now unavailable.');
     } catch (e) {
       _showSnack(_errorMessage(e));
     }
   }
 
-  Future<void> _setOrderStatus(String orderId, DriverDeliveryStatus status) async {
+  Future<void> _setOrderStatus(
+    String orderId,
+    DriverDeliveryStatus status,
+  ) async {
     final label = status.label;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -178,10 +190,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     if (confirmed != true) return;
 
     try {
-      await ref.read(driverControllerProvider.notifier).updateOrderStatus(
-            orderId: orderId,
-            statusValue: status,
-          );
+      await ref
+          .read(driverControllerProvider.notifier)
+          .updateOrderStatus(orderId: orderId, statusValue: status);
       _showSnack('Order status updated to $label.');
     } catch (e) {
       _showSnack(_errorMessage(e));
@@ -210,7 +221,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     if (confirmed != true) return;
 
     try {
-      await ref.read(driverControllerProvider.notifier).acceptRequest(requestId);
+      await ref
+          .read(driverControllerProvider.notifier)
+          .acceptRequest(requestId);
       _showSnack('Delivery request accepted.');
     } catch (e) {
       _showSnack(_errorMessage(e));
@@ -231,18 +244,25 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             indicatorColor: Color(0xFF1F7A4D),
             labelColor: Color(0xFF0F172A),
             unselectedLabelColor: Color(0xFF64748B),
-            tabs: [Tab(text: 'Overview'), Tab(text: 'Orders'), Tab(text: 'Profile')],
+            tabs: [
+              Tab(text: 'Overview'),
+              Tab(text: 'Orders'),
+              Tab(text: 'Profile'),
+            ],
           ),
         ),
         body: RefreshIndicator(
-          onRefresh: () => ref.read(driverControllerProvider.notifier).refreshAll(),
+          onRefresh: () =>
+              ref.read(driverControllerProvider.notifier).refreshAll(),
           child: state.when(
             loading: () => const Center(child: CircularProgressIndicator()),
             error: (error, _) => ListView(
               padding: pagePadding(context),
               children: [
                 PremiumSurfaceCard(
-                  child: Text('Failed to load driver data: ${_errorMessage(error)}'),
+                  child: Text(
+                    'Failed to load driver data: ${_errorMessage(error)}',
+                  ),
                 ),
               ],
             ),
@@ -284,8 +304,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     labelText: 'Vehicle Type',
                     prefixIcon: Icon(Icons.two_wheeler_outlined),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Vehicle type is required' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Vehicle type is required'
+                      : null,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -305,7 +326,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     labelText: 'NIC',
                     prefixIcon: Icon(Icons.credit_card_outlined),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty) ? 'NIC is required' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'NIC is required'
+                      : null,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -321,7 +344,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
                   controller: _radiusKm,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
                   decoration: const InputDecoration(
                     labelText: 'Max Delivery Radius (2-5 km)',
                     prefixIcon: Icon(Icons.radar_outlined),
@@ -329,7 +354,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                   validator: (v) {
                     final parsed = double.tryParse(v ?? '');
                     if (parsed == null) return 'Radius is required';
-                    if (parsed < 2 || parsed > 5) return 'Radius must be between 2 and 5 km';
+                    if (parsed < 2 || parsed > 5) {
+                      return 'Radius must be between 2 and 5 km';
+                    }
                     return null;
                   },
                 ),
@@ -394,11 +421,17 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _metricChip('Completed', '${profile.completedDeliveriesCount}'),
+                  _metricChip(
+                    'Completed',
+                    '${profile.completedDeliveriesCount}',
+                  ),
                   _metricChip('Assigned', '$pendingCount'),
                   _metricChip('Picked Up', '$pickedUpCount'),
                   _metricChip('Pending Requests', '${data.requests.length}'),
-                  _metricChip('Radius', '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km'),
+                  _metricChip(
+                    'Radius',
+                    '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
+                  ),
                   _metricChip(
                     'Uptime',
                     profile.isAvailable ? 'Active' : 'Standby',
@@ -478,9 +511,14 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                           ),
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                            color: const Color(
+                              0xFF0EA5E9,
+                            ).withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: Text(
@@ -495,8 +533,11 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     ),
                     const SizedBox(height: 8),
                     Text('Order: ${request.orderId}'),
-                    Text('Total: LKR ${request.totalAmount.toStringAsFixed(2)}'),
-                    if (request.contactPhone != null) Text('Phone: ${request.contactPhone}'),
+                    Text(
+                      'Total: LKR ${request.totalAmount.toStringAsFixed(2)}',
+                    ),
+                    if (request.contactPhone != null)
+                      Text('Phone: ${request.contactPhone}'),
                     Text(
                       'Address: ${request.deliveryStreet ?? '-'}, ${request.deliveryCity ?? '-'}, ${request.deliveryDistrict ?? '-'}',
                     ),
@@ -522,7 +563,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               ),
             ),
             TextButton(
-              onPressed: () => ref.read(driverControllerProvider.notifier).refreshOrders(),
+              onPressed: () =>
+                  ref.read(driverControllerProvider.notifier).refreshOrders(),
               child: const Text('Refresh'),
             ),
           ],
@@ -530,14 +572,19 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         const SizedBox(height: AppSpacing.sm),
         if (data.orders.isEmpty)
           const PremiumSurfaceCard(
-            child: Text('No assigned orders yet. New assignments will appear here.'),
+            child: Text(
+              'No assigned orders yet. New assignments will appear here.',
+            ),
           )
         else
           ...data.orders.map((order) {
-            final canPickUp = order.deliveryStatus == DriverDeliveryStatus.assigned;
-            final canDeliver = order.deliveryStatus == DriverDeliveryStatus.assigned ||
-                order.deliveryStatus == DriverDeliveryStatus.pickedUp;
+            final canPickUp =
+                order.deliveryStatus == DriverDeliveryStatus.assigned;
             final statusColor = _statusColor(order.deliveryStatus);
+            final address = [
+              order.deliveryDistrict,
+              order.deliveryStreet,
+            ].where((e) => (e ?? '').trim().isNotEmpty).join(' - ');
 
             return Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -547,39 +594,64 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: Text(
-                            order.sellerStoreName,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
+                        Text(
+                          _shortOrderCode(order.id),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            order.deliveryStatus.label,
-                            style: TextStyle(color: statusColor, fontWeight: FontWeight.w700),
-                          ),
+                        const SizedBox(width: 8),
+                        _StatusChip(
+                          label: order.deliveryStatus.label,
+                          color: statusColor,
+                        ),
+                        const SizedBox(width: 8),
+                        const _StatusChip(
+                          label: 'Paid',
+                          color: Color(0xFF16A34A),
+                        ),
+                        const Spacer(),
+                        Text(
+                          _timeAgo(order.createdAt),
+                          style: TextStyle(color: Colors.grey.shade700),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text('Order: ${order.id}'),
-                    Text('Total: LKR ${order.totalAmount.toStringAsFixed(2)}'),
-                    if (order.contactPhone != null) Text('Phone: ${order.contactPhone}'),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Delivery Address',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: Colors.grey.shade800,
-                      ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Icon(Icons.storefront_outlined, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(order.sellerStoreName)),
+                      ],
                     ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.phone_outlined, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(order.contactPhone ?? '-')),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(Icons.location_on_outlined, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(child: Text(address.isEmpty ? '-' : address)),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: const [
+                        Icon(Icons.shopping_cart_outlined, size: 16),
+                        SizedBox(width: 6),
+                        Text('Items: '),
+                        _ItemPill(label: 'Item x1'),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
                     Text(
-                      '${order.deliveryStreet ?? '-'}, ${order.deliveryCity ?? '-'}, ${order.deliveryDistrict ?? '-'}',
+                      'TOTAL: LKR ${order.totalAmount.toStringAsFixed(0)}',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Row(
@@ -588,23 +660,30 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                           child: FilledButton.tonal(
                             onPressed: canPickUp
                                 ? () => _setOrderStatus(
-                                      order.id,
-                                      DriverDeliveryStatus.pickedUp,
-                                    )
+                                    order.id,
+                                    DriverDeliveryStatus.pickedUp,
+                                  )
                                 : null,
-                            child: const Text('Picked Up'),
+                            child: const Text('Accept'),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
-                          child: FilledButton(
-                            onPressed: canDeliver
+                          child: OutlinedButton(
+                            onPressed: canPickUp
                                 ? () => _setOrderStatus(
-                                      order.id,
-                                      DriverDeliveryStatus.delivered,
-                                    )
+                                    order.id,
+                                    DriverDeliveryStatus.cancelled,
+                                  )
                                 : null,
-                            child: const Text('Delivered'),
+                            child: const Text('Reject'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => _showDriverOrderDetails(order),
+                            child: const Text('View'),
                           ),
                         ),
                       ],
@@ -633,11 +712,17 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _profileRow('Vehicle Type', profile.vehicleType),
-              _profileRow('Vehicle Registration', profile.vehicleRegistrationNumber),
+              _profileRow(
+                'Vehicle Registration',
+                profile.vehicleRegistrationNumber,
+              ),
               _profileRow('License Number', profile.licenseNumber),
               _profileRow('NIC', profile.nic),
               _profileRow('Rating', profile.rating.toStringAsFixed(1)),
-              _profileRow('Completed Deliveries', '${profile.completedDeliveriesCount}'),
+              _profileRow(
+                'Completed Deliveries',
+                '${profile.completedDeliveriesCount}',
+              ),
               _profileRow('Created', profile.createdAt.toLocal().toString()),
             ],
           ),
@@ -696,10 +781,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             label,
             style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
           ),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
     );
@@ -714,11 +796,61 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             width: 160,
             child: Text(
               label,
-              style: const TextStyle(color: Color(0xFF475569), fontWeight: FontWeight.w600),
+              style: const TextStyle(
+                color: Color(0xFF475569),
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
           Expanded(
-            child: Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _shortOrderCode(String id) {
+    final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    final tail = clean.isEmpty
+        ? '0000'
+        : clean.substring(max(0, clean.length - 4));
+    return '#A${tail.padLeft(4, '0')}';
+  }
+
+  String _timeAgo(DateTime date) {
+    final diff = DateTime.now().difference(date);
+    if (diff.inMinutes < 1) return 'now';
+    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+    if (diff.inDays < 1) return '${diff.inHours}h ago';
+    return '${diff.inDays}d ago';
+  }
+
+  void _showDriverOrderDetails(DriverOrder order) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('Order ${_shortOrderCode(order.id)}'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Store: ${order.sellerStoreName}'),
+            Text('Status: ${order.deliveryStatus.label}'),
+            Text('Phone: ${order.contactPhone ?? '-'}'),
+            Text(
+              'Address: ${[order.deliveryStreet, order.deliveryCity, order.deliveryDistrict].where((e) => (e ?? '').trim().isNotEmpty).join(', ')}',
+            ),
+            Text('Total: LKR ${order.totalAmount.toStringAsFixed(0)}'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
           ),
         ],
       ),
@@ -740,5 +872,48 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       case DriverDeliveryStatus.none:
         return const Color(0xFF475569);
     }
+  }
+}
+
+class _StatusChip extends StatelessWidget {
+  const _StatusChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+}
+
+class _ItemPill extends StatelessWidget {
+  const _ItemPill({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Text(label),
+      ),
+    );
   }
 }

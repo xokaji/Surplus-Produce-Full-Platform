@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,6 +9,7 @@ import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/services/token_service.dart';
+import '../../marketplace/application/marketplace_store.dart';
 import '../../seller/data/seller_repository.dart';
 import '../application/auth_controller.dart';
 import 'widgets/auth_layout.dart';
@@ -181,6 +184,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         }
       }
     } else {
+      unawaited(MarketplaceStore.instance.tryUseDeviceLocation());
       context.go('/dashboard/buyer');
     }
   }

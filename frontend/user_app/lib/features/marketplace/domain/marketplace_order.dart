@@ -94,6 +94,10 @@ class MarketplaceOrder {
     required this.fulfillmentType,
     required this.deliveryStatus,
     required this.itemCount,
+    this.contactPhone,
+    this.deliveryStreet,
+    this.deliveryCity,
+    this.deliveryDistrict,
   });
 
   final String id;
@@ -104,18 +108,25 @@ class MarketplaceOrder {
   final MarketplaceOrderFulfillmentType fulfillmentType;
   final MarketplaceDeliveryStatus deliveryStatus;
   final int itemCount;
+  final String? contactPhone;
+  final String? deliveryStreet;
+  final String? deliveryCity;
+  final String? deliveryDistrict;
 
   factory MarketplaceOrder.fromJson(Map<String, dynamic> json) {
     final id = _string(json['id']);
     final storeName = _string(json['sellerStoreName']);
-    final createdAt = DateTime.tryParse(_string(json['createdAt'])) ?? DateTime.now();
+    final createdAt =
+        DateTime.tryParse(_string(json['createdAt'])) ?? DateTime.now();
     final totalAmount = _num(json['totalAmount']);
 
     final status = MarketplaceOrderStatus.fromJson(json['status']);
     final fulfillment = MarketplaceOrderFulfillmentType.fromJson(
       json['fulfillmentType'],
     );
-    final deliveryStatus = MarketplaceDeliveryStatus.fromJson(json['deliveryStatus']);
+    final deliveryStatus = MarketplaceDeliveryStatus.fromJson(
+      json['deliveryStatus'],
+    );
 
     final items = json['items'];
     var itemCount = 0;
@@ -136,6 +147,10 @@ class MarketplaceOrder {
       fulfillmentType: fulfillment,
       deliveryStatus: deliveryStatus,
       itemCount: itemCount,
+      contactPhone: _nullableString(json['contactPhone']),
+      deliveryStreet: _nullableString(json['deliveryStreet']),
+      deliveryCity: _nullableString(json['deliveryCity']),
+      deliveryDistrict: _nullableString(json['deliveryDistrict']),
     );
   }
 
@@ -156,5 +171,11 @@ class MarketplaceOrder {
   static String _string(dynamic value) {
     if (value == null) return '';
     return value.toString();
+  }
+
+  static String? _nullableString(dynamic value) {
+    if (value == null) return null;
+    final text = value.toString().trim();
+    return text.isEmpty ? null : text;
   }
 }

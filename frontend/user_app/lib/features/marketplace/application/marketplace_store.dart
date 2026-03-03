@@ -7,7 +7,7 @@ import '../domain/marketplace_product.dart';
 
 class MarketplaceStore extends ChangeNotifier {
   MarketplaceStore._({MarketplaceRepository? repository})
-      : _repository = repository ?? MarketplaceRepository();
+    : _repository = repository ?? MarketplaceRepository();
 
   static final MarketplaceStore instance = MarketplaceStore._();
   final MarketplaceRepository _repository;
@@ -15,8 +15,10 @@ class MarketplaceStore extends ChangeNotifier {
   List<MarketplaceProduct> _products = const [];
   bool _isLoading = false;
   String? _errorMessage;
+  String? _locationMessage;
 
   bool _prefsLoaded = false;
+  bool _isLocating = false;
   double _radiusKm = 2;
   double? _userLat;
   double? _userLng;
@@ -30,6 +32,7 @@ class MarketplaceStore extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  String? get locationMessage => _locationMessage;
 
   double get radiusKm => _radiusKm;
   double? get userLatitude => _userLat;
@@ -72,7 +75,10 @@ class MarketplaceStore extends ChangeNotifier {
     await refreshProducts();
   }
 
-  Future<void> setManualLocation({required double lat, required double lng}) async {
+  Future<void> setManualLocation({
+    required double lat,
+    required double lng,
+  }) async {
     await _ensurePrefsLoaded();
     _userLat = lat;
     _userLng = lng;
@@ -87,11 +93,13 @@ class MarketplaceStore extends ChangeNotifier {
 
   Future<void> tryUseDeviceLocation() async {
     await _ensurePrefsLoaded();
+    if (_isLocating) return;
+    _isLocating = true;
 
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        _errorMessage = 'Location services are disabled.';
+        _locationMessage = 'Enable location for nearby results';
         notifyListeners();
         return;
       }
@@ -103,7 +111,7 @@ class MarketplaceStore extends ChangeNotifier {
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
-        _errorMessage = 'Location permission denied. Tap the map to set location.';
+        _locationMessage = 'Enable location for nearby results';
         notifyListeners();
         return;
       }
@@ -117,6 +125,7 @@ class MarketplaceStore extends ChangeNotifier {
       _userLat = position.latitude;
       _userLng = position.longitude;
       _isManualLocation = false;
+      _locationMessage = null;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setDouble('marketplace.userLat', _userLat!);
       await prefs.setDouble('marketplace.userLng', _userLng!);
@@ -125,8 +134,10 @@ class MarketplaceStore extends ChangeNotifier {
       notifyListeners();
       await refreshProducts();
     } catch (e) {
-      _errorMessage = 'Failed to fetch location.';
+      _locationMessage = 'Enable location for nearby results';
       notifyListeners();
+    } finally {
+      _isLocating = false;
     }
   }
 
@@ -173,7 +184,8 @@ class MarketplaceStore extends ChangeNotifier {
   int get cartCount => _cartByProductId.values.fold(0, (a, b) => a + b);
   int get wishlistCount => _wishlistProductIds.length;
 
-  bool isInWishlist(String productId) => _wishlistProductIds.contains(productId);
+  bool isInWishlist(String productId) =>
+      _wishlistProductIds.contains(productId);
   int cartQuantity(String productId) => _cartByProductId[productId] ?? 0;
 
   void _scheduleCartSync(String productId) {
@@ -195,7 +207,11 @@ class MarketplaceStore extends ChangeNotifier {
     );
   }
 
-  void setCartQuantity(String productId, int quantity, {bool syncToBackend = true}) {
+  void setCartQuantity(
+    String productId,
+    int quantity, {
+    bool syncToBackend = true,
+  }) {
     final nextQty = quantity < 0 ? 0 : quantity;
 
     if (nextQty <= 0) {
@@ -245,4 +261,3 @@ class MarketplaceStore extends ChangeNotifier {
     return products.where((p) => _cartByProductId.containsKey(p.id)).toList();
   }
 }
-
