@@ -10,6 +10,7 @@ import {
   BulbOutlined,
   MoonOutlined,
 } from '@ant-design/icons'
+import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { useThemeMode } from '../app/theme'
@@ -26,6 +27,7 @@ function useSelectedKey() {
 }
 
 export function AdminLayout() {
+  const [collapsed, setCollapsed] = useState(false)
   const navigate = useNavigate()
   const selectedKey = useSelectedKey()
   const { signOut, user } = useAuth()
@@ -36,14 +38,41 @@ export function AdminLayout() {
 
   return (
     <Layout style={{ minHeight: '100%', background: colorBgLayout }}>
-      <Sider collapsible theme="dark">
+      <Sider
+        collapsible
+        theme="dark"
+        onCollapse={(value) => setCollapsed(value)}
+      >
         <div style={{ padding: 16 }}>
-          <Typography.Title
-            level={5}
-            style={{ color: colorTextLightSolid, margin: 0 }}
-          >
-            SURU
-          </Typography.Title>
+          {collapsed ? (
+            <div
+              style={{
+                display: 'grid',
+                placeItems: 'center',
+                color: colorTextLightSolid,
+                fontSize: 20,
+              }}
+              aria-label="Surplifly"
+            >
+              <ShopOutlined />
+            </div>
+          ) : (
+            <Typography.Text
+              strong
+              style={{
+                color: colorTextLightSolid,
+                margin: 0,
+                display: 'block',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                fontSize: 15,
+                letterSpacing: 0.2,
+              }}
+            >
+              Surplifly
+            </Typography.Text>
+          )}
         </div>
         <Menu
           theme="dark"
