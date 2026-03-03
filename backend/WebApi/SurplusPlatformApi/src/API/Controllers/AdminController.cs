@@ -20,7 +20,22 @@ public class AdminController : ControllerBase
     {
         var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
 
-        await _adminService.SwitchUserModeAsync(firebaseUid, mode);
+        try
+        {
+            await _adminService.SwitchUserModeAsync(firebaseUid, mode);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            return Unauthorized(new { message = ex.Message });
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (Exception ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
 
         return Ok(new { message = "Mode switched", mode });
     }

@@ -18,12 +18,15 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task SwitchUserModeAsync(string firebaseUid, string mode)
         {
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                throw new UnauthorizedAccessException("Unauthorized");
+
             var user = await _repository.GetUserByFirebaseUidAsync(firebaseUid);
             if (user == null)
                 throw new Exception("User not found");
 
             if (!Enum.TryParse<UserMode>(mode, true, out var parsedMode))
-                throw new Exception("Invalid mode");
+                throw new ArgumentException("Invalid mode");
 
             user.LastActiveMode = parsedMode;
 

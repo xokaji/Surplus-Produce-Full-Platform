@@ -50,6 +50,49 @@ namespace SurplusPlatformApi.src.API.Controllers
         }
 
         [Authorize]
+        [HttpGet("profile")]
+        public async Task<IActionResult> GetProfile()
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            var user = await _userService.GetUserProfileAsync(firebaseUid);
+            if (user == null)
+                return NotFound(new { message = "User not found." });
+
+            if (user.IsSuspended)
+                return Forbid();
+
+            return Ok(user);
+        }
+
+        [Authorize]
+        [HttpPut("profile")]
+        public async Task<IActionResult> UpdateProfile([FromBody] UpdateUserProfileDto dto)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            if (dto == null)
+                return BadRequest(new { message = "Request body is required." });
+
+            var user = await _userService.UpdateUserProfileAsync(
+                firebaseUid,
+                dto.Name,
+                dto.Email,
+                dto.Phone,
+                dto.AddressLine1,
+                dto.City,
+                dto.Country,
+                dto.PostalCode
+            );
+
+            return Ok(user);
+        }
+
+        [Authorize]
         [HttpPost("register")]
         public async Task<IActionResult> Register([FromBody] RegisterUserDto dto)
         {
