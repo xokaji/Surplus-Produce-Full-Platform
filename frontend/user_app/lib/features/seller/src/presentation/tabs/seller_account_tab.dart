@@ -5,9 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../../core/services/token_service.dart';
 import '../../../../../core/ui/app_spacing.dart';
+import '../../../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../../../core/ui/premium_widgets.dart';
-import '../../../../admin/data/admin_repository.dart';
+import '../../../../seller/data/seller_repository.dart';
 import '../../application/seller_dashboard_store.dart';
+import '../../domain/seller_models.dart';
 
 class SellerAccountTab extends StatefulWidget {
   const SellerAccountTab({super.key, required this.store});
@@ -19,22 +21,32 @@ class SellerAccountTab extends StatefulWidget {
 }
 
 class _SellerAccountTabState extends State<SellerAccountTab> {
-  final _adminRepository = AdminRepository();
-  bool _switching = false;
+  final _sellerRepository = SellerRepository();
 
-  Future<void> _switchToBuyer() async {
-    setState(() => _switching = true);
+  bool _loadingProfile = true;
+  Map<String, dynamic> _storeProfile = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStoreProfile();
+  }
+
+  Future<void> _loadStoreProfile() async {
+    setState(() => _loadingProfile = true);
     try {
-      await _adminRepository.switchMode('Buyer');
+      final store = await _sellerRepository.getMyStore();
       if (!mounted) return;
-      context.go('/dashboard/buyer');
-    } catch (e) {
+      setState(() {
+        _storeProfile = store;
+        _loadingProfile = false;
+      });
+    } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Switch mode failed: $e')));
-    } finally {
-      if (mounted) setState(() => _switching = false);
+      setState(() {
+        _storeProfile = const {};
+        _loadingProfile = false;
+      });
     }
   }
 
@@ -45,52 +57,296 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
     context.go('/login');
   }
 
+  String _storeName() {
+    return _string(['storeName', 'name']);
+  }
+
+  String? _storeLogoUrl() {
+    final url = _string([
+      'storeLogoUrl',
+      'logoUrl',
+      'imageUrl',
+      'profileImageUrl',
+    ]);
+    return url.isEmpty ? null : url;
+  }
+
+  String _string(List<String> keys) {
+    for (final key in keys) {
+      final value = _firstValue(_storeProfile, key);
+      if (value != null && value.toString().trim().isNotEmpty) {
+        return value.toString().trim();
+      }
+    }
+    return '';
+  }
+
+  dynamic _firstValue(Map<String, dynamic> map, String key) {
+    final exact = map[key];
+    if (exact != null) return exact;
+    final found = map.keys.firstWhere(
+      (k) => k.toLowerCase() == key.toLowerCase(),
+      orElse: () => '',
+    );
+    if (found.isEmpty) return null;
+    return map[found];
+  }
+
+  double? _rating() {
+    final value =
+        _firstValue(_storeProfile, 'averageRating') ??
+        _firstValue(_storeProfile, 'rating');
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  int? _reviewCount() {
+    final value = _firstValue(_storeProfile, 'reviewCount');
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  int? _totalSales() {
+    final value = _firstValue(_storeProfile, 'totalSales');
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
+  bool _isVerified() {
+    return SellerRepository.extractIsApproved(_storeProfile);
+  }
+
+  int _activeOrders() {
+    return widget.store.orders.where((o) {
+      return o.status == SellerOrderStatus.pending ||
+          o.status == SellerOrderStatus.pendingSellerConfirmation ||
+          o.status == SellerOrderStatus.accepted ||
+          o.status == SellerOrderStatus.sellerConfirmed;
+    }).length;
+  }
+
+  double _monthlyRevenue() {
+    final now = DateTime.now();
+    return widget.store.orders
+        .where(
+          (o) =>
+              o.createdAt.year == now.year &&
+              o.createdAt.month == now.month &&
+              (o.status == SellerOrderStatus.delivered ||
+                  o.status == SellerOrderStatus.pickedUp ||
+                  o.status == SellerOrderStatus.completed),
+        )
+        .fold<double>(0, (sum, o) => sum + o.totalAmount);
+  }
+
+  int _pendingDeliveries() {
+    return widget.store.orders
+        .where(
+          (o) =>
+              o.fulfillmentType == SellerOrderFulfillmentType.delivery &&
+              o.deliveryStatus != SellerDeliveryStatus.delivered &&
+              o.deliveryStatus != SellerDeliveryStatus.cancelled,
+        )
+        .length;
+  }
+
+  double _conversionRate() {
+    if (widget.store.products.isEmpty) return 0;
+    final rate =
+        (widget.store.orders.length / widget.store.products.length) * 100;
+    return rate;
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
-      child: ListView(
-        padding: pagePadding(context),
-        children: [
-          const PremiumSectionTitle(
-            title: 'Seller Profile',
-            subtitle: 'Manage mode and account settings',
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PremiumSurfaceCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: RefreshIndicator(
+        onRefresh: () async {
+          await _loadStoreProfile();
+          await widget.store.load();
+        },
+        child: ListView(
+          padding: pagePadding(context),
+          children: [
+            const DashboardModeSwitcher(currentMode: DashboardMode.seller),
+            const SizedBox(height: AppSpacing.md),
+            const PremiumSectionTitle(
+              title: 'Seller Profile',
+              subtitle: 'Business identity and live performance',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PremiumSurfaceCard(
+              child: _loadingProfile
+                  ? const SizedBox(
+                      height: 120,
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 28,
+                              backgroundColor: const Color(0xFFDDEEE2),
+                              backgroundImage: _storeLogoUrl() == null
+                                  ? null
+                                  : NetworkImage(_storeLogoUrl()!),
+                              child: _storeLogoUrl() == null
+                                  ? const Icon(
+                                      Icons.storefront_outlined,
+                                      color: Color(0xFF1F7A4D),
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _storeName().isEmpty
+                                        ? 'Seller Store'
+                                        : _storeName(),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 18,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _rating() == null
+                                        ? 'Rating: -'
+                                        : 'Rating: ${_rating()!.toStringAsFixed(1)} (${_reviewCount() ?? 0} reviews)',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _line(
+                          Icons.sell_outlined,
+                          _totalSales() == null
+                              ? 'Total Sales: -'
+                              : 'Total Sales: ${_totalSales()}',
+                        ),
+                        const SizedBox(height: 8),
+                        _line(
+                          _isVerified()
+                              ? Icons.verified
+                              : Icons.pending_outlined,
+                          _isVerified()
+                              ? 'Verified Seller'
+                              : 'Verification Pending',
+                        ),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
               children: [
-                const Text(
-                  'Store Performance Snapshot',
-                  style: TextStyle(fontWeight: FontWeight.w700),
+                _metricCard(
+                  'Active Orders',
+                  '${_activeOrders()}',
+                  Icons.inventory_2_outlined,
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Text('Products: ${widget.store.products.length}'),
-                Text('Orders: ${widget.store.orders.length}'),
-                Text('Store status: ${widget.store.stats.storeStatusLabel}'),
+                _metricCard(
+                  'Products Listed',
+                  '${widget.store.products.length}',
+                  Icons.shopping_bag_outlined,
+                ),
+                _metricCard(
+                  'Revenue (Month)',
+                  'LKR ${_monthlyRevenue().toStringAsFixed(0)}',
+                  Icons.paid_outlined,
+                ),
+                _metricCard(
+                  'Conversion Rate',
+                  '${_conversionRate().toStringAsFixed(1)}%',
+                  Icons.auto_graph_outlined,
+                ),
+                _metricCard(
+                  'Pending Deliveries',
+                  '${_pendingDeliveries()}',
+                  Icons.local_shipping_outlined,
+                ),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          PremiumPrimaryButton(
-            label: 'Switch to Buyer Mode',
-            isLoading: _switching,
-            leading: const Icon(Icons.swap_horiz_outlined, size: 18),
-            onPressed: _switchToBuyer,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
-            onPressed: () => context.go('/driver'),
-            icon: const Icon(Icons.delivery_dining_outlined),
-            label: const Text('Open Driver Hub'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
-            onPressed: _logout,
-            icon: const Icon(Icons.logout),
-            label: const Text('Logout'),
-          ),
-        ],
+            const SizedBox(height: AppSpacing.md),
+            OutlinedButton.icon(
+              onPressed: () => context.go('/profile/seller'),
+              icon: const Icon(Icons.storefront_outlined),
+              label: const Text('Open Seller Profile'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: () => context.go('/driver'),
+              icon: const Icon(Icons.delivery_dining_outlined),
+              label: const Text('Open Driver Hub'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: _logout,
+              icon: const Icon(Icons.logout),
+              label: const Text('Logout'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _line(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: const Color(0xFF64748B)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text)),
+      ],
+    );
+  }
+
+  Widget _metricCard(String label, String value, IconData icon) {
+    return SizedBox(
+      width:
+          (MediaQuery.of(context).size.width -
+              pagePadding(context).horizontal -
+              10) /
+          2,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: const Color(0xFF1F7A4D)),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+            ),
+          ],
+        ),
       ),
     );
   }

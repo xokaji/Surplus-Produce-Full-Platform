@@ -10,6 +10,7 @@ import '../../features/marketplace/presentation/product_details_page.dart';
 import '../../features/marketplace/domain/marketplace_product.dart';
 import '../../features/marketplace/presentation/wishlist_page.dart';
 import '../../features/profile/presentation/buyer_profile_page.dart';
+import '../../features/profile/presentation/seller_profile_page.dart';
 import '../../features/driver/presentation/driver_hub_page.dart';
 import '../../features/seller/presentation/seller_pending_approval_page.dart';
 import '../../features/seller/presentation/seller_store_page.dart';
@@ -19,10 +20,17 @@ final appRouter = GoRouter(
   routes: [
     GoRoute(path: '/', builder: (context, state) => const GetStartedPage()),
     GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
-    GoRoute(path: '/register', builder: (context, state) => const RegisterPage()),
+    GoRoute(
+      path: '/register',
+      builder: (context, state) => const RegisterPage(),
+    ),
     GoRoute(
       path: '/profile/buyer',
       builder: (context, state) => const BuyerProfilePage(),
+    ),
+    GoRoute(
+      path: '/profile/seller',
+      builder: (context, state) => const SellerProfilePage(),
     ),
     GoRoute(
       path: '/dashboard/buyer',
@@ -32,8 +40,14 @@ final appRouter = GoRouter(
       path: '/dashboard/seller',
       builder: (context, state) => const SellerDashboardPage(),
     ),
-    GoRoute(path: '/driver', builder: (context, state) => const DriverHubPage()),
-    GoRoute(path: '/marketplace/cart', builder: (context, state) => const CartPage()),
+    GoRoute(
+      path: '/driver',
+      builder: (context, state) => const DriverHubPage(),
+    ),
+    GoRoute(
+      path: '/marketplace/cart',
+      builder: (context, state) => const CartPage(),
+    ),
     GoRoute(
       path: '/marketplace/checkout',
       builder: (context, state) => const CheckoutPage(),
@@ -44,10 +58,7 @@ final appRouter = GoRouter(
         final id = state.pathParameters['id'] ?? '';
         final extra = state.extra;
         final initial = extra is MarketplaceProduct ? extra : null;
-        return ProductDetailsPage(
-          productId: id,
-          initial: initial,
-        );
+        return ProductDetailsPage(productId: id, initial: initial);
       },
     ),
     GoRoute(

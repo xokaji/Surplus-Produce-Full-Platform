@@ -8,13 +8,10 @@ import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
 import '../data/marketplace_repository.dart';
 import '../domain/marketplace_product.dart';
+import 'widgets/marketplace_bottom_nav.dart';
 
 class ProductDetailsPage extends StatefulWidget {
-  const ProductDetailsPage({
-    super.key,
-    required this.productId,
-    this.initial,
-  });
+  const ProductDetailsPage({super.key, required this.productId, this.initial});
 
   final String productId;
   final MarketplaceProduct? initial;
@@ -32,9 +29,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
   void initState() {
     super.initState();
     _future = _repository.getProductById(id: widget.productId);
-    _future
-        .then(MarketplaceStore.instance.upsertProduct)
-        .catchError((_) {});
+    _future.then(MarketplaceStore.instance.upsertProduct).catchError((_) {});
   }
 
   void _setCartQuantity(String productId, int desiredQty) {
@@ -52,7 +47,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         : math.max(1, product.stockQuantity!.floor());
 
     final initialQtyInCart = store.cartQuantity(product.id);
-    var qty = math.min(stockMax, math.max(1, initialQtyInCart == 0 ? 1 : initialQtyInCart));
+    var qty = math.min(
+      stockMax,
+      math.max(1, initialQtyInCart == 0 ? 1 : initialQtyInCart),
+    );
 
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
@@ -184,8 +182,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                               label: goToCheckout
                                   ? 'Continue'
                                   : (initialQtyInCart > 0
-                                      ? 'Update Cart'
-                                      : 'Add to Cart'),
+                                        ? 'Update Cart'
+                                        : 'Add to Cart'),
                               leading: Icon(
                                 goToCheckout
                                     ? Icons.payments_outlined
@@ -231,6 +229,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(title: const Text('Product Details')),
+      bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
       body: FutureBuilder<MarketplaceProduct>(
         future: _future,
         builder: (context, snapshot) {
@@ -281,185 +280,198 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
           return AnimatedBuilder(
             animation: MarketplaceStore.instance,
             builder: (context, _) {
-              final qtyInCart = MarketplaceStore.instance.cartQuantity(product.id);
+              final qtyInCart = MarketplaceStore.instance.cartQuantity(
+                product.id,
+              );
 
               return ListView(
                 padding: pagePadding(context),
                 children: [
-              PremiumSurfaceCard(
-                padding: EdgeInsets.zero,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 10,
-                    child: PageView.builder(
-                      itemCount: gallery.length,
-                      itemBuilder: (context, index) {
-                        final url = gallery[index];
-                        return Image.network(
-                          url,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => Container(
-                            color: const Color(0xFFDCE7DF),
-                            child: const Center(
-                              child: Icon(Icons.image_not_supported_outlined),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                product.title,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'LKR ${product.price.toStringAsFixed(2)} / ${product.unit}',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: const Color(0xFF1F7A4D),
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
-                  const SizedBox(width: 4),
-                  Text(
-                    '${product.rating} (${product.reviews} reviews)',
-                    style: theme.textTheme.bodyMedium,
-                  ),
-                  const Spacer(),
-                  if (product.isOrganic)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1F7A4D),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Text(
-                        'Organic',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                  PremiumSurfaceCard(
+                    padding: EdgeInsets.zero,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: AspectRatio(
+                        aspectRatio: 16 / 10,
+                        child: PageView.builder(
+                          itemCount: gallery.length,
+                          itemBuilder: (context, index) {
+                            final url = gallery[index];
+                            return Image.network(
+                              url,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                color: const Color(0xFFDCE7DF),
+                                child: const Center(
+                                  child: Icon(
+                                    Icons.image_not_supported_outlined,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (product.isOwnedByCurrentUser) ...[
-                PremiumSurfaceCard(
-                  child: Row(
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    product.title,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'LKR ${product.price.toStringAsFixed(2)} / ${product.unit}',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: const Color(0xFF1F7A4D),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
                     children: [
-                      const Icon(Icons.info_outline, size: 18),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          "You can't buy products from your own store.",
+                      const Icon(
+                        Icons.star_rounded,
+                        color: Colors.amber,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${product.rating} (${product.reviews} reviews)',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const Spacer(),
+                      if (product.isOrganic)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF1F7A4D),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Text(
+                            'Organic',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  if (product.isOwnedByCurrentUser) ...[
+                    PremiumSurfaceCard(
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info_outline, size: 18),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              "You can't buy products from your own store.",
+                              style: TextStyle(color: Colors.grey.shade700),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  PremiumSurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Details',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 10),
+                        _detailRow('Category', product.category),
+                        _detailRow(
+                          'Availability',
+                          product.inStock ? 'In stock' : 'Out of stock',
+                        ),
+                        if (product.stockQuantity != null)
+                          _detailRow(
+                            'Stock',
+                            product.stockQuantity!.toStringAsFixed(0),
+                          ),
+                        if (product.expiryDate != null)
+                          _detailRow(
+                            'Expiry',
+                            _formatDate(product.expiryDate!),
+                          ),
+                        _detailRow(
+                          'Store',
+                          product.storeName?.trim().isNotEmpty == true
+                              ? product.storeName!.trim()
+                              : 'Seller store',
+                        ),
+                        _detailRow('Location', product.location),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  PremiumSurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Description',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          product.description?.trim().isNotEmpty == true
+                              ? product.description!.trim()
+                              : 'No description provided.',
                           style: TextStyle(color: Colors.grey.shade700),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: canPurchase
+                              ? () => _openQuantitySheet(
+                                  product: product,
+                                  goToCheckout: false,
+                                )
+                              : null,
+                          icon: const Icon(Icons.add_shopping_cart_outlined),
+                          label: Text(
+                            qtyInCart > 0
+                                ? 'In Cart ($qtyInCart)'
+                                : 'Add to Cart',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: PremiumPrimaryButton(
+                          label: 'Buy Now',
+                          leading: const Icon(
+                            Icons.payments_outlined,
+                            size: 18,
+                          ),
+                          onPressed: canPurchase
+                              ? () => _openQuantitySheet(
+                                  product: product,
+                                  goToCheckout: true,
+                                )
+                              : null,
                         ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              PremiumSurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Details',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    _detailRow('Category', product.category),
-                    _detailRow(
-                      'Availability',
-                      product.inStock ? 'In stock' : 'Out of stock',
-                    ),
-                    if (product.stockQuantity != null)
-                      _detailRow(
-                        'Stock',
-                        product.stockQuantity!.toStringAsFixed(0),
-                      ),
-                    if (product.expiryDate != null)
-                      _detailRow(
-                        'Expiry',
-                        _formatDate(product.expiryDate!),
-                      ),
-                    _detailRow(
-                      'Store',
-                      product.storeName?.trim().isNotEmpty == true
-                          ? product.storeName!.trim()
-                          : 'Seller store',
-                    ),
-                    _detailRow('Location', product.location),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              PremiumSurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Description',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      product.description?.trim().isNotEmpty == true
-                          ? product.description!.trim()
-                          : 'No description provided.',
-                      style: TextStyle(color: Colors.grey.shade700),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: canPurchase
-                          ? () => _openQuantitySheet(
-                                product: product,
-                                goToCheckout: false,
-                              )
-                          : null,
-                      icon: const Icon(Icons.add_shopping_cart_outlined),
-                      label: Text(
-                        qtyInCart > 0 ? 'In Cart ($qtyInCart)' : 'Add to Cart',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: PremiumPrimaryButton(
-                      label: 'Buy Now',
-                      leading: const Icon(Icons.payments_outlined, size: 18),
-                      onPressed: canPurchase
-                          ? () => _openQuantitySheet(
-                                product: product,
-                                goToCheckout: true,
-                              )
-                          : null,
-                    ),
-                  ),
-                ],
-              ),
                 ],
               );
             },

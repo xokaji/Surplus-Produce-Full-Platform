@@ -13,236 +13,267 @@ class BuyerProfilePage extends StatefulWidget {
 
 class _BuyerProfilePageState extends State<BuyerProfilePage> {
   final _userRepository = UserRepository();
+
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _addressLine1Controller = TextEditingController();
   final _cityController = TextEditingController();
+  final _districtController = TextEditingController();
   final _countryController = TextEditingController();
   final _postalCodeController = TextEditingController();
-  final _formKey = GlobalKey<FormState>();
+  final _photoUrlController = TextEditingController();
+
+  DateTime? _memberSince;
+  bool _loading = true;
   bool _isSaving = false;
 
-  Future<void> _completeProfile() async {
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProfile();
+  }
+
+  Future<void> _loadProfile() async {
+    setState(() => _loading = true);
+    try {
+      final profile = await _userRepository.getProfile();
+      _nameController.text = _value(profile, const ['name', 'fullName']);
+      _emailController.text = _value(profile, const ['email']);
+      _phoneController.text = _value(profile, const ['phone', 'phoneNumber']);
+      _addressLine1Controller.text = _value(profile, const [
+        'addressLine1',
+        'address',
+      ]);
+      _cityController.text = _value(profile, const ['city']);
+      _districtController.text = _value(profile, const ['district']);
+      _countryController.text = _value(profile, const ['country']);
+      _postalCodeController.text = _value(profile, const ['postalCode']);
+      _photoUrlController.text = _value(profile, const [
+        'photoUrl',
+        'profileImageUrl',
+        'avatarUrl',
+      ]);
+      final createdAt = _value(profile, const ['createdAt']);
+      _memberSince = DateTime.tryParse(createdAt);
+    } catch (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Failed to load buyer profile.')),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String _value(Map<String, dynamic> map, List<String> keys) {
+    for (final key in keys) {
+      final exact = map[key];
+      if (exact != null && exact.toString().trim().isNotEmpty) {
+        return exact.toString().trim();
+      }
+      final found = map.keys.firstWhere(
+        (k) => k.toLowerCase() == key.toLowerCase(),
+        orElse: () => '',
+      );
+      if (found.isNotEmpty) {
+        final v = map[found];
+        if (v != null && v.toString().trim().isNotEmpty) {
+          return v.toString().trim();
+        }
+      }
+    }
+    return '';
+  }
+
+  Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isSaving = true);
-
     try {
-      await _userRepository.completeProfile(
+      await _userRepository.updateProfile(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        phone: _phoneController.text.trim(),
         addressLine1: _addressLine1Controller.text.trim(),
         city: _cityController.text.trim(),
         country: _countryController.text.trim(),
         postalCode: _postalCodeController.text.trim(),
       );
-
       if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile updated successfully.')),
+      );
       context.go('/dashboard/buyer');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Profile completion failed: $e')));
+      ).showSnackBar(SnackBar(content: Text('Profile update failed: $e')));
     } finally {
-      if (mounted) {
-        setState(() => _isSaving = false);
-      }
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   @override
   void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _phoneController.dispose();
     _addressLine1Controller.dispose();
     _cityController.dispose();
+    _districtController.dispose();
     _countryController.dispose();
     _postalCodeController.dispose();
+    _photoUrlController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(
+        body: SafeArea(child: Center(child: CircularProgressIndicator())),
+      );
+    }
+
     return Scaffold(
+      appBar: AppBar(title: const Text('Buyer Detailed Profile')),
       body: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Center(
-            child: SingleChildScrollView(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    /// 🌿 Header Branding (Same Style as Login)
-                    Center(
-                      child: Column(
-                        children: [
-                          Container(
-                            height: 90,
-                            width: 90,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1B5E20),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: const Icon(
+                    CircleAvatar(
+                      radius: 30,
+                      backgroundColor: const Color(0xFFDDEEE2),
+                      backgroundImage: _photoUrlController.text.trim().isEmpty
+                          ? null
+                          : NetworkImage(_photoUrlController.text.trim()),
+                      child: _photoUrlController.text.trim().isEmpty
+                          ? const Icon(
                               Icons.person_outline,
-                              color: Colors.white,
-                              size: 50,
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Complete Your Profile',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
+                              color: Color(0xFF1F7A4D),
+                            )
+                          : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            'Help us personalize your buyer experience',
-                            style: TextStyle(color: Colors.grey.shade600),
+                            _nameController.text.trim().isEmpty
+                                ? 'Buyer'
+                                : _nameController.text.trim(),
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            _memberSince == null
+                                ? 'Member since -'
+                                : 'Member since ${_memberSince!.year}',
+                            style: TextStyle(color: Colors.grey.shade700),
                           ),
                         ],
                       ),
                     ),
-
-                    const SizedBox(height: 50),
-
-                    /// 📝 Section Title
-                    const Text(
-                      'Buyer Information',
-                      style: TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Fill in your address details to continue',
-                      style: TextStyle(color: Colors.grey.shade600),
-                    ),
-
-                    const SizedBox(height: 32),
-
-                    /// 📍 Address Line 1
-                    TextFormField(
-                      controller: _addressLine1Controller,
-                      decoration: InputDecoration(
-                        labelText: 'Address Line 1',
-                        prefixIcon: const Icon(Icons.home_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 18,
-                        ),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter address line 1'
-                          : null,
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    /// 🏙 City
-                    TextFormField(
-                      controller: _cityController,
-                      decoration: InputDecoration(
-                        labelText: 'City',
-                        prefixIcon: const Icon(Icons.location_city_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 18,
-                        ),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter city'
-                          : null,
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    /// 🌍 Country
-                    TextFormField(
-                      controller: _countryController,
-                      decoration: InputDecoration(
-                        labelText: 'Country',
-                        prefixIcon: const Icon(Icons.public_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 18,
-                        ),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter country'
-                          : null,
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    /// 📮 Postal Code
-                    TextFormField(
-                      controller: _postalCodeController,
-                      decoration: InputDecoration(
-                        labelText: 'Postal Code',
-                        prefixIcon: const Icon(
-                          Icons.local_post_office_outlined,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 18,
-                        ),
-                      ),
-                      validator: (value) =>
-                          value == null || value.trim().isEmpty
-                          ? 'Enter postal code'
-                          : null,
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    /// ✅ Complete Profile Button
-                    SizedBox(
-                      width: double.infinity,
-                      height: 55,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF1B5E20),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          elevation: 4,
-                        ),
-                        onPressed: _isSaving ? null : _completeProfile,
-                        child: _isSaving
-                            ? const CircularProgressIndicator(
-                                color: Colors.white,
-                              )
-                            : const Text(
-                                'Complete Profile',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
                   ],
                 ),
-              ),
+                const SizedBox(height: 20),
+                _field(_nameController, 'Full Name', Icons.person_outline),
+                const SizedBox(height: 12),
+                _field(_emailController, 'Email', Icons.email_outlined),
+                const SizedBox(height: 12),
+                _field(_phoneController, 'Phone', Icons.phone_outlined),
+                const SizedBox(height: 12),
+                _field(
+                  _photoUrlController,
+                  'Profile Photo URL',
+                  Icons.link_outlined,
+                  required: false,
+                ),
+                const SizedBox(height: 12),
+                _field(
+                  _addressLine1Controller,
+                  'Address Line 1',
+                  Icons.home_outlined,
+                ),
+                const SizedBox(height: 12),
+                _field(_cityController, 'City', Icons.location_city_outlined),
+                const SizedBox(height: 12),
+                _field(
+                  _districtController,
+                  'District',
+                  Icons.map_outlined,
+                  required: false,
+                ),
+                const SizedBox(height: 12),
+                _field(_countryController, 'Country', Icons.public_outlined),
+                const SizedBox(height: 12),
+                _field(
+                  _postalCodeController,
+                  'Postal Code',
+                  Icons.local_post_office_outlined,
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: _isSaving ? null : _saveProfile,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF1F7A4D),
+                      foregroundColor: Colors.white,
+                    ),
+                    child: _isSaving
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text('Save / Update Profile'),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _field(
+    TextEditingController controller,
+    String label,
+    IconData icon, {
+    bool required = true,
+  }) {
+    return TextFormField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      validator: (value) {
+        if (!required) return null;
+        if (value == null || value.trim().isEmpty) {
+          return 'Required';
+        }
+        return null;
+      },
     );
   }
 }

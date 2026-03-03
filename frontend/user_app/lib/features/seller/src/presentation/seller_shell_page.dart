@@ -53,7 +53,10 @@ class _SellerShellPageState extends State<SellerShellPage> {
             child: child,
           );
         },
-        child: KeyedSubtree(key: ValueKey<int>(_currentIndex), child: tabs[_currentIndex]),
+        child: KeyedSubtree(
+          key: ValueKey<int>(_currentIndex),
+          child: tabs[_currentIndex],
+        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _currentIndex,
@@ -63,11 +66,26 @@ class _SellerShellPageState extends State<SellerShellPage> {
         surfaceTintColor: Colors.transparent,
         height: 72,
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Products'),
-          NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'Orders'),
-          NavigationDestination(icon: Icon(Icons.warehouse_outlined), label: 'Inventory'),
-          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            label: 'Products',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.warehouse_outlined),
+            label: 'Inventory',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
         ],
       ),
     );

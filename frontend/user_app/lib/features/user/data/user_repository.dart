@@ -46,14 +46,22 @@ class UserRepository {
   }
 
   static String? extractUserStorageKey(Map<String, dynamic> user) {
-    final raw = _firstMatchingValue(user, const ['id', 'userId', 'uid', 'email']);
+    final raw = _firstMatchingValue(user, const [
+      'id',
+      'userId',
+      'uid',
+      'email',
+    ]);
     if (raw == null) return null;
     final key = raw.toString().trim();
     if (key.isEmpty) return null;
     return key;
   }
 
-  static dynamic _firstMatchingValue(Map<String, dynamic> user, List<String> keys) {
+  static dynamic _firstMatchingValue(
+    Map<String, dynamic> user,
+    List<String> keys,
+  ) {
     final lowerKeyMap = <String, dynamic>{};
     for (final entry in user.entries) {
       lowerKeyMap[entry.key.toLowerCase()] = entry.value;
@@ -98,5 +106,34 @@ class UserRepository {
         'postalCode': postalCode,
       },
     );
+  }
+
+  Future<Map<String, dynamic>> getProfile() async {
+    final response = await _dio.get('/users/profile');
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
+  Future<Map<String, dynamic>> updateProfile({
+    required String name,
+    required String email,
+    required String phone,
+    required String addressLine1,
+    required String city,
+    required String country,
+    required String postalCode,
+  }) async {
+    final response = await _dio.put(
+      '/users/profile',
+      data: {
+        'name': name,
+        'email': email,
+        'phone': phone,
+        'addressLine1': addressLine1,
+        'city': city,
+        'country': country,
+        'postalCode': postalCode,
+      },
+    );
+    return Map<String, dynamic>.from(response.data as Map);
   }
 }

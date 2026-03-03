@@ -4,8 +4,11 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import '../../../core/ui/app_spacing.dart';
+import '../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/driver_controller.dart';
 import '../domain/driver_models.dart';
@@ -25,9 +28,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   final _vehicleRegistration = TextEditingController();
   final _radiusKm = TextEditingController(text: '5');
   Timer? _pollTimer;
+  StreamSubscription<Position>? _positionStreamSub;
+  final MapController _driverMapController = MapController();
 
   double? _currentLat;
   double? _currentLng;
+  int _driverTabIndex = 0;
+  static const double _driverMapZoom = 15;
 
   @override
   void initState() {
@@ -36,17 +43,52 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       if (!mounted) return;
       ref.read(driverControllerProvider.notifier).refreshOrders();
     });
+    unawaited(_startLiveTracking());
   }
 
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _positionStreamSub?.cancel();
     _vehicleType.dispose();
     _licenseNumber.dispose();
     _nic.dispose();
     _vehicleRegistration.dispose();
     _radiusKm.dispose();
     super.dispose();
+  }
+
+  Future<void> _startLiveTracking() async {
+    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return;
+
+    var permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+    }
+    if (permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return;
+    }
+
+    _positionStreamSub?.cancel();
+    _positionStreamSub =
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.bestForNavigation,
+            distanceFilter: 5,
+          ),
+        ).listen((position) {
+          if (!mounted) return;
+          setState(() {
+            _currentLat = position.latitude;
+            _currentLng = position.longitude;
+          });
+          _driverMapController.move(
+            LatLng(position.latitude, position.longitude),
+            _driverMapZoom,
+          );
+        });
   }
 
   Future<void> _captureCurrentLocation() async {
@@ -234,52 +276,64 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(driverControllerProvider);
 
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        backgroundColor: const Color(0xFFF6FAF7),
-        appBar: AppBar(
-          title: const Text('Driver Hub'),
-          bottom: const TabBar(
-            indicatorColor: Color(0xFF1F7A4D),
-            labelColor: Color(0xFF0F172A),
-            unselectedLabelColor: Color(0xFF64748B),
-            tabs: [
-              Tab(text: 'Overview'),
-              Tab(text: 'Orders'),
-              Tab(text: 'Profile'),
+    return Scaffold(
+      backgroundColor: const Color(0xFFF6FAF7),
+      appBar: AppBar(title: const Text('Driver Hub')),
+      body: RefreshIndicator(
+        onRefresh: () =>
+            ref.read(driverControllerProvider.notifier).refreshAll(),
+        child: state.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (error, _) => ListView(
+            padding: pagePadding(context),
+            children: [
+              PremiumSurfaceCard(
+                child: Text(
+                  'Failed to load driver data: ${_errorMessage(error)}',
+                ),
+              ),
             ],
           ),
+          data: (data) {
+            if (data.profile == null) {
+              return _buildApplyView(context);
+            }
+
+            switch (_driverTabIndex) {
+              case 0:
+                return _buildOverviewTab(context, data);
+              case 1:
+                return _buildOrdersTab(context, data);
+              case 2:
+                return _buildProfileTab(context, data);
+              default:
+                return _buildOverviewTab(context, data);
+            }
+          },
         ),
-        body: RefreshIndicator(
-          onRefresh: () =>
-              ref.read(driverControllerProvider.notifier).refreshAll(),
-          child: state.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => ListView(
-              padding: pagePadding(context),
-              children: [
-                PremiumSurfaceCard(
-                  child: Text(
-                    'Failed to load driver data: ${_errorMessage(error)}',
-                  ),
-                ),
-              ],
-            ),
-            data: (data) {
-              if (data.profile == null) {
-                return _buildApplyView(context);
-              }
-              return TabBarView(
-                children: [
-                  _buildOverviewTab(context, data),
-                  _buildOrdersTab(context, data),
-                  _buildProfileTab(context, data),
-                ],
-              );
-            },
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _driverTabIndex,
+        onDestinationSelected: (index) =>
+            setState(() => _driverTabIndex = index),
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0x1F0F766E),
+        surfaceTintColor: Colors.transparent,
+        height: 72,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.dashboard_outlined),
+            label: 'Overview',
           ),
-        ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            label: 'Orders',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            label: 'Profile',
+          ),
+        ],
       ),
     );
   }
@@ -396,7 +450,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     final pendingCount = data.orders
         .where((o) => o.deliveryStatus == DriverDeliveryStatus.assigned)
         .length;
-
     final pickedUpCount = data.orders
         .where((o) => o.deliveryStatus == DriverDeliveryStatus.pickedUp)
         .length;
@@ -413,7 +466,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Driver Stats',
+                'Activities',
                 style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
               ),
               const SizedBox(height: 12),
@@ -441,6 +494,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        _buildLiveMapCard(profile),
         const SizedBox(height: AppSpacing.md),
         PremiumSurfaceCard(
           child: Column(
@@ -477,6 +532,77 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLiveMapCard(DriverProfile profile) {
+    final lat = _currentLat ?? profile.currentLatitude;
+    final lng = _currentLng ?? profile.currentLongitude;
+    final center = LatLng(lat, lng);
+    final radiusMeters = profile.maxDeliveryRadiusKm * 1000;
+
+    return PremiumSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Live Driver Map',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: SizedBox(
+              height: 220,
+              child: FlutterMap(
+                mapController: _driverMapController,
+                options: MapOptions(
+                  initialCenter: center,
+                  initialZoom: _driverMapZoom,
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.surplify.surplify',
+                  ),
+                  CircleLayer(
+                    circles: [
+                      CircleMarker(
+                        point: center,
+                        radius: radiusMeters,
+                        useRadiusInMeter: true,
+                        color: const Color(0xFF1F7A4D).withValues(alpha: 0.14),
+                        borderColor: const Color(0xFF1F7A4D),
+                        borderStrokeWidth: 2,
+                      ),
+                    ],
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: center,
+                        width: 44,
+                        height: 44,
+                        child: const Icon(
+                          Icons.navigation_rounded,
+                          color: Color(0xFF0EA5E9),
+                          size: 28,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Tracking live location with ${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km radius',
+            style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+          ),
+        ],
+      ),
     );
   }
 
@@ -702,31 +828,149 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     return ListView(
       padding: pagePadding(context),
       children: [
+        const DashboardModeSwitcher(currentMode: DashboardMode.driver),
+        const SizedBox(height: AppSpacing.md),
         const PremiumSectionTitle(
           title: 'Driver Profile',
-          subtitle: 'Identity and vehicle details',
+          subtitle: 'Identity, status and delivery performance',
         ),
         const SizedBox(height: AppSpacing.md),
         PremiumSurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _profileRow('Vehicle Type', profile.vehicleType),
-              _profileRow(
-                'Vehicle Registration',
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: const Color(0xFFDDEEE2),
+                    child: Text(
+                      'D',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF1F7A4D),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Driver ${profile.id.substring(0, profile.id.length > 6 ? 6 : profile.id.length)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          profile.isApproved
+                              ? 'Approved Driver'
+                              : 'Pending Approval',
+                          style: TextStyle(color: Colors.grey.shade700),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _profileLine(Icons.two_wheeler_outlined, profile.vehicleType),
+              const SizedBox(height: 8),
+              _profileLine(
+                Icons.directions_car_outlined,
                 profile.vehicleRegistrationNumber,
               ),
-              _profileRow('License Number', profile.licenseNumber),
-              _profileRow('NIC', profile.nic),
-              _profileRow('Rating', profile.rating.toStringAsFixed(1)),
-              _profileRow(
-                'Completed Deliveries',
-                '${profile.completedDeliveriesCount}',
-              ),
-              _profileRow('Created', profile.createdAt.toLocal().toString()),
+              const SizedBox(height: 8),
+              _profileLine(Icons.badge_outlined, profile.licenseNumber),
+              const SizedBox(height: 8),
+              _profileLine(Icons.credit_card_outlined, profile.nic),
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            _driverMetricCard(
+              'Completed',
+              '${profile.completedDeliveriesCount}',
+              Icons.task_alt_outlined,
+            ),
+            _driverMetricCard(
+              'Rating',
+              profile.rating.toStringAsFixed(1),
+              Icons.star_outline,
+            ),
+            _driverMetricCard(
+              'Radius',
+              '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
+              Icons.radar_outlined,
+            ),
+            _driverMetricCard(
+              'Status',
+              profile.isAvailable ? 'Online' : 'Offline',
+              Icons.wifi_tethering_outlined,
+            ),
+            _driverMetricCard(
+              'Joined',
+              '${profile.createdAt.year}',
+              Icons.calendar_today_outlined,
+            ),
+            _driverMetricCard(
+              'Location',
+              '${profile.currentLatitude.toStringAsFixed(2)}, ${profile.currentLongitude.toStringAsFixed(2)}',
+              Icons.my_location_outlined,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _driverMetricCard(String label, String value, IconData icon) {
+    return SizedBox(
+      width:
+          (MediaQuery.of(context).size.width -
+              pagePadding(context).horizontal -
+              10) /
+          2,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 18, color: const Color(0xFF1F7A4D)),
+            const SizedBox(height: 8),
+            Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _profileLine(IconData icon, String text) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: const Color(0xFF64748B)),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text)),
       ],
     );
   }
@@ -734,17 +978,25 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   Widget _statusBanner(DriverProfile profile) {
     if (profile.isApproved) {
       return PremiumSurfaceCard(
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Icon(Icons.verified, color: Color(0xFF16A34A)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                profile.isAvailable
-                    ? 'Approved and online. You are visible for assignments.'
-                    : 'Approved. Go online to receive assignments.',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
+            const Text(
+              'Driver status',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Icon(Icons.verified, color: Color(0xFF16A34A)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Approved. Go online to receive assignments.',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -752,15 +1004,25 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
 
     return PremiumSurfaceCard(
-      child: const Row(
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.pending_actions, color: Color(0xFFF59E0B)),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Application pending admin approval. You cannot go online yet.',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
+          Text(
+            'Driver status',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(Icons.pending_actions, color: Color(0xFFF59E0B)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Application pending admin approval. You cannot go online yet.',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -782,32 +1044,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
           ),
           Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
-        ],
-      ),
-    );
-  }
-
-  Widget _profileRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 160,
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Color(0xFF475569),
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
         ],
       ),
     );

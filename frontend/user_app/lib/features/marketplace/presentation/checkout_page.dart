@@ -9,6 +9,7 @@ import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
 import '../data/marketplace_repository.dart';
+import 'widgets/marketplace_bottom_nav.dart';
 
 enum FulfillmentType { delivery, pickup }
 
@@ -64,9 +65,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
   Future<void> _placeOrder() async {
     final store = MarketplaceStore.instance;
     if (store.cartItems.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your cart is empty.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Your cart is empty.')));
       return;
     }
 
@@ -86,7 +87,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
       if (_deliveryLat == null || _deliveryLng == null) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please capture your delivery location.')),
+          const SnackBar(
+            content: Text('Please capture your delivery location.'),
+          ),
         );
         return;
       }
@@ -94,19 +97,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
     setState(() => _placing = true);
     try {
-        final orderId = await _repository.placeOrderFromCart(
+      final orderId = await _repository.placeOrderFromCart(
         fulfillmentType: _fulfillment.index,
-        deliveryStreet:
-          _fulfillment == FulfillmentType.delivery ? _street.text.trim() : null,
-        deliveryCity:
-          _fulfillment == FulfillmentType.delivery ? _city.text.trim() : null,
-        deliveryDistrict:
-          _fulfillment == FulfillmentType.delivery ? _district.text.trim() : null,
-        contactPhone:
-          _fulfillment == FulfillmentType.delivery ? _phone.text.trim() : null,
-        deliveryLat: _fulfillment == FulfillmentType.delivery ? _deliveryLat : null,
-        deliveryLng: _fulfillment == FulfillmentType.delivery ? _deliveryLng : null,
-        );
+        deliveryStreet: _fulfillment == FulfillmentType.delivery
+            ? _street.text.trim()
+            : null,
+        deliveryCity: _fulfillment == FulfillmentType.delivery
+            ? _city.text.trim()
+            : null,
+        deliveryDistrict: _fulfillment == FulfillmentType.delivery
+            ? _district.text.trim()
+            : null,
+        contactPhone: _fulfillment == FulfillmentType.delivery
+            ? _phone.text.trim()
+            : null,
+        deliveryLat: _fulfillment == FulfillmentType.delivery
+            ? _deliveryLat
+            : null,
+        deliveryLng: _fulfillment == FulfillmentType.delivery
+            ? _deliveryLng
+            : null,
+      );
       store.clearCart();
       unawaited(store.refreshProducts());
       if (!mounted) return;
@@ -149,7 +160,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
         permission == LocationPermission.deniedForever) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Location permission is required for delivery.')),
+        const SnackBar(
+          content: Text('Location permission is required for delivery.'),
+        ),
       );
       return;
     }
@@ -180,6 +193,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(title: const Text('Checkout')),
+      bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
       body: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
@@ -303,7 +317,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
                                 controller: _city,
                                 decoration: const InputDecoration(
                                   labelText: 'City',
-                                  prefixIcon: Icon(Icons.location_city_outlined),
+                                  prefixIcon: Icon(
+                                    Icons.location_city_outlined,
+                                  ),
                                 ),
                                 validator: (v) => _required(v, 'city'),
                               ),

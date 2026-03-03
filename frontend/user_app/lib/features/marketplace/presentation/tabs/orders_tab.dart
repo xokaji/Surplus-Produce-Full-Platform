@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/premium_widgets.dart';
+import '../../application/marketplace_store.dart';
 import '../../data/marketplace_repository.dart';
 import '../../domain/marketplace_order.dart';
 
@@ -17,10 +19,12 @@ class OrdersTab extends StatefulWidget {
 
 class _OrdersTabState extends State<OrdersTab> {
   final _repository = MarketplaceRepository();
+  final _store = MarketplaceStore.instance;
   List<MarketplaceOrder> _orders = const [];
   bool _loading = true;
   String? _error;
   Timer? _poll;
+  String? _reorderingOrderId;
 
   @override
   void initState() {
@@ -68,11 +72,20 @@ class _OrdersTabState extends State<OrdersTab> {
           children: [
             Text('Store: ${order.sellerStoreName}'),
             Text('Status: ${order.status.label}'),
+            if (order.sellerStoreRating != null)
+              Text(
+                'Store rating: ${order.sellerStoreRating!.toStringAsFixed(1)}',
+              ),
             Text('Phone: ${order.contactPhone ?? '-'}'),
             Text(
               'Address: ${[order.deliveryStreet, order.deliveryCity, order.deliveryDistrict].where((e) => (e ?? '').trim().isNotEmpty).join(', ')}',
             ),
-            Text('Items: ${order.itemCount}'),
+            const SizedBox(height: 6),
+            const Text('Items', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            ...order.items.map(
+              (item) => Text('${item.title} x${item.quantity}'),
+            ),
             Text('Total: LKR ${order.totalAmount.toStringAsFixed(0)}'),
           ],
         ),
@@ -94,41 +107,82 @@ class _OrdersTabState extends State<OrdersTab> {
     return '#A${tail.padLeft(4, '0')}';
   }
 
-  String _timeAgo(DateTime date) {
-    final diff = DateTime.now().difference(date);
-    if (diff.inMinutes < 1) return 'now';
-    if (diff.inHours < 1) return '${diff.inMinutes}m ago';
-    if (diff.inDays < 1) return '${diff.inHours}h ago';
-    return '${diff.inDays}d ago';
+  String _deliveredOn(DateTime date) {
+    const names = [
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final d = date.toLocal();
+    return 'Delivered on ${names[d.month]} ${d.day}';
   }
 
   Color _statusColor(MarketplaceOrderStatus status) {
     switch (status) {
+      case MarketplaceOrderStatus.delivered:
+      case MarketplaceOrderStatus.completed:
+      case MarketplaceOrderStatus.pickedUp:
+        return const Color(0xFF16A34A);
       case MarketplaceOrderStatus.pending:
       case MarketplaceOrderStatus.pendingSellerConfirmation:
         return const Color(0xFFF59E0B);
-      case MarketplaceOrderStatus.accepted:
-      case MarketplaceOrderStatus.sellerConfirmed:
-      case MarketplaceOrderStatus.completed:
-      case MarketplaceOrderStatus.delivered:
-      case MarketplaceOrderStatus.pickedUp:
-      case MarketplaceOrderStatus.readyForPickup:
-      case MarketplaceOrderStatus.dispatched:
-        return const Color(0xFF16A34A);
       case MarketplaceOrderStatus.rejected:
         return const Color(0xFFDC2626);
+      case MarketplaceOrderStatus.accepted:
+      case MarketplaceOrderStatus.sellerConfirmed:
+        return const Color(0xFF0EA5E9);
+      case MarketplaceOrderStatus.dispatched:
+      case MarketplaceOrderStatus.readyForPickup:
+        return const Color(0xFF64748B);
     }
   }
 
-  List<Widget> _itemPills(int count) {
-    if (count <= 0) return const [_ItemPill(label: 'Item x0')];
-    final first = count > 2 ? 2 : count;
-    final remain = count - first;
-    final widgets = <Widget>[_ItemPill(label: 'Item x$first')];
+  List<Widget> _itemPills(MarketplaceOrder order) {
+    if (order.items.isEmpty) {
+      return [const _ItemPill(label: 'Item x${0}')];
+    }
+    final shown = order.items.take(3).toList();
+    final widgets = <Widget>[
+      for (final item in shown)
+        _ItemPill(label: '${item.title} x${item.quantity}'),
+    ];
+    final remain = order.items.length - shown.length;
     if (remain > 0) {
       widgets.add(_ItemPill(label: '+$remain'));
     }
     return widgets;
+  }
+
+  Future<void> _reorder(MarketplaceOrder order) async {
+    if (order.items.isEmpty) return;
+    setState(() => _reorderingOrderId = order.id);
+    try {
+      for (final item in order.items) {
+        if (item.produceId.trim().isEmpty || item.quantity <= 0) continue;
+        final product = await _repository.getProductById(id: item.produceId);
+        _store.upsertProduct(product);
+        _store.setCartQuantity(item.produceId, item.quantity);
+      }
+      if (!mounted) return;
+      context.push('/marketplace/cart');
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Failed to reorder items.')));
+    } finally {
+      if (mounted) setState(() => _reorderingOrderId = null);
+    }
   }
 
   @override
@@ -170,11 +224,6 @@ class _OrdersTabState extends State<OrdersTab> {
               )
             else
               ..._orders.map((order) {
-                final address = [
-                  order.deliveryDistrict,
-                  order.deliveryStreet,
-                ].where((e) => (e ?? '').trim().isNotEmpty).join(' - ');
-
                 return Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: PremiumSurfaceCard(
@@ -195,50 +244,35 @@ class _OrdersTabState extends State<OrdersTab> {
                               color: _statusColor(order.status),
                             ),
                             const SizedBox(width: 8),
-                            const _StatusChip(
-                              label: 'Paid',
-                              color: Color(0xFF16A34A),
-                            ),
                             const Spacer(),
-                            Text(
-                              _timeAgo(order.createdAt),
-                              style: TextStyle(color: Colors.grey.shade700),
-                            ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            const Icon(Icons.storefront_outlined, size: 16),
-                            const SizedBox(width: 6),
-                            Expanded(child: Text(order.sellerStoreName)),
-                          ],
+                        const SizedBox(height: 10),
+                        Text(
+                          order.sellerStoreRating == null
+                              ? 'From: ${order.sellerStoreName}'
+                              : 'From: ${order.sellerStoreName} ⭐${order.sellerStoreRating!.toStringAsFixed(1)}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(Icons.phone_outlined, size: 16),
-                            const SizedBox(width: 6),
-                            Expanded(child: Text(order.contactPhone ?? '-')),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            const Icon(Icons.location_on_outlined, size: 16),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(address.isEmpty ? '-' : address),
-                            ),
-                          ],
-                        ),
+                        if (order.status == MarketplaceOrderStatus.delivered ||
+                            order.status == MarketplaceOrderStatus.completed)
+                          Text(
+                            _deliveredOn(order.createdAt),
+                            style: TextStyle(color: Colors.grey.shade700),
+                          ),
                         const SizedBox(height: 10),
                         Row(
                           children: [
                             const Icon(Icons.shopping_cart_outlined, size: 16),
                             const SizedBox(width: 6),
-                            const Text('Items: '),
-                            ..._itemPills(order.itemCount),
+                            Expanded(
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: _itemPills(order),
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 10),
@@ -251,38 +285,21 @@ class _OrdersTabState extends State<OrdersTab> {
                           children: [
                             Expanded(
                               child: FilledButton.tonal(
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Buyer cannot accept seller orders.',
-                                      ),
-                                    ),
-                                  );
-                                },
-                                child: const Text('Accept'),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Buyer cannot reject seller orders.',
-                                      ),
-                                    ),
-                                  );
-                                },
-                                child: const Text('Reject'),
+                                onPressed: _reorderingOrderId == order.id
+                                    ? null
+                                    : () => _reorder(order),
+                                child: Text(
+                                  _reorderingOrderId == order.id
+                                      ? 'Reordering...'
+                                      : 'Reorder',
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             Expanded(
                               child: OutlinedButton(
                                 onPressed: () => _showOrderDetails(order),
-                                child: const Text('View'),
+                                child: const Text('View Details'),
                               ),
                             ),
                           ],

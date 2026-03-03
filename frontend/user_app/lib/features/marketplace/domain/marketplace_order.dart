@@ -94,6 +94,8 @@ class MarketplaceOrder {
     required this.fulfillmentType,
     required this.deliveryStatus,
     required this.itemCount,
+    required this.items,
+    this.sellerStoreRating,
     this.contactPhone,
     this.deliveryStreet,
     this.deliveryCity,
@@ -108,6 +110,8 @@ class MarketplaceOrder {
   final MarketplaceOrderFulfillmentType fulfillmentType;
   final MarketplaceDeliveryStatus deliveryStatus;
   final int itemCount;
+  final List<MarketplaceOrderItem> items;
+  final double? sellerStoreRating;
   final String? contactPhone;
   final String? deliveryStreet;
   final String? deliveryCity;
@@ -128,12 +132,16 @@ class MarketplaceOrder {
       json['deliveryStatus'],
     );
 
-    final items = json['items'];
+    final rawItems = json['items'];
+    final parsedItems = <MarketplaceOrderItem>[];
     var itemCount = 0;
-    if (items is List) {
-      for (final it in items) {
+    if (rawItems is List) {
+      for (final it in rawItems) {
         if (it is Map) {
-          itemCount += _int(it['quantity']);
+          final map = Map<String, dynamic>.from(it);
+          final item = MarketplaceOrderItem.fromJson(map);
+          parsedItems.add(item);
+          itemCount += item.quantity;
         }
       }
     }
@@ -147,18 +155,17 @@ class MarketplaceOrder {
       fulfillmentType: fulfillment,
       deliveryStatus: deliveryStatus,
       itemCount: itemCount,
+      items: parsedItems,
+      sellerStoreRating: _nullableNum(
+        json['sellerStoreRating'] ??
+            json['storeRating'] ??
+            json['averageRating'],
+      ),
       contactPhone: _nullableString(json['contactPhone']),
       deliveryStreet: _nullableString(json['deliveryStreet']),
       deliveryCity: _nullableString(json['deliveryCity']),
       deliveryDistrict: _nullableString(json['deliveryDistrict']),
     );
-  }
-
-  static int _int(dynamic value) {
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    if (value is String) return int.tryParse(value) ?? 0;
-    return 0;
   }
 
   static double _num(dynamic value) {
@@ -177,5 +184,46 @@ class MarketplaceOrder {
     if (value == null) return null;
     final text = value.toString().trim();
     return text.isEmpty ? null : text;
+  }
+
+  static double? _nullableNum(dynamic value) {
+    if (value is num) return value.toDouble();
+    if (value is String) return double.tryParse(value);
+    return null;
+  }
+}
+
+class MarketplaceOrderItem {
+  const MarketplaceOrderItem({
+    required this.produceId,
+    required this.title,
+    required this.quantity,
+  });
+
+  final String produceId;
+  final String title;
+  final int quantity;
+
+  factory MarketplaceOrderItem.fromJson(Map<String, dynamic> json) {
+    final rawId = json['produceId'] ?? json['productId'] ?? json['id'];
+    final rawTitle = json['title'] ?? json['name'];
+    final rawQty = json['quantity'];
+    final id = rawId == null ? '' : rawId.toString();
+    final title = (rawTitle == null ? 'Item' : rawTitle.toString()).trim();
+
+    var qty = 0;
+    if (rawQty is int) {
+      qty = rawQty;
+    } else if (rawQty is num) {
+      qty = rawQty.toInt();
+    } else if (rawQty is String) {
+      qty = int.tryParse(rawQty) ?? 0;
+    }
+
+    return MarketplaceOrderItem(
+      produceId: id,
+      title: title.isEmpty ? 'Item' : title,
+      quantity: qty < 0 ? 0 : qty,
+    );
   }
 }

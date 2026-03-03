@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:animations/animations.dart';
+import 'package:go_router/go_router.dart';
 
 import '../application/marketplace_store.dart';
 import 'tabs/orders_tab.dart';
@@ -12,16 +13,24 @@ import 'wishlist_page.dart';
 class MarketplaceShellPage extends StatefulWidget {
   const MarketplaceShellPage({super.key});
 
+  static int _pendingInitialIndex = 0;
+
+  static void openTab(BuildContext context, int index) {
+    _pendingInitialIndex = index.clamp(0, 3);
+    context.go('/dashboard/buyer');
+  }
+
   @override
   State<MarketplaceShellPage> createState() => _MarketplaceShellPageState();
 }
 
 class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
-  int _currentIndex = 0;
+  int _currentIndex = MarketplaceShellPage._pendingInitialIndex;
 
   @override
   void initState() {
     super.initState();
+    MarketplaceShellPage._pendingInitialIndex = 0;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(MarketplaceStore.instance.loadProducts());
     });
