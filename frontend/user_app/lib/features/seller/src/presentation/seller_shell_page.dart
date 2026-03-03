@@ -2,6 +2,7 @@ import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import '../application/seller_dashboard_store.dart';
 import 'tabs/seller_account_tab.dart';
+import 'tabs/seller_garbage_tab.dart';
 import 'tabs/seller_home_tab.dart';
 import 'tabs/seller_inventory_tab.dart';
 import 'tabs/seller_orders_tab.dart';
@@ -38,6 +39,7 @@ class _SellerShellPageState extends State<SellerShellPage> {
       SellerProductsTab(store: _store),
       SellerOrdersTab(store: _store),
       SellerInventoryTab(store: _store),
+      SellerGarbageTab(store: _store),
       SellerAccountTab(store: _store),
     ];
 
@@ -81,6 +83,10 @@ class _SellerShellPageState extends State<SellerShellPage> {
           NavigationDestination(
             icon: Icon(Icons.warehouse_outlined),
             label: 'Inventory',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.delete_sweep_outlined),
+            label: 'Garbage',
           ),
           NavigationDestination(
             icon: Icon(Icons.person_outline),

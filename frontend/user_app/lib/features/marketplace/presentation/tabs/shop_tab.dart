@@ -236,6 +236,23 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     return list;
   }
 
+  int? _nearExpiryDiscountPercent(DateTime? expiryDate) {
+    if (expiryDate == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiry = DateTime(expiryDate.year, expiryDate.month, expiryDate.day);
+    final daysLeft = expiry.difference(today).inDays;
+    if (daysLeft == 1) return 50;
+    if (daysLeft == 2) return 20;
+    return null;
+  }
+
+  String? _nearExpiryLabel(DateTime? expiryDate) {
+    final percent = _nearExpiryDiscountPercent(expiryDate);
+    if (percent == null) return null;
+    return 'Near Expiry - $percent% OFF';
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -248,8 +265,18 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
           ..sort((a, b) => a.price.compareTo(b.price));
         final shopAgain = [...visible]
           ..sort((a, b) => b.reviews.compareTo(a.reviews));
-        final topDeals = [...visible]
-          ..sort((a, b) => b.price.compareTo(a.price));
+        final topDeals = visible
+            .where((p) => _nearExpiryDiscountPercent(p.expiryDate) != null)
+            .toList()
+          ..sort((a, b) {
+            final discountA = _nearExpiryDiscountPercent(a.expiryDate) ?? 0;
+            final discountB = _nearExpiryDiscountPercent(b.expiryDate) ?? 0;
+            if (discountA != discountB) return discountB.compareTo(discountA);
+
+            final expiryA = a.expiryDate ?? DateTime(9999, 12, 31);
+            final expiryB = b.expiryDate ?? DateTime(9999, 12, 31);
+            return expiryA.compareTo(expiryB);
+          });
         final showHomeSections = _selectedCategory == null;
 
         final mapCenter = _store.hasUserLocation
@@ -903,9 +930,14 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                               ),
                           itemBuilder: (context, index) {
                             final item = topDeals[index];
-                            final discountPercent = 10 + ((index % 4) * 5);
+                            final discountPercent =
+                                _nearExpiryDiscountPercent(item.expiryDate);
+                            if (discountPercent == null) {
+                              return const SizedBox.shrink();
+                            }
                             final discountedPrice =
                                 item.price * (1 - (discountPercent / 100));
+                            final dealLabel = _nearExpiryLabel(item.expiryDate);
                             return InkWell(
                               borderRadius: BorderRadius.circular(16),
                               onTap: () => context.push(
@@ -956,6 +988,35 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                               ),
                                             ),
                                           ),
+                                          if (dealLabel != null)
+                                            Positioned(
+                                              left: 8,
+                                              right: 8,
+                                              bottom: 8,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.black54,
+                                                  borderRadius:
+                                                      BorderRadius.circular(10),
+                                                ),
+                                                child: Text(
+                                                  dealLabel,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
                                         ],
                                       ),
                                     ),
@@ -1017,6 +1078,22 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         ),
                       ),
                     ),
+                    if (topDeals.isEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            pagePadding(context).left,
+                            0,
+                            pagePadding(context).right,
+                            AppSpacing.md,
+                          ),
+                          child: const PremiumSurfaceCard(
+                            child: Text(
+                              'No near-expiry discount products available right now.',
+                            ),
+                          ),
+                        ),
+                      ),
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(

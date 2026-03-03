@@ -47,5 +47,11 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to show nearby produce within your selected radius.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>We use your camera so you can capture product and store images.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>We use your photo library so you can select product and store images.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>We may save captured photos to your library when you take product pictures.</string>
 </dict>
 </plist>

@@ -1,7 +1,9 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../../../core/services/firebase_image_upload_service.dart';
 import '../../../../../core/ui/app_spacing.dart';
 
 class AddProductSheet extends StatefulWidget {
@@ -21,26 +23,33 @@ class _AddProductSheetState extends State<AddProductSheet> {
 
   final _title = TextEditingController();
   final _description = TextEditingController();
-  final _subType = TextEditingController();
   final _price = TextEditingController();
-  final _stock = TextEditingController(text: '1');
-  final _mainImageUrl = TextEditingController();
+  final _stock = TextEditingController(text: '10');
+  final _imagePicker = ImagePicker();
+  final _imageUploadService = FirebaseImageUploadService();
 
   int _category = 0;
+  String? _subType;
   int _unit = 0;
   bool _isOrganic = false;
   DateTime? _expiryDate;
   DateTime? _harvestDate;
+  String? _mainImageUrl;
+  bool _uploadingMainImage = false;
+  bool _optimizingPrice = false;
+  bool _showAiSuggestion = false;
+  double _suggestedPrice = 0;
+  double _marketMin = 0;
+  double _marketMax = 0;
+  String _confidence = 'High';
   bool _submitting = false;
 
   @override
   void dispose() {
     _title.dispose();
     _description.dispose();
-    _subType.dispose();
     _price.dispose();
     _stock.dispose();
-    _mainImageUrl.dispose();
     super.dispose();
   }
 
@@ -70,11 +79,13 @@ class _AddProductSheetState extends State<AddProductSheet> {
   Future<void> _pickDate({required bool expiry}) async {
     final now = DateTime.now();
     final initial = (expiry ? _expiryDate : _harvestDate) ?? now;
+    final today = DateTime(now.year, now.month, now.day);
+    final maxExpiry = today.add(const Duration(days: 8));
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(now.year - 2),
-      lastDate: DateTime(now.year + 5),
+      firstDate: expiry ? today : DateTime(now.year - 2),
+      lastDate: expiry ? maxExpiry : DateTime(now.year + 5),
     );
 
     if (picked == null) return;
@@ -96,6 +107,36 @@ class _AddProductSheetState extends State<AddProductSheet> {
       );
       return;
     }
+    if (_mainImageUrl == null || _mainImageUrl!.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Upload at least one product image')),
+      );
+      return;
+    }
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final maxExpiry = today.add(const Duration(days: 8));
+    final expiryDay = DateTime(
+      _expiryDate!.year,
+      _expiryDate!.month,
+      _expiryDate!.day,
+    );
+    if (expiryDay.isBefore(today)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Expiry date cannot be earlier than today'),
+        ),
+      );
+      return;
+    }
+    if (expiryDay.isAfter(maxExpiry)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Expiry date cannot be more than 8 days from today'),
+        ),
+      );
+      return;
+    }
 
     final price = double.parse(_price.text.trim());
     final stockQty = double.parse(_stock.text.trim());
@@ -113,14 +154,15 @@ class _AddProductSheetState extends State<AddProductSheet> {
       'title': _title.text.trim(),
       'description': _description.text.trim(),
       'category': _category,
-      'subType': _subType.text.trim().isEmpty ? null : _subType.text.trim(),
+      'subType': _subType,
       'price': price,
       'unit': _unit,
       'stockQuantity': stockQty,
       'expiryDate': expiryLocal.toUtc().toIso8601String(),
       'harvestDate': _harvestDate?.toUtc().toIso8601String(),
       'isOrganic': _isOrganic,
-      'mainImageUrl': _mainImageUrl.text.trim(),
+      'mainImageUrl': _mainImageUrl!.trim(),
+      'galleryImageUrls': const <String>[],
       'visibilityStatus': 1,
     };
 
@@ -140,194 +182,528 @@ class _AddProductSheetState extends State<AddProductSheet> {
     }
   }
 
+  Future<ImageSource?> _askImageSource() async {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.of(context).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.of(context).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickMainImage() async {
+    if (_submitting || _uploadingMainImage) return;
+    final source = await _askImageSource();
+    if (source == null) return;
+
+    final picked = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1800,
+    );
+    if (picked == null) return;
+
+    setState(() => _uploadingMainImage = true);
+    try {
+      final url = await _imageUploadService.uploadImage(
+        file: picked,
+        directory: 'produce/main',
+      );
+      if (!mounted) return;
+      setState(() => _mainImageUrl = url);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Main image upload failed: $e')));
+    } finally {
+      if (mounted) setState(() => _uploadingMainImage = false);
+    }
+  }
+
+  Future<void> _optimizePriceWithMockAi() async {
+    if (_optimizingPrice || _submitting) return;
+    final basePrice = double.tryParse(_price.text.trim());
+    if (basePrice == null || basePrice <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid price first')),
+      );
+      return;
+    }
+
+    setState(() => _optimizingPrice = true);
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+
+    final stock = double.tryParse(_stock.text.trim()) ?? 0;
+    final suggested = (basePrice * 0.84);
+    final low = (basePrice * 0.76);
+    final high = (basePrice * 0.92);
+
+    if (!mounted) return;
+    setState(() {
+      _suggestedPrice = double.parse(suggested.toStringAsFixed(2));
+      _marketMin = double.parse(low.toStringAsFixed(2));
+      _marketMax = double.parse(high.toStringAsFixed(2));
+      _confidence = stock <= 20 ? 'High' : 'Medium';
+      _showAiSuggestion = true;
+      _optimizingPrice = false;
+    });
+  }
+
+  void _acceptSuggestion() {
+    _price.text = _suggestedPrice.toStringAsFixed(2);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Suggested price applied')),
+    );
+  }
+
+  String _formatDateLabel(DateTime? date, String placeholder) {
+    if (date == null) return placeholder;
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final month = months[date.month - 1];
+    return '${date.day.toString().padLeft(2, '0')} $month ${date.year}';
+  }
+
+  List<DropdownMenuItem<String?>> _subTypeItems() {
+    final optionsByCategory = <int, List<String>>{
+      0: const ['Leafy', 'Root', 'Gourd', 'Other'],
+      1: const ['Citrus', 'Tropical', 'Berry', 'Other'],
+      2: const ['Milk', 'Curd', 'Cheese', 'Other'],
+      3: const ['Bread', 'Pastry', 'Cake', 'Other'],
+    };
+    final options = optionsByCategory[_category] ?? const <String>['Other'];
+    return <DropdownMenuItem<String?>>[
+      const DropdownMenuItem<String?>(
+        value: null,
+        child: Text('Not selected'),
+      ),
+      ...options.map(
+        (option) => DropdownMenuItem<String?>(
+          value: option,
+          child: Text(option),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final viewInsets = MediaQuery.viewInsetsOf(context);
     final theme = Theme.of(context);
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: AppSpacing.lg,
-        right: AppSpacing.lg,
-        top: AppSpacing.md,
-        bottom: AppSpacing.md + viewInsets.bottom,
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
       ),
-      child: Form(
-        key: _formKey,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Add Product',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: AppSpacing.lg,
+          right: AppSpacing.lg,
+          top: AppSpacing.md,
+          bottom: AppSpacing.md + viewInsets.bottom,
+        ),
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 52,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE2E8F0),
+                      borderRadius: BorderRadius.circular(999),
                     ),
                   ),
-                  IconButton(
-                    onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: AppSpacing.xs,
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextFormField(
-                controller: _title,
-                decoration: const InputDecoration(
-                  labelText: 'Title',
-                  prefixIcon: Icon(Icons.sell_outlined),
-                ),
-                validator: (v) => _required(v, 'title'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _description,
-                decoration: const InputDecoration(
-                  labelText: 'Description',
-                  prefixIcon: Icon(Icons.description_outlined),
-                ),
-                minLines: 2,
-                maxLines: 4,
-                validator: (v) => _required(v, 'description'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              DropdownButtonFormField<int>(
-                initialValue: _category,
-                decoration: const InputDecoration(
-                  labelText: 'Category',
-                  prefixIcon: Icon(Icons.category_outlined),
-                ),
-                items: const [
-                  DropdownMenuItem(value: 0, child: Text('Vegetables')),
-                  DropdownMenuItem(value: 1, child: Text('Fruits')),
-                  DropdownMenuItem(value: 2, child: Text('Dairy')),
-                  DropdownMenuItem(value: 3, child: Text('Bakery')),
-                ],
-                onChanged: (v) => setState(() => _category = v ?? 0),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _subType,
-                decoration: const InputDecoration(
-                  labelText: 'Sub Type (optional)',
-                  prefixIcon: Icon(Icons.tune_outlined),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      controller: _price,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                      decoration: const InputDecoration(
-                        labelText: 'Price',
-                        prefixIcon: Icon(Icons.payments_outlined),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0F9F4),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.arrow_back),
                       ),
-                      validator: (v) => _positiveNumber(v, 'price'),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: DropdownButtonFormField<int>(
-                      initialValue: _unit,
-                      decoration: const InputDecoration(
-                        labelText: 'Unit',
-                        prefixIcon: Icon(Icons.straighten_outlined),
+                      Expanded(
+                        child: Text(
+                          'Add New Product',
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                      items: const [
-                        DropdownMenuItem(value: 0, child: Text('Kg')),
-                        DropdownMenuItem(value: 1, child: Text('G')),
-                        DropdownMenuItem(value: 2, child: Text('Litre')),
-                        DropdownMenuItem(value: 3, child: Text('Ml')),
-                        DropdownMenuItem(value: 4, child: Text('Piece')),
-                        DropdownMenuItem(value: 5, child: Text('Pack')),
-                      ],
-                      onChanged: (v) => setState(() => _unit = v ?? 0),
-                    ),
+                      IconButton(
+                        onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _stock,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(
-                  labelText: 'Stock Quantity',
-                  prefixIcon: Icon(Icons.warehouse_outlined),
                 ),
-                validator: (v) => _nonNegativeNumber(v, 'stock quantity'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _submitting ? null : () => _pickDate(expiry: true),
-                      icon: const Icon(Icons.event_outlined),
-                      label: Text(
-                        _expiryDate == null
-                            ? 'Expiry Date'
-                            : 'Expiry: ${_expiryDate!.year}-${_expiryDate!.month.toString().padLeft(2, '0')}-${_expiryDate!.day.toString().padLeft(2, '0')}',
+                const SizedBox(height: AppSpacing.md),
+                _MainImagePicker(
+                  imageUrl: _mainImageUrl,
+                  loading: _uploadingMainImage,
+                  onPick: _pickMainImage,
+                  onRemove: _mainImageUrl == null
+                      ? null
+                      : () => setState(() => _mainImageUrl = null),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextFormField(
+                  controller: _title,
+                  decoration: const InputDecoration(
+                    labelText: 'Title',
+                    prefixIcon: Icon(Icons.sell_outlined),
+                  ),
+                  validator: (v) => _required(v, 'title'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _description,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    prefixIcon: Icon(Icons.description_outlined),
+                  ),
+                  minLines: 2,
+                  maxLines: 4,
+                  validator: (v) => _required(v, 'description'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<int>(
+                  initialValue: _category,
+                  decoration: const InputDecoration(
+                    labelText: 'Category',
+                    prefixIcon: Icon(Icons.category_outlined),
+                  ),
+                  items: const [
+                    DropdownMenuItem(value: 0, child: Text('Vegetables')),
+                    DropdownMenuItem(value: 1, child: Text('Fruits')),
+                    DropdownMenuItem(value: 2, child: Text('Dairy')),
+                    DropdownMenuItem(value: 3, child: Text('Bakery')),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _category = v ?? 0;
+                    _subType = null;
+                  }),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                DropdownButtonFormField<String?>(
+                  initialValue: _subType,
+                  decoration: const InputDecoration(
+                    labelText: 'Sub Type (optional)',
+                    prefixIcon: Icon(Icons.tune_outlined),
+                  ),
+                  items: _subTypeItems(),
+                  onChanged: (v) => setState(() => _subType = v),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _price,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        decoration: const InputDecoration(
+                          labelText: 'Price (Rs)',
+                          prefixIcon: Icon(Icons.payments_outlined),
+                        ),
+                        validator: (v) => _positiveNumber(v, 'price'),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: _submitting ? null : () => _pickDate(expiry: false),
-                      icon: const Icon(Icons.agriculture_outlined),
-                      label: Text(
-                        _harvestDate == null
-                            ? 'Harvest Date (optional)'
-                            : 'Harvest: ${_harvestDate!.year}-${_harvestDate!.month.toString().padLeft(2, '0')}-${_harvestDate!.day.toString().padLeft(2, '0')}',
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: DropdownButtonFormField<int>(
+                        initialValue: _unit,
+                        decoration: const InputDecoration(
+                          labelText: 'Unit',
+                          prefixIcon: Icon(Icons.straighten_outlined),
+                        ),
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('Kg')),
+                          DropdownMenuItem(value: 1, child: Text('G')),
+                          DropdownMenuItem(value: 2, child: Text('Litre')),
+                          DropdownMenuItem(value: 3, child: Text('Ml')),
+                          DropdownMenuItem(value: 4, child: Text('Piece')),
+                          DropdownMenuItem(value: 5, child: Text('Pack')),
+                        ],
+                        onChanged: (v) => setState(() => _unit = v ?? 0),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SwitchListTile(
-                value: _isOrganic,
-                onChanged: _submitting ? null : (v) => setState(() => _isOrganic = v),
-                title: const Text('Organic'),
-                secondary: const Icon(Icons.eco_outlined),
-                contentPadding: EdgeInsets.zero,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _mainImageUrl,
-                decoration: const InputDecoration(
-                  labelText: 'Main Image URL',
-                  prefixIcon: Icon(Icons.image_outlined),
+                  ],
                 ),
-                validator: (v) => _required(v, 'main image URL'),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton.icon(
-                onPressed: _submitting ? null : _submit,
-                icon: _submitting
-                    ? const SizedBox(
-                        height: 18,
-                        width: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.add_circle_outline),
-                label: const Text('Add Product'),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-            ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _optimizingPrice ? null : _optimizePriceWithMockAi,
+                    icon: _optimizingPrice
+                        ? const SizedBox(
+                            height: 14,
+                            width: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.bolt, color: Color(0xFFF59E0B)),
+                    label: const Text('Optimize Price with AI'),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _stock,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Stock Quantity',
+                    prefixIcon: Icon(Icons.warehouse_outlined),
+                  ),
+                  validator: (v) => _nonNegativeNumber(v, 'stock quantity'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _submitting ? null : () => _pickDate(expiry: true),
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text(_formatDateLabel(_expiryDate, 'Expiry Date')),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _submitting ? null : () => _pickDate(expiry: false),
+                        icon: const Icon(Icons.agriculture_outlined),
+                        label: Text(
+                          _formatDateLabel(_harvestDate, 'Harvest Date (Optional)'),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SwitchListTile(
+                  value: _isOrganic,
+                  onChanged: _submitting ? null : (v) => setState(() => _isOrganic = v),
+                  title: const Text('Organic Product'),
+                  subtitle: Text(_isOrganic ? 'ON' : 'OFF'),
+                  secondary: const Icon(Icons.eco_outlined),
+                  contentPadding: EdgeInsets.zero,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (_showAiSuggestion) ...[
+                  _AiSuggestionCard(
+                    suggestedPrice: _suggestedPrice,
+                    marketMin: _marketMin,
+                    marketMax: _marketMax,
+                    confidence: _confidence,
+                    onAccept: _acceptSuggestion,
+                    onKeep: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Kept your entered price')),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+                const SizedBox(height: AppSpacing.lg),
+                FilledButton.icon(
+                  onPressed: _submitting ? null : _submit,
+                  icon: _submitting
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.publish_outlined),
+                  label: const Text('Publish Product'),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MainImagePicker extends StatelessWidget {
+  const _MainImagePicker({
+    required this.imageUrl,
+    required this.loading,
+    required this.onPick,
+    required this.onRemove,
+  });
+
+  final String? imageUrl;
+  final bool loading;
+  final VoidCallback onPick;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Product Image',
+          style: Theme.of(
+            context,
+          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        InkWell(
+          onTap: loading ? null : onPick,
+          borderRadius: BorderRadius.circular(12),
+          child: Ink(
+            height: 138,
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+              borderRadius: BorderRadius.circular(12),
+              color: const Color(0xFFF8FAFC),
+            ),
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : imageUrl == null
+                    ? const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_a_photo_outlined),
+                            SizedBox(height: 6),
+                            Text('Tap to upload main image'),
+                          ],
+                        ),
+                      )
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(imageUrl!, fit: BoxFit.cover),
+                          ),
+                          if (onRemove != null)
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: IconButton.filledTonal(
+                                onPressed: onRemove,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ),
+                        ],
+                      ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AiSuggestionCard extends StatelessWidget {
+  const _AiSuggestionCard({
+    required this.suggestedPrice,
+    required this.marketMin,
+    required this.marketMax,
+    required this.confidence,
+    required this.onAccept,
+    required this.onKeep,
+  });
+
+  final double suggestedPrice;
+  final double marketMin;
+  final double marketMax;
+  final String confidence;
+  final VoidCallback onAccept;
+  final VoidCallback onKeep;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'AI Suggestion',
+            style: TextStyle(
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF92400E),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text('Suggested Price: Rs ${suggestedPrice.toStringAsFixed(2)}'),
+          Text(
+            'Market Range: ${marketMin.toStringAsFixed(2)} - ${marketMax.toStringAsFixed(2)}',
+          ),
+          Text('Confidence: $confidence'),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: onAccept,
+                  child: const Text('Accept Suggestion'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: TextButton(
+                  onPressed: onKeep,
+                  child: const Text('Keep My Price'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

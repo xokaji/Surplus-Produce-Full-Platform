@@ -16,6 +16,7 @@ class SellerProductsTab extends StatelessWidget {
       child: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
+          final visibleProducts = store.activeProducts;
           return Stack(
             children: [
               Column(
@@ -46,11 +47,12 @@ class SellerProductsTab extends StatelessWidget {
                       onRefresh: store.refreshProducts,
                       child: ListView.separated(
                         padding: pagePadding(context),
-                        itemCount: store.products.length,
+                        itemCount: visibleProducts.length,
                         separatorBuilder: (_, _) =>
                             const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (context, index) {
-                          final product = store.products[index];
+                          final product = visibleProducts[index];
+                          final nearExpiryLabel = _nearExpiryLabel(product.expiryDate);
                           return PremiumSurfaceCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,6 +68,26 @@ class SellerProductsTab extends StatelessWidget {
                                         ),
                                       ),
                                     ),
+                                    if (nearExpiryLabel != null)
+                                      Container(
+                                        margin: const EdgeInsets.only(right: 8),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          nearExpiryLabel,
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: Color(0xFF92400E),
+                                          ),
+                                        ),
+                                      ),
                                     Switch(
                                       value: product.isActive,
                                       onChanged: (_) =>
@@ -138,19 +160,26 @@ class SellerProductsTab extends StatelessWidget {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
+      backgroundColor: Colors.transparent,
       builder: (context) {
-        return AddProductSheet(
-          onSubmit: (payload) async {
-            await store.createProduct(payload);
-            final error = store.errorMessage;
-            if (error != null && context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(error)),
-              );
-              return false;
-            }
-            return true;
-          },
+        return ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: Material(
+            color: Colors.white,
+            child: AddProductSheet(
+              onSubmit: (payload) async {
+                await store.createProduct(payload);
+                final error = store.errorMessage;
+                if (error != null && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(error)),
+                  );
+                  return false;
+                }
+                return true;
+              },
+            ),
+          ),
         );
       },
     );
@@ -244,5 +273,18 @@ class SellerProductsTab extends StatelessWidget {
 
     if (updated == null) return;
     await store.saveProduct(updated);
+  }
+
+  String? _nearExpiryLabel(DateTime? expiryDate) {
+    if (expiryDate == null) return null;
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiry = DateTime(expiryDate.year, expiryDate.month, expiryDate.day);
+    final daysLeft = expiry.difference(today).inDays;
+
+    if (daysLeft == 1) return 'Near Expiry - 50% OFF';
+    if (daysLeft == 2) return 'Near Expiry - 20% OFF';
+    return null;
   }
 }

@@ -18,6 +18,27 @@ class SellerDashboardStore extends ChangeNotifier {
 
   bool isUpdatingOrder(String orderId) => _updatingOrderIds.contains(orderId);
 
+  bool isExpired(SellerProduct product) {
+    final expiry = product.expiryDate;
+    if (expiry == null) return false;
+    final now = DateTime.now();
+    final endOfExpiryDay = DateTime(
+      expiry.year,
+      expiry.month,
+      expiry.day,
+      23,
+      59,
+      59,
+    );
+    return endOfExpiryDay.isBefore(now);
+  }
+
+  List<SellerProduct> get activeProducts =>
+      products.where((p) => !isExpired(p)).toList();
+
+  List<SellerProduct> get garbageProducts =>
+      products.where(isExpired).toList();
+
   Future<void> load() async {
     loading = true;
     errorMessage = null;
@@ -101,6 +122,43 @@ class SellerDashboardStore extends ChangeNotifier {
     await saveProduct(product.copyWith(isActive: !product.isActive));
   }
 
+  Future<void> deleteProduct(SellerProduct product) async {
+    loading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      await _repository.deleteProduct(product.id);
+      products = await _repository.getMyProducts();
+    } catch (_) {
+      errorMessage = 'Deleting product failed.';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> clearExpiredProducts() async {
+    final expired = garbageProducts;
+    if (expired.isEmpty) return;
+
+    loading = true;
+    errorMessage = null;
+    notifyListeners();
+
+    try {
+      for (final product in expired) {
+        await _repository.deleteProduct(product.id);
+      }
+      products = await _repository.getMyProducts();
+    } catch (_) {
+      errorMessage = 'Cleaning expired products failed.';
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> updateOrderStatus(String orderId, SellerOrderStatus status) async {
     final index = orders.indexWhere((o) => o.id == orderId);
     if (index == -1) return;
@@ -165,7 +223,7 @@ class SellerDashboardStore extends ChangeNotifier {
   }
 
   SellerDashboardStats get stats {
-    final raw = _repository.computeStats(products: products, orders: orders);
+    final raw = _repository.computeStats(products: activeProducts, orders: orders);
     return SellerDashboardStats(
       totalRevenue: raw.totalRevenue,
       totalOrders: raw.totalOrders,

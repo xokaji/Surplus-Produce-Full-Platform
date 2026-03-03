@@ -15,7 +15,7 @@ class SellerHomeTab extends StatelessWidget {
         animation: store,
         builder: (context, _) {
           final stats = store.stats;
-          final topProducts = [...store.products]..sort((a, b) => b.stock.compareTo(a.stock));
+          final topProducts = [...store.activeProducts]..sort((a, b) => b.stock.compareTo(a.stock));
           final recentOrders = store.recentOrders.take(4).toList();
 
           return RefreshIndicator(

@@ -6,7 +6,9 @@ import 'package:dio/dio.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/services/firebase_image_upload_service.dart';
 import '../../../core/services/token_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
@@ -55,11 +57,15 @@ class _SellerStorePageState extends State<SellerStorePage> {
   final _formKey = GlobalKey<FormState>();
   final _storeNameController = TextEditingController();
   final _storeDescriptionController = TextEditingController();
-  final _storeLogoUrlController = TextEditingController();
-  final _storeBannerImageUrlController = TextEditingController();
   final _phoneNumberController = TextEditingController();
+  final _imagePicker = ImagePicker();
+  final _imageUploadService = FirebaseImageUploadService();
   final _userRepository = UserRepository();
   final _sellerRepository = SellerRepository();
+  String? _storeLogoUrl;
+  String? _storeBannerImageUrl;
+  bool _uploadingStoreLogo = false;
+  bool _uploadingStoreBanner = false;
   SellerBusinessType? _selectedBusinessType;
   bool _checkingExistingStore = true;
 
@@ -121,15 +127,6 @@ class _SellerStorePageState extends State<SellerStorePage> {
     return null;
   }
 
-  String? _optionalUrl(String? value, String field) {
-    if (value == null || value.trim().isEmpty) return null;
-    final uri = Uri.tryParse(value.trim());
-    if (uri == null || !uri.hasAbsolutePath || uri.scheme.isEmpty) {
-      return 'Enter a valid $field URL';
-    }
-    return null;
-  }
-
   String? _phone(String? value) {
     final baseError = _required(value, 'phone number');
     if (baseError != null) return baseError;
@@ -158,6 +155,83 @@ class _SellerStorePageState extends State<SellerStorePage> {
     );
   }
 
+  Future<ImageSource?> _askImageSource() async {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.of(context).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.of(context).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAndUploadStoreImage({required bool logo}) async {
+    final source = await _askImageSource();
+    if (source == null) return;
+
+    final picked = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1800,
+    );
+    if (picked == null) return;
+
+    setState(() {
+      if (logo) {
+        _uploadingStoreLogo = true;
+      } else {
+        _uploadingStoreBanner = true;
+      }
+    });
+
+    try {
+      final url = await _imageUploadService.uploadImage(
+        file: picked,
+        directory: logo ? 'seller_store/logo' : 'seller_store/banner',
+      );
+
+      if (!mounted) return;
+      setState(() {
+        if (logo) {
+          _storeLogoUrl = url;
+        } else {
+          _storeBannerImageUrl = url;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Image upload failed: $e')));
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (logo) {
+            _uploadingStoreLogo = false;
+          } else {
+            _uploadingStoreBanner = false;
+          }
+        });
+      }
+    }
+  }
+
   void _goNext() {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
@@ -172,12 +246,8 @@ class _SellerStorePageState extends State<SellerStorePage> {
     final stepOneData = SellerStorePageOneData(
       storeName: _storeNameController.text.trim(),
       storeDescription: _storeDescriptionController.text.trim(),
-      storeLogoUrl: _storeLogoUrlController.text.trim().isEmpty
-          ? null
-          : _storeLogoUrlController.text.trim(),
-      storeBannerImageUrl: _storeBannerImageUrlController.text.trim().isEmpty
-          ? null
-          : _storeBannerImageUrlController.text.trim(),
+      storeLogoUrl: _storeLogoUrl,
+      storeBannerImageUrl: _storeBannerImageUrl,
       businessType: _selectedBusinessType!,
       phoneNumber: _phoneNumberController.text.trim(),
     );
@@ -189,8 +259,6 @@ class _SellerStorePageState extends State<SellerStorePage> {
   void dispose() {
     _storeNameController.dispose();
     _storeDescriptionController.dispose();
-    _storeLogoUrlController.dispose();
-    _storeBannerImageUrlController.dispose();
     _phoneNumberController.dispose();
     super.dispose();
   }
@@ -242,20 +310,24 @@ class _SellerStorePageState extends State<SellerStorePage> {
                 maxLines: 3,
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _storeLogoUrlController,
-                label: 'Store Logo URL',
-                icon: Icons.image_outlined,
-                keyboardType: TextInputType.url,
-                validator: (value) => _optionalUrl(value, 'store logo'),
+              _buildImageUploadTile(
+                label: 'Store Logo',
+                imageUrl: _storeLogoUrl,
+                loading: _uploadingStoreLogo,
+                onTap: () => _pickAndUploadStoreImage(logo: true),
+                onRemove: _storeLogoUrl == null
+                    ? null
+                    : () => setState(() => _storeLogoUrl = null),
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _storeBannerImageUrlController,
-                label: 'Store Banner Image URL',
-                icon: Icons.photo_outlined,
-                keyboardType: TextInputType.url,
-                validator: (value) => _optionalUrl(value, 'banner image'),
+              _buildImageUploadTile(
+                label: 'Store Banner',
+                imageUrl: _storeBannerImageUrl,
+                loading: _uploadingStoreBanner,
+                onTap: () => _pickAndUploadStoreImage(logo: false),
+                onRemove: _storeBannerImageUrl == null
+                    ? null
+                    : () => setState(() => _storeBannerImageUrl = null),
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<SellerBusinessType>(
@@ -296,6 +368,70 @@ class _SellerStorePageState extends State<SellerStorePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildImageUploadTile({
+    required String label,
+    required String? imageUrl,
+    required bool loading,
+    required VoidCallback onTap,
+    required VoidCallback? onRemove,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+        ),
+        const SizedBox(height: AppSpacing.xs),
+        InkWell(
+          onTap: loading ? null : onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Ink(
+            height: 124,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+              color: const Color(0xFFF8FAFC),
+            ),
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : imageUrl == null
+                    ? const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_a_photo_outlined),
+                            SizedBox(height: 6),
+                            Text('Tap to upload'),
+                          ],
+                        ),
+                      )
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(imageUrl, fit: BoxFit.cover),
+                          ),
+                          if (onRemove != null)
+                            Positioned(
+                              right: 8,
+                              top: 8,
+                              child: IconButton.filledTonal(
+                                onPressed: onRemove,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ),
+                        ],
+                      ),
+          ),
+        ),
+      ],
     );
   }
 }

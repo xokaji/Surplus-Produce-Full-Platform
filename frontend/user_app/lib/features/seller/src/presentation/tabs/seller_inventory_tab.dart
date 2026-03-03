@@ -14,7 +14,7 @@ class SellerInventoryTab extends StatelessWidget {
       child: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
-          final lowStock = store.products.where((p) => p.stock <= 5).toList()
+          final lowStock = store.activeProducts.where((p) => p.stock <= 5).toList()
             ..sort((a, b) => a.stock.compareTo(b.stock));
 
           return ListView(
@@ -88,7 +88,7 @@ class SellerInventoryTab extends StatelessWidget {
       },
     );
     if (value == null) return;
-    final product = store.products.where((p) => p.id == productId).firstOrNull;
+    final product = store.activeProducts.where((p) => p.id == productId).firstOrNull;
     if (product == null) return;
     await store.updateStock(product, value);
   }

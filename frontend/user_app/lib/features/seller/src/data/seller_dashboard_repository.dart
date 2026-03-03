@@ -18,6 +18,10 @@ class SellerDashboardRepository {
     await _dio.post('/produce', data: payload);
   }
 
+  Future<void> deleteProduct(String productId) async {
+    await _dio.delete('/produce/$productId');
+  }
+
   Future<void> updateProduct(SellerProduct product) async {
     final payload = _buildUpdatePayload(product);
     await _dio.put('/produce/${product.id}', data: payload);
@@ -110,6 +114,7 @@ class SellerDashboardRepository {
     final description = (_first(row, const ['description']) ?? '').toString();
     final category = _categoryLabel(_first(row, const ['category']));
     final imageUrl = _first(row, const ['mainImageUrl'])?.toString();
+    final expiryDate = _date(_first(row, const ['expiryDate']));
     final price = _num(_first(row, const ['price']));
     final stockQty = _num(_first(row, const ['stockQuantity']));
     final stock = stockQty < 0 ? 0 : stockQty.round();
@@ -123,6 +128,7 @@ class SellerDashboardRepository {
       stock: stock,
       category: category,
       imageUrl: imageUrl,
+      expiryDate: expiryDate,
       isActive: isActive,
       raw: row,
     );

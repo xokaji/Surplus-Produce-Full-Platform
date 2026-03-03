@@ -7,6 +7,7 @@ class SellerProduct {
     required this.stock,
     required this.category,
     this.imageUrl,
+    this.expiryDate,
     required this.isActive,
     this.raw = const {},
   });
@@ -18,6 +19,7 @@ class SellerProduct {
   final int stock;
   final String category;
   final String? imageUrl;
+  final DateTime? expiryDate;
   final bool isActive;
   final Map<String, dynamic> raw;
 
@@ -29,6 +31,7 @@ class SellerProduct {
     int? stock,
     String? category,
     String? imageUrl,
+    DateTime? expiryDate,
     bool? isActive,
     Map<String, dynamic>? raw,
   }) {
@@ -40,6 +43,7 @@ class SellerProduct {
       stock: stock ?? this.stock,
       category: category ?? this.category,
       imageUrl: imageUrl ?? this.imageUrl,
+      expiryDate: expiryDate ?? this.expiryDate,
       isActive: isActive ?? this.isActive,
       raw: raw ?? this.raw,
     );
