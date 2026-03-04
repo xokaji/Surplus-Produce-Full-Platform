@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/services/token_service.dart';
+import '../../../../core/network/dio_client.dart';
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../../core/ui/premium_widgets.dart';
@@ -42,11 +43,12 @@ class _ProfileTabState extends State<ProfileTab> {
     });
 
     try {
-      final user = await _userRepository.getCurrentUser();
+      final me = await _userRepository.getCurrentUser();
+      final profile = await _userRepository.getProfile();
       final orders = await _marketplaceRepository.getMyOrders();
       if (!mounted) return;
       setState(() {
-        _user = user;
+        _user = {...me, ...profile};
         _orders = orders;
         _loading = false;
       });
@@ -102,6 +104,20 @@ class _ProfileTabState extends State<ProfileTab> {
       }
     }
     return null;
+  }
+
+  String? _resolvedPhotoUrl() {
+    final raw = _photoUrl();
+    if (raw == null || raw.trim().isEmpty) return null;
+
+    final parsed = Uri.tryParse(raw);
+    if (parsed != null && parsed.hasScheme) {
+      return raw;
+    }
+
+    final origin = Uri.parse(DioClient.apiBaseUrl).origin;
+    final path = raw.startsWith('/') ? raw : '/$raw';
+    return '$origin$path';
   }
 
   DateTime? _memberSince() {
@@ -192,10 +208,10 @@ class _ProfileTabState extends State<ProfileTab> {
                       CircleAvatar(
                         radius: 28,
                         backgroundColor: const Color(0xFFDDEEE2),
-                        backgroundImage: _photoUrl() == null
+                        backgroundImage: _resolvedPhotoUrl() == null
                             ? null
-                            : NetworkImage(_photoUrl()!),
-                        child: _photoUrl() == null
+                          : NetworkImage(_resolvedPhotoUrl()!),
+                        child: _resolvedPhotoUrl() == null
                             ? Text(
                                 _userName().isEmpty
                                     ? 'B'

@@ -98,6 +98,24 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       var message = 'Failed to load buyer profile.';
       if (e is DioException) {
         final status = e.response?.statusCode;
+
+        if (status == 401) {
+          context.go('/login');
+          return;
+        }
+
+        if (status == 403) {
+          try {
+            final me = await _userRepository.getCurrentUser();
+            if (me['requiresRegistration'] == true) {
+              context.go('/register');
+              return;
+            }
+          } catch (_) {
+            // Fall through to show the server-provided message.
+          }
+        }
+
         final data = e.response?.data;
         if (data is Map && data['message'] != null) {
           message = data['message'].toString();

@@ -34,7 +34,6 @@ class AuthRepository {
   Future<void> register({
     required String name,
     required String phone,
-    required String country,
     required String email,
     required String password,
   }) async {
@@ -55,7 +54,7 @@ class AuthRepository {
       data: {
         'name': name,
         'phone': phone,
-        'country': country,
+        'country': 'Sri Lanka',
       },
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
