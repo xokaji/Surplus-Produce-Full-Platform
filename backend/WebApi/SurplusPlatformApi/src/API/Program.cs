@@ -2,6 +2,8 @@ using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using System.Text.Json.Serialization;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.API.Auth;
 using SurplusPlatformApi.src.API.Middleware;
@@ -76,7 +78,11 @@ namespace SurplusPlatformApi.src.API
                     });
             });
 
-            builder.Services.AddControllers();
+            builder.Services.AddControllers()
+                .AddJsonOptions(options =>
+                {
+                    options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+                });
             builder.Services
                 .AddAuthentication(options =>
                 {
@@ -99,6 +105,14 @@ namespace SurplusPlatformApi.src.API
             {
                 app.UseHttpsRedirection();
             }
+
+            var uploadsPath = Path.Combine(Directory.GetCurrentDirectory(), "uploads");
+            Directory.CreateDirectory(uploadsPath);
+            app.UseStaticFiles(new StaticFileOptions
+            {
+                FileProvider = new PhysicalFileProvider(uploadsPath),
+                RequestPath = "/uploads"
+            });
 
             app.UseMiddleware<FirebaseAuthMiddleware>();
             app.UseAuthentication();

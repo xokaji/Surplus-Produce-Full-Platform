@@ -119,7 +119,11 @@ namespace SurplusPlatformApi.Migrations
                         .HasColumnType("double precision")
                         .HasDefaultValue(5.0);
 
-                    b.Property<string>("NIC")
+                    b.Property<string>("NicBackImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("NicFrontImageUrl")
                         .IsRequired()
                         .HasColumnType("text");
 
@@ -131,6 +135,10 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("VehicleImageUrl")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("VehicleRegistrationNumber")
                         .IsRequired()
                         .HasColumnType("text");
@@ -138,6 +146,9 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<string>("VehicleType")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<int>("VehicleYear")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 
@@ -453,6 +464,46 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("SellerStores");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.ShopBanner", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Subtitle")
+                        .IsRequired()
+                        .HasMaxLength(220)
+                        .HasColumnType("character varying(220)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive", "SortOrder");
+
+                    b.ToTable("ShopBanners");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -502,6 +553,9 @@ namespace SurplusPlatformApi.Migrations
 
                     b.Property<bool>("ProfileCompleted")
                         .HasColumnType("boolean");
+
+                    b.Property<string>("ProfileImageUrl")
+                        .HasColumnType("text");
 
                     b.HasKey("Id");
 
