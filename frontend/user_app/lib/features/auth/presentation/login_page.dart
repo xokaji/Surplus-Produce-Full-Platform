@@ -255,7 +255,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () {},
+                  onPressed: () {
+                    final email = _emailController.text.trim();
+                    final route = email.isEmpty
+                        ? '/forgot-password'
+                        : '/forgot-password?email=${Uri.encodeComponent(email)}';
+                    context.push(route);
+                  },
                   child: const Text('Forgot password?'),
                 ),
               ),
