@@ -136,3 +136,19 @@ ehthumbs.db
 Desktop.ini
 Thumbs.db
 .DS_Store
+
+
+
+
+# Ignore uploaded images
+uploads/
+
+# Or if uploads is inside SurplusPlatformApi
+SurplusPlatformApi/uploads/
+
+# Ignore specific image types (optional extra safety)
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.gif
