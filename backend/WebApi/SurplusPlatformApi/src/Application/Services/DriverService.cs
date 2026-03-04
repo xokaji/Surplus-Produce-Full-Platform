@@ -48,9 +48,12 @@ namespace SurplusPlatformApi.src.Application.Services
             {
                 Id = Guid.NewGuid(),
                 UserId = user.Id,
-                VehicleType = dto.VehicleType.Trim(),
+                VehicleType = dto.VehicleType,
+                VehicleYear = dto.VehicleYear,
+                VehicleImageUrl = dto.VehicleImageUrl.Trim(),
                 LicenseNumber = dto.LicenseNumber.Trim(),
-                NIC = dto.NIC.Trim(),
+                NicFrontImageUrl = dto.NicFrontImageUrl.Trim(),
+                NicBackImageUrl = dto.NicBackImageUrl.Trim(),
                 VehicleRegistrationNumber = dto.VehicleRegistrationNumber.Trim(),
                 IsApproved = false,
                 IsAvailable = false,
@@ -289,9 +292,16 @@ namespace SurplusPlatformApi.src.Application.Services
             {
                 Id = profile.Id,
                 UserId = profile.UserId,
+                ApplicantName = profile.User?.Name ?? string.Empty,
+                ApplicantEmail = profile.User?.Email ?? string.Empty,
+                ApplicantPhone = profile.User?.Phone ?? string.Empty,
+                ApplicantProfileImageUrl = profile.User?.ProfileImageUrl,
                 VehicleType = profile.VehicleType,
+                VehicleYear = profile.VehicleYear,
+                VehicleImageUrl = profile.VehicleImageUrl,
                 LicenseNumber = profile.LicenseNumber,
-                NIC = profile.NIC,
+                NicFrontImageUrl = profile.NicFrontImageUrl,
+                NicBackImageUrl = profile.NicBackImageUrl,
                 VehicleRegistrationNumber = profile.VehicleRegistrationNumber,
                 IsApproved = profile.IsApproved,
                 IsAvailable = profile.IsAvailable,
@@ -306,12 +316,18 @@ namespace SurplusPlatformApi.src.Application.Services
 
         private static void ValidateApplyRequest(DriverApplyRequestDto dto)
         {
-            if (string.IsNullOrWhiteSpace(dto.VehicleType))
-                throw new ArgumentException("Vehicle type is required.");
+            if (!Enum.IsDefined(dto.VehicleType))
+                throw new ArgumentException("Vehicle type must be Bicycle, Bike, Car, or Van.");
+            if (dto.VehicleYear < 1990 || dto.VehicleYear > DateTime.UtcNow.Year)
+                throw new ArgumentException($"Vehicle year must be between 1990 and {DateTime.UtcNow.Year}.");
+            if (string.IsNullOrWhiteSpace(dto.VehicleImageUrl))
+                throw new ArgumentException("Vehicle image is required.");
             if (string.IsNullOrWhiteSpace(dto.LicenseNumber))
                 throw new ArgumentException("License number is required.");
-            if (string.IsNullOrWhiteSpace(dto.NIC))
-                throw new ArgumentException("NIC is required.");
+            if (string.IsNullOrWhiteSpace(dto.NicFrontImageUrl))
+                throw new ArgumentException("NIC front image is required.");
+            if (string.IsNullOrWhiteSpace(dto.NicBackImageUrl))
+                throw new ArgumentException("NIC back image is required.");
             if (string.IsNullOrWhiteSpace(dto.VehicleRegistrationNumber))
                 throw new ArgumentException("Vehicle registration number is required.");
             if (dto.CurrentLatitude.HasValue && dto.CurrentLatitude.Value is < -90 or > 90)

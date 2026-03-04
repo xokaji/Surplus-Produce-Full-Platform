@@ -2,6 +2,8 @@ using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
+using SurplusPlatformApi.src.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace SurplusPlatformApi.src.Application.Services
 {
@@ -9,11 +11,16 @@ namespace SurplusPlatformApi.src.Application.Services
     {
         private readonly IAdminRepository _repository;
         private readonly IDriverProfileRepository _driverProfileRepository;
+        private readonly AppDbContext _context;
 
-        public AdminService(IAdminRepository repository, IDriverProfileRepository driverProfileRepository)
+        public AdminService(
+            IAdminRepository repository,
+            IDriverProfileRepository driverProfileRepository,
+            AppDbContext context)
         {
             _repository = repository;
             _driverProfileRepository = driverProfileRepository;
+            _context = context;
         }
 
         public async Task SwitchUserModeAsync(string firebaseUid, string mode)
@@ -103,15 +110,85 @@ namespace SurplusPlatformApi.src.Application.Services
             return MapDriverProfile(profile);
         }
 
+        public async Task<IReadOnlyList<ShopBannerResponseDto>> GetShopBannersAsync(bool activeOnly = false)
+        {
+            var query = _context.ShopBanners.AsNoTracking();
+            if (activeOnly)
+                query = query.Where(b => b.IsActive);
+
+            var banners = await query
+                .OrderBy(b => b.SortOrder)
+                .ThenByDescending(b => b.UpdatedAt)
+                .ToListAsync();
+
+            return banners.Select(MapShopBanner).ToList();
+        }
+
+        public async Task<ShopBannerResponseDto> CreateShopBannerAsync(CreateShopBannerRequestDto dto)
+        {
+            ValidateBanner(dto.Title, dto.Subtitle, dto.ImageUrl);
+
+            var banner = new ShopBanner
+            {
+                Id = Guid.NewGuid(),
+                Title = dto.Title.Trim(),
+                Subtitle = dto.Subtitle.Trim(),
+                ImageUrl = dto.ImageUrl.Trim(),
+                SortOrder = dto.SortOrder,
+                IsActive = dto.IsActive,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow,
+            };
+
+            _context.ShopBanners.Add(banner);
+            await _context.SaveChangesAsync();
+            return MapShopBanner(banner);
+        }
+
+        public async Task<ShopBannerResponseDto> UpdateShopBannerAsync(Guid id, UpdateShopBannerRequestDto dto)
+        {
+            ValidateBanner(dto.Title, dto.Subtitle, dto.ImageUrl);
+
+            var banner = await _context.ShopBanners.FirstOrDefaultAsync(b => b.Id == id)
+                ?? throw new KeyNotFoundException("Shop banner not found.");
+
+            banner.Title = dto.Title.Trim();
+            banner.Subtitle = dto.Subtitle.Trim();
+            banner.ImageUrl = dto.ImageUrl.Trim();
+            banner.SortOrder = dto.SortOrder;
+            banner.IsActive = dto.IsActive;
+            banner.UpdatedAt = DateTime.UtcNow;
+
+            _context.ShopBanners.Update(banner);
+            await _context.SaveChangesAsync();
+            return MapShopBanner(banner);
+        }
+
+        public async Task DeleteShopBannerAsync(Guid id)
+        {
+            var banner = await _context.ShopBanners.FirstOrDefaultAsync(b => b.Id == id)
+                ?? throw new KeyNotFoundException("Shop banner not found.");
+
+            _context.ShopBanners.Remove(banner);
+            await _context.SaveChangesAsync();
+        }
+
         private static DriverProfileResponseDto MapDriverProfile(DriverProfile profile)
         {
             return new DriverProfileResponseDto
             {
                 Id = profile.Id,
                 UserId = profile.UserId,
+                ApplicantName = profile.User?.Name ?? string.Empty,
+                ApplicantEmail = profile.User?.Email ?? string.Empty,
+                ApplicantPhone = profile.User?.Phone ?? string.Empty,
+                ApplicantProfileImageUrl = profile.User?.ProfileImageUrl,
                 VehicleType = profile.VehicleType,
+                VehicleYear = profile.VehicleYear,
+                VehicleImageUrl = profile.VehicleImageUrl,
                 LicenseNumber = profile.LicenseNumber,
-                NIC = profile.NIC,
+                NicFrontImageUrl = profile.NicFrontImageUrl,
+                NicBackImageUrl = profile.NicBackImageUrl,
                 VehicleRegistrationNumber = profile.VehicleRegistrationNumber,
                 IsApproved = profile.IsApproved,
                 IsAvailable = profile.IsAvailable,
@@ -122,6 +199,31 @@ namespace SurplusPlatformApi.src.Application.Services
                 CompletedDeliveriesCount = profile.CompletedDeliveriesCount,
                 CreatedAt = profile.CreatedAt
             };
+        }
+
+        private static ShopBannerResponseDto MapShopBanner(ShopBanner banner)
+        {
+            return new ShopBannerResponseDto
+            {
+                Id = banner.Id,
+                Title = banner.Title,
+                Subtitle = banner.Subtitle,
+                ImageUrl = banner.ImageUrl,
+                SortOrder = banner.SortOrder,
+                IsActive = banner.IsActive,
+                CreatedAt = banner.CreatedAt,
+                UpdatedAt = banner.UpdatedAt,
+            };
+        }
+
+        private static void ValidateBanner(string title, string subtitle, string imageUrl)
+        {
+            if (string.IsNullOrWhiteSpace(title))
+                throw new ArgumentException("Banner title is required.");
+            if (string.IsNullOrWhiteSpace(subtitle))
+                throw new ArgumentException("Banner subtitle is required.");
+            if (string.IsNullOrWhiteSpace(imageUrl))
+                throw new ArgumentException("Banner image URL is required.");
         }
     }
 }

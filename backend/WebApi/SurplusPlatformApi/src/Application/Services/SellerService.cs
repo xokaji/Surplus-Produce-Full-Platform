@@ -191,6 +191,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 StoreLogoUrl = store.StoreLogoUrl,
                 StoreDescription = store.StoreDescription,
                 StoreBannerImageUrl = store.StoreBannerImageUrl,
+                SellerProfileImageUrl = store.User?.ProfileImageUrl,
                 OwnerFullName = store.OwnerFullName,
                 PhoneNumber = store.PhoneNumber,
                 Email = store.Email,

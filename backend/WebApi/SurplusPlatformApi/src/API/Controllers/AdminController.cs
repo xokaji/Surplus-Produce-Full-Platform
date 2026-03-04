@@ -68,7 +68,14 @@ public class AdminController : ControllerBase
     [HttpGet("drivers")]
     public async Task<IActionResult> GetDrivers()
     {
-        return Ok(await _adminService.GetAllDriversAsync());
+        try
+        {
+            return Ok(await _adminService.GetAllDriversAsync());
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
+        }
     }
 
     [Authorize(Roles = "Admin")]
@@ -113,6 +120,60 @@ public class AdminController : ControllerBase
         try
         {
             return Ok(await _adminService.SuspendDriverAsync(id));
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("shop-banners")]
+    public async Task<IActionResult> GetShopBanners()
+    {
+        return Ok(await _adminService.GetShopBannersAsync());
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPost("shop-banners")]
+    public async Task<IActionResult> CreateShopBanner([FromBody] SurplusPlatformApi.src.Application.DTOs.CreateShopBannerRequestDto request)
+    {
+        try
+        {
+            return Ok(await _adminService.CreateShopBannerAsync(request));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("shop-banners/{id:guid}")]
+    public async Task<IActionResult> UpdateShopBanner(Guid id, [FromBody] SurplusPlatformApi.src.Application.DTOs.UpdateShopBannerRequestDto request)
+    {
+        try
+        {
+            return Ok(await _adminService.UpdateShopBannerAsync(id, request));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpDelete("shop-banners/{id:guid}")]
+    public async Task<IActionResult> DeleteShopBanner(Guid id)
+    {
+        try
+        {
+            await _adminService.DeleteShopBannerAsync(id);
+            return Ok(new { message = "Shop banner deleted." });
         }
         catch (KeyNotFoundException ex)
         {

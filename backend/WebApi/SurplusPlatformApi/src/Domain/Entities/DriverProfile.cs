@@ -1,3 +1,5 @@
+using SurplusPlatformApi.src.Domain.Enums;
+
 namespace SurplusPlatformApi.src.Domain.Entities
 {
     public class DriverProfile
@@ -7,9 +9,12 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public Guid UserId { get; set; }
         public User User { get; set; } = null!;
 
-        public string VehicleType { get; set; } = string.Empty;
+        public VehicleType VehicleType { get; set; }
+        public int VehicleYear { get; set; }
+        public string VehicleImageUrl { get; set; } = string.Empty;
         public string LicenseNumber { get; set; } = string.Empty;
-        public string NIC { get; set; } = string.Empty;
+        public string NicFrontImageUrl { get; set; } = string.Empty;
+        public string NicBackImageUrl { get; set; } = string.Empty;
         public string VehicleRegistrationNumber { get; set; } = string.Empty;
 
         public bool IsApproved { get; set; } = false;

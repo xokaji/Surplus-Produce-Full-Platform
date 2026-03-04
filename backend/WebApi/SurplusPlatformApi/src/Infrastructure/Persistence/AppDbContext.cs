@@ -15,6 +15,7 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
         public DbSet<DeliveryRequest> DeliveryRequests { get; set; } = null!;
         public DbSet<Order> Orders { get; set; } = null!;
         public DbSet<OrderItem> OrderItems { get; set; } = null!;
+        public DbSet<ShopBanner> ShopBanners { get; set; } = null!;
 
         public AppDbContext(DbContextOptions<AppDbContext> options)
             : base(options)
@@ -44,12 +45,34 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasDefaultValue(5d);
 
             modelBuilder.Entity<DriverProfile>()
+                .Property(d => d.VehicleType)
+                .HasConversion(
+                    v => v.ToString(),
+                    v => ParseVehicleType(v)
+                );
+
+            modelBuilder.Entity<DriverProfile>()
                 .Property(d => d.Rating)
                 .HasDefaultValue(0d);
 
             modelBuilder.Entity<DriverProfile>()
                 .Property(d => d.CompletedDeliveriesCount)
                 .HasDefaultValue(0);
+
+            modelBuilder.Entity<ShopBanner>()
+                .Property(b => b.Title)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<ShopBanner>()
+                .Property(b => b.Subtitle)
+                .HasMaxLength(220);
+
+            modelBuilder.Entity<ShopBanner>()
+                .Property(b => b.ImageUrl)
+                .HasMaxLength(600);
+
+            modelBuilder.Entity<ShopBanner>()
+                .HasIndex(b => new { b.IsActive, b.SortOrder });
 
             modelBuilder.Entity<SellerStore>()
                 .HasOne(s => s.User)
@@ -203,6 +226,13 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
             modelBuilder.Entity<OrderItem>()
                 .Property(oi => oi.UnitPrice)
                 .HasColumnType("numeric(18,2)");
+        }
+
+        private static VehicleType ParseVehicleType(string value)
+        {
+            return Enum.TryParse<VehicleType>(value, true, out var parsed)
+                ? parsed
+                : VehicleType.Bike;
         }
     }
 }

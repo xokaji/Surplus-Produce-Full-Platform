@@ -14,5 +14,9 @@ namespace SurplusPlatformApi.src.Application.Interfaces
         Task<DriverProfileResponseDto> ApproveDriverAsync(Guid driverProfileId);
         Task<DriverProfileResponseDto> RejectDriverAsync(Guid driverProfileId);
         Task<DriverProfileResponseDto> SuspendDriverAsync(Guid driverProfileId);
+        Task<IReadOnlyList<ShopBannerResponseDto>> GetShopBannersAsync(bool activeOnly = false);
+        Task<ShopBannerResponseDto> CreateShopBannerAsync(CreateShopBannerRequestDto dto);
+        Task<ShopBannerResponseDto> UpdateShopBannerAsync(Guid id, UpdateShopBannerRequestDto dto);
+        Task DeleteShopBannerAsync(Guid id);
     }
 }

@@ -10,6 +10,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? StoreLogoUrl { get; set; }
         public string StoreDescription { get; set; } = string.Empty;
         public string? StoreBannerImageUrl { get; set; }
+        public string? SellerProfileImageUrl { get; set; }
         public string OwnerFullName { get; set; } = string.Empty;
         public string PhoneNumber { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
