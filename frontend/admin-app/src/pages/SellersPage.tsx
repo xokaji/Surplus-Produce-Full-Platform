@@ -101,6 +101,21 @@ export function SellersPage() {
         columns={[
           { title: 'Store', dataIndex: 'storeName' },
           { title: 'Owner', dataIndex: 'ownerFullName' },
+          {
+            title: 'Profile',
+            render: (_, s) =>
+              s.sellerProfileImageUrl ? (
+                <Image
+                  width={40}
+                  height={40}
+                  src={s.sellerProfileImageUrl}
+                  alt="Seller"
+                  style={{ borderRadius: 20, objectFit: 'cover' }}
+                />
+              ) : (
+                <Tag>None</Tag>
+              ),
+          },
           { title: 'Email', dataIndex: 'email' },
           { title: 'Phone', dataIndex: 'phoneNumber' },
           { title: 'City', dataIndex: 'city' },
@@ -210,6 +225,9 @@ export function SellersPage() {
               </Descriptions.Item>
 
               <Descriptions.Item label="Owner">{selected.ownerFullName}</Descriptions.Item>
+              <Descriptions.Item label="Seller profile image URL">
+                {selected.sellerProfileImageUrl ?? '-'}
+              </Descriptions.Item>
               <Descriptions.Item label="Email">{selected.email}</Descriptions.Item>
               <Descriptions.Item label="Phone">{selected.phoneNumber}</Descriptions.Item>
 
@@ -244,6 +262,13 @@ export function SellersPage() {
 
             {(selected.storeLogoUrl || selected.storeBannerImageUrl) && (
               <Space wrap>
+                {selected.sellerProfileImageUrl && (
+                  <Image
+                    width={120}
+                    src={selected.sellerProfileImageUrl}
+                    alt="Seller profile"
+                  />
+                )}
                 {selected.storeLogoUrl && (
                   <Image
                     width={120}

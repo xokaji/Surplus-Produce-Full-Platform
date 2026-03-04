@@ -6,7 +6,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../core/ui/premium_widgets.dart';
@@ -22,19 +25,28 @@ class DriverHubPage extends ConsumerStatefulWidget {
 
 class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   final _formKey = GlobalKey<FormState>();
-  final _vehicleType = TextEditingController();
+  final _vehicleType = ValueNotifier<DriverVehicleType>(DriverVehicleType.bike);
+  final _vehicleYear = TextEditingController(text: '2020');
   final _licenseNumber = TextEditingController();
-  final _nic = TextEditingController();
   final _vehicleRegistration = TextEditingController();
   final _radiusKm = TextEditingController(text: '5');
+  final _imagePicker = ImagePicker();
+  final _imageUploadService = BackendImageUploadService();
   Timer? _pollTimer;
   StreamSubscription<Position>? _positionStreamSub;
   final MapController _driverMapController = MapController();
 
   double? _currentLat;
   double? _currentLng;
+  String? _vehicleImageUrl;
+  String? _nicFrontImageUrl;
+  String? _nicBackImageUrl;
+  bool _uploadingVehicleImage = false;
+  bool _uploadingNicFront = false;
+  bool _uploadingNicBack = false;
   int _driverTabIndex = 0;
   static const double _driverMapZoom = 15;
+  static const List<DriverVehicleType> _vehicleTypeOptions = DriverVehicleType.values;
 
   @override
   void initState() {
@@ -51,8 +63,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     _pollTimer?.cancel();
     _positionStreamSub?.cancel();
     _vehicleType.dispose();
+    _vehicleYear.dispose();
     _licenseNumber.dispose();
-    _nic.dispose();
     _vehicleRegistration.dispose();
     _radiusKm.dispose();
     super.dispose();
@@ -142,8 +154,75 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     return error.toString();
   }
 
+  Future<ImageSource?> _askImageSource() async {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.of(context).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.of(context).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAndUploadDriverImage({
+    required String purpose,
+    required void Function(String url) onDone,
+    required void Function(bool uploading) setLoading,
+  }) async {
+    final source = await _askImageSource();
+    if (source == null) return;
+
+    final picked = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1800,
+    );
+    if (picked == null) return;
+
+    setLoading(true);
+    try {
+      final url = await _imageUploadService.uploadImage(
+        file: picked,
+        purpose: purpose,
+      );
+      if (!mounted) return;
+      onDone(url);
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack('Image upload failed: ${_errorMessage(e)}');
+    } finally {
+      if (mounted) setLoading(false);
+    }
+  }
+
   Future<void> _submitApply() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_uploadingVehicleImage || _uploadingNicFront || _uploadingNicBack) {
+      _showSnack('Please wait for image uploads to complete.');
+      return;
+    }
+    if (_vehicleImageUrl == null ||
+        _nicFrontImageUrl == null ||
+        _nicBackImageUrl == null) {
+      _showSnack('Vehicle image, NIC front, and NIC back images are required.');
+      return;
+    }
 
     if (_currentLat == null || _currentLng == null) {
       await _captureCurrentLocation();
@@ -151,8 +230,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
 
     final radius = double.tryParse(_radiusKm.text.trim()) ?? 5;
+    final year = int.tryParse(_vehicleYear.text.trim()) ?? 0;
     if (radius < 2 || radius > 5) {
       _showSnack('Delivery radius must be between 2 and 5 km.');
+      return;
+    }
+    if (year < 1990 || year > DateTime.now().year) {
+      _showSnack('Vehicle year must be between 1990 and ${DateTime.now().year}.');
       return;
     }
 
@@ -160,9 +244,12 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       await ref
           .read(driverControllerProvider.notifier)
           .apply(
-            vehicleType: _vehicleType.text.trim(),
+            vehicleType: _vehicleType.value,
+            vehicleYear: year,
+            vehicleImageUrl: _vehicleImageUrl!,
             licenseNumber: _licenseNumber.text.trim(),
-            nic: _nic.text.trim(),
+            nicFrontImageUrl: _nicFrontImageUrl!,
+            nicBackImageUrl: _nicBackImageUrl!,
             vehicleRegistrationNumber: _vehicleRegistration.text.trim(),
             latitude: _currentLat!,
             longitude: _currentLng!,
@@ -272,13 +359,28 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
   }
 
+  void _goBackOrDashboard() {
+    if (Navigator.of(context).canPop()) {
+      context.pop();
+      return;
+    }
+    context.go('/dashboard/buyer');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(driverControllerProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
-      appBar: AppBar(title: const Text('Driver Hub')),
+      appBar: AppBar(
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_outlined),
+          onPressed: _goBackOrDashboard,
+          tooltip: 'Back',
+        ),
+        title: const Text('Driver Hub'),
+      ),
       body: RefreshIndicator(
         onRefresh: () =>
             ref.read(driverControllerProvider.notifier).refreshAll(),
@@ -352,15 +454,45 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             key: _formKey,
             child: Column(
               children: [
+                ValueListenableBuilder<DriverVehicleType>(
+                  valueListenable: _vehicleType,
+                  builder: (context, value, _) {
+                    return DropdownButtonFormField<DriverVehicleType>(
+                      initialValue: value,
+                      decoration: const InputDecoration(
+                        labelText: 'Vehicle Type',
+                        prefixIcon: Icon(Icons.two_wheeler_outlined),
+                      ),
+                      items: _vehicleTypeOptions
+                          .map(
+                            (v) => DropdownMenuItem<DriverVehicleType>(
+                              value: v,
+                              child: Text(v.label),
+                            ),
+                          )
+                          .toList(),
+                      onChanged: (next) {
+                        if (next != null) _vehicleType.value = next;
+                      },
+                    );
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
                 TextFormField(
-                  controller: _vehicleType,
+                  controller: _vehicleYear,
+                  keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Vehicle Type',
-                    prefixIcon: Icon(Icons.two_wheeler_outlined),
+                    labelText: 'Vehicle Year',
+                    prefixIcon: Icon(Icons.calendar_today_outlined),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Vehicle type is required'
-                      : null,
+                  validator: (v) {
+                    final parsed = int.tryParse((v ?? '').trim());
+                    if (parsed == null) return 'Vehicle year is required';
+                    if (parsed < 1990 || parsed > DateTime.now().year) {
+                      return 'Enter a year between 1990 and ${DateTime.now().year}';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -374,15 +506,49 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       : null,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                TextFormField(
-                  controller: _nic,
-                  decoration: const InputDecoration(
-                    labelText: 'NIC',
-                    prefixIcon: Icon(Icons.credit_card_outlined),
+                _ImageUploadField(
+                  label: 'Vehicle Image',
+                  imageUrl: _vehicleImageUrl,
+                  loading: _uploadingVehicleImage,
+                  onPick: () => _pickAndUploadDriverImage(
+                    purpose: BackendUploadPurpose.driverVehicle,
+                    onDone: (url) => setState(() => _vehicleImageUrl = url),
+                    setLoading: (loading) =>
+                        setState(() => _uploadingVehicleImage = loading),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'NIC is required'
-                      : null,
+                  onRemove: _vehicleImageUrl == null
+                      ? null
+                      : () => setState(() => _vehicleImageUrl = null),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                _ImageUploadField(
+                  label: 'NIC Front Image',
+                  imageUrl: _nicFrontImageUrl,
+                  loading: _uploadingNicFront,
+                  onPick: () => _pickAndUploadDriverImage(
+                    purpose: BackendUploadPurpose.driverNicFront,
+                    onDone: (url) => setState(() => _nicFrontImageUrl = url),
+                    setLoading: (loading) =>
+                        setState(() => _uploadingNicFront = loading),
+                  ),
+                  onRemove: _nicFrontImageUrl == null
+                      ? null
+                      : () => setState(() => _nicFrontImageUrl = null),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                _ImageUploadField(
+                  label: 'NIC Back Image',
+                  imageUrl: _nicBackImageUrl,
+                  loading: _uploadingNicBack,
+                  onPick: () => _pickAndUploadDriverImage(
+                    purpose: BackendUploadPurpose.driverNicBack,
+                    onDone: (url) => setState(() => _nicBackImageUrl = url),
+                    setLoading: (loading) =>
+                        setState(() => _uploadingNicBack = loading),
+                  ),
+                  onRemove: _nicBackImageUrl == null
+                      ? null
+                      : () => setState(() => _nicBackImageUrl = null),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -841,17 +1007,30 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             children: [
               Row(
                 children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: const Color(0xFFDDEEE2),
-                    child: Text(
-                      'D',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        color: const Color(0xFF1F7A4D),
-                      ),
-                    ),
-                  ),
+                            CircleAvatar(
+                              radius: 28,
+                              backgroundColor: const Color(0xFFDDEEE2),
+                              backgroundImage:
+                                  (profile.applicantProfileImageUrl ?? '')
+                                          .trim()
+                                          .isEmpty
+                                      ? null
+                                      : NetworkImage(
+                                          profile.applicantProfileImageUrl!.trim(),
+                                        ),
+                              child:
+                                  (profile.applicantProfileImageUrl ?? '')
+                                          .trim()
+                                          .isNotEmpty
+                                      ? null
+                                      : Text(
+                                          _initials(profile.applicantName, fallback: 'D'),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFF1F7A4D),
+                                          ),
+                                        ),
+                            ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -877,7 +1056,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              _profileLine(Icons.two_wheeler_outlined, profile.vehicleType),
+              _profileLine(Icons.two_wheeler_outlined, profile.vehicleType.label),
+              const SizedBox(height: 8),
+              _profileLine(Icons.calendar_today_outlined, '${profile.vehicleYear}'),
               const SizedBox(height: 8),
               _profileLine(
                 Icons.directions_car_outlined,
@@ -885,8 +1066,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               ),
               const SizedBox(height: 8),
               _profileLine(Icons.badge_outlined, profile.licenseNumber),
-              const SizedBox(height: 8),
-              _profileLine(Icons.credit_card_outlined, profile.nic),
             ],
           ),
         ),
@@ -1111,6 +1290,76 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   }
 }
 
+class _ImageUploadField extends StatelessWidget {
+  const _ImageUploadField({
+    required this.label,
+    required this.imageUrl,
+    required this.loading,
+    required this.onPick,
+    this.onRemove,
+  });
+
+  final String label;
+  final String? imageUrl;
+  final bool loading;
+  final VoidCallback onPick;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 6),
+        InkWell(
+          onTap: loading ? null : onPick,
+          borderRadius: BorderRadius.circular(12),
+          child: Ink(
+            height: 110,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFCBD5E1)),
+              color: const Color(0xFFF8FAFC),
+            ),
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : imageUrl == null
+                    ? const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_a_photo_outlined),
+                            SizedBox(height: 6),
+                            Text('Tap to upload'),
+                          ],
+                        ),
+                      )
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(imageUrl!, fit: BoxFit.cover),
+                          ),
+                          if (onRemove != null)
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: IconButton.filledTonal(
+                                onPressed: onRemove,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ),
+                        ],
+                      ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _StatusChip extends StatelessWidget {
   const _StatusChip({required this.label, required this.color});
 
@@ -1131,6 +1380,15 @@ class _StatusChip extends StatelessWidget {
       ),
     );
   }
+}
+
+String _initials(String name, {required String fallback}) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return fallback;
+  final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return fallback;
+  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
 class _ItemPill extends StatelessWidget {

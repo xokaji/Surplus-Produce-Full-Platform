@@ -1,5 +1,11 @@
 import { apiClient } from './client'
-import type { ApiUser, DriverProfile } from './types'
+import type {
+  ApiUser,
+  DriverProfile,
+  DriverVehicleType,
+  ShopBanner,
+  UpsertShopBannerRequest,
+} from './types'
 
 export async function getAllUsers(idToken: string): Promise<ApiUser[]> {
   const res = await apiClient(idToken).get<ApiUser[]>('/admin')
@@ -34,14 +40,48 @@ export async function suspendDriver(idToken: string, id: string): Promise<Driver
   return normalizeDriverProfile(res.data)
 }
 
+export async function getShopBanners(idToken: string): Promise<ShopBanner[]> {
+  const res = await apiClient(idToken).get<ShopBanner[]>('/admin/shop-banners')
+  return (res.data ?? []).map(normalizeShopBanner)
+}
+
+export async function createShopBanner(
+  idToken: string,
+  req: UpsertShopBannerRequest,
+): Promise<ShopBanner> {
+  const res = await apiClient(idToken).post<ShopBanner>('/admin/shop-banners', req)
+  return normalizeShopBanner(res.data)
+}
+
+export async function updateShopBanner(
+  idToken: string,
+  id: string,
+  req: UpsertShopBannerRequest,
+): Promise<ShopBanner> {
+  const res = await apiClient(idToken).put<ShopBanner>(`/admin/shop-banners/${id}`, req)
+  return normalizeShopBanner(res.data)
+}
+
+export async function deleteShopBanner(idToken: string, id: string): Promise<void> {
+  await apiClient(idToken).delete(`/admin/shop-banners/${id}`)
+}
+
 function normalizeDriverProfile(raw: unknown): DriverProfile {
   const row = (raw ?? {}) as Record<string, unknown>
   return {
     id: String(row.id ?? ''),
     userId: String(row.userId ?? ''),
-    vehicleType: String(row.vehicleType ?? ''),
+    applicantName: String(row.applicantName ?? ''),
+    applicantEmail: String(row.applicantEmail ?? ''),
+    applicantPhone: String(row.applicantPhone ?? ''),
+    applicantProfileImageUrl:
+      row.applicantProfileImageUrl == null ? null : String(row.applicantProfileImageUrl),
+    vehicleType: normalizeDriverVehicleType(row.vehicleType),
+    vehicleYear: Number(row.vehicleYear ?? 0),
+    vehicleImageUrl: String(row.vehicleImageUrl ?? ''),
     licenseNumber: String(row.licenseNumber ?? ''),
-    nic: String(row.nic ?? row.NIC ?? ''),
+    nicFrontImageUrl: String(row.nicFrontImageUrl ?? ''),
+    nicBackImageUrl: String(row.nicBackImageUrl ?? ''),
     vehicleRegistrationNumber: String(row.vehicleRegistrationNumber ?? ''),
     isApproved: Boolean(row.isApproved),
     isAvailable: Boolean(row.isAvailable),
@@ -51,5 +91,34 @@ function normalizeDriverProfile(raw: unknown): DriverProfile {
     rating: Number(row.rating ?? 0),
     completedDeliveriesCount: Number(row.completedDeliveriesCount ?? 0),
     createdAt: String(row.createdAt ?? ''),
+  }
+}
+
+function normalizeDriverVehicleType(value: unknown): DriverVehicleType {
+  const raw = String(value ?? '').trim().toLowerCase()
+  switch (raw) {
+    case 'bicycle':
+      return 'Bicycle'
+    case 'car':
+      return 'Car'
+    case 'van':
+      return 'Van'
+    case 'bike':
+    default:
+      return 'Bike'
+  }
+}
+
+function normalizeShopBanner(raw: unknown): ShopBanner {
+  const row = (raw ?? {}) as Record<string, unknown>
+  return {
+    id: String(row.id ?? ''),
+    title: String(row.title ?? ''),
+    subtitle: String(row.subtitle ?? ''),
+    imageUrl: String(row.imageUrl ?? ''),
+    sortOrder: Number(row.sortOrder ?? 0),
+    isActive: Boolean(row.isActive),
+    createdAt: String(row.createdAt ?? ''),
+    updatedAt: String(row.updatedAt ?? ''),
   }
 }

@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart';
 
 import 'dart:async';
 
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
@@ -192,7 +193,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
-      appBar: AppBar(title: const Text('Checkout')),
+      appBar: AppBar(
+        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        title: const Text('Checkout'),
+      ),
       bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
       body: AnimatedBuilder(
         animation: store,

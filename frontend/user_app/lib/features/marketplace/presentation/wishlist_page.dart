@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
@@ -9,7 +11,10 @@ class WishlistPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Wishlist')),
+      appBar: AppBar(
+        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        title: const Text('Wishlist'),
+      ),
       backgroundColor: const Color(0xFFF6FAF7),
       body: const WishlistView(),
     );

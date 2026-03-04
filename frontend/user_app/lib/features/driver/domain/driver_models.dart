@@ -43,13 +43,46 @@ enum DriverDeliveryStatus {
   }
 }
 
+enum DriverVehicleType {
+  bicycle('Bicycle'),
+  bike('Bike'),
+  car('Car'),
+  van('Van');
+
+  const DriverVehicleType(this.apiValue);
+  final String apiValue;
+
+  String get label => apiValue;
+
+  static DriverVehicleType fromJson(dynamic value) {
+    if (value is String) {
+      final normalized = value.trim().toLowerCase();
+      for (final type in DriverVehicleType.values) {
+        if (type.apiValue.toLowerCase() == normalized) return type;
+      }
+    }
+    if (value is num) {
+      final i = value.toInt();
+      if (i >= 0 && i < DriverVehicleType.values.length) {
+        return DriverVehicleType.values[i];
+      }
+    }
+    return DriverVehicleType.bike;
+  }
+}
+
 class DriverProfile {
   const DriverProfile({
     required this.id,
     required this.userId,
+    required this.applicantName,
+    required this.applicantProfileImageUrl,
     required this.vehicleType,
+    required this.vehicleYear,
+    required this.vehicleImageUrl,
     required this.licenseNumber,
-    required this.nic,
+    required this.nicFrontImageUrl,
+    required this.nicBackImageUrl,
     required this.vehicleRegistrationNumber,
     required this.isApproved,
     required this.isAvailable,
@@ -63,9 +96,14 @@ class DriverProfile {
 
   final String id;
   final String userId;
-  final String vehicleType;
+  final String applicantName;
+  final String? applicantProfileImageUrl;
+  final DriverVehicleType vehicleType;
+  final int vehicleYear;
+  final String vehicleImageUrl;
   final String licenseNumber;
-  final String nic;
+  final String nicFrontImageUrl;
+  final String nicBackImageUrl;
   final String vehicleRegistrationNumber;
   final bool isApproved;
   final bool isAvailable;
@@ -80,9 +118,14 @@ class DriverProfile {
     return DriverProfile(
       id: _string(json, const ['id']),
       userId: _string(json, const ['userId']),
-      vehicleType: _string(json, const ['vehicleType']),
+      applicantName: _string(json, const ['applicantName']),
+      applicantProfileImageUrl: _nullableString(json, const ['applicantProfileImageUrl']),
+      vehicleType: DriverVehicleType.fromJson(_first(json, const ['vehicleType'])),
+      vehicleYear: _int(json, const ['vehicleYear']),
+      vehicleImageUrl: _string(json, const ['vehicleImageUrl']),
       licenseNumber: _string(json, const ['licenseNumber']),
-      nic: _string(json, const ['nic', 'NIC']),
+      nicFrontImageUrl: _string(json, const ['nicFrontImageUrl']),
+      nicBackImageUrl: _string(json, const ['nicBackImageUrl']),
       vehicleRegistrationNumber: _string(json, const [
         'vehicleRegistrationNumber',
       ]),

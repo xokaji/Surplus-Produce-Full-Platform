@@ -287,7 +287,7 @@ class _ProfileTabState extends State<ProfileTab> {
             ],
             const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
-              onPressed: () => context.go('/profile/buyer'),
+              onPressed: () => context.push('/profile/buyer'),
               icon: const Icon(Icons.person_outline),
               label: const Text('Open Detailed Profile'),
             ),

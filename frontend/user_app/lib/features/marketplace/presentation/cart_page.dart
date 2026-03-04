@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
@@ -14,7 +15,10 @@ class CartPage extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
-      appBar: AppBar(title: const Text('My Cart')),
+      appBar: AppBar(
+        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        title: const Text('My Cart'),
+      ),
       bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
       body: AnimatedBuilder(
         animation: store,

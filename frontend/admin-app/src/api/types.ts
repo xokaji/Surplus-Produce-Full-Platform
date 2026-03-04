@@ -8,6 +8,7 @@ export type ApiUser = {
   city: string
   country: string
   postalCode: string
+  profileImageUrl?: string | null
   profileCompleted: boolean
   isSuspended: boolean
   lastActiveMode: number
@@ -24,6 +25,7 @@ export type SellerStore = {
   storeLogoUrl?: string | null
   storeDescription: string
   storeBannerImageUrl?: string | null
+  sellerProfileImageUrl?: string | null
   ownerFullName: string
   phoneNumber: string
   email: string
@@ -94,9 +96,16 @@ export type Review = {
 export type DriverProfile = {
   id: string
   userId: string
-  vehicleType: string
+  applicantName: string
+  applicantEmail: string
+  applicantPhone: string
+  applicantProfileImageUrl?: string | null
+  vehicleType: DriverVehicleType
+  vehicleYear: number
+  vehicleImageUrl: string
   licenseNumber: string
-  nic: string
+  nicFrontImageUrl: string
+  nicBackImageUrl: string
   vehicleRegistrationNumber: string
   isApproved: boolean
   isAvailable: boolean
@@ -106,4 +115,25 @@ export type DriverProfile = {
   rating: number
   completedDeliveriesCount: number
   createdAt: string
+}
+
+export type DriverVehicleType = 'Bicycle' | 'Bike' | 'Car' | 'Van'
+
+export type ShopBanner = {
+  id: string
+  title: string
+  subtitle: string
+  imageUrl: string
+  sortOrder: number
+  isActive: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export type UpsertShopBannerRequest = {
+  title: string
+  subtitle: string
+  imageUrl: string
+  sortOrder: number
+  isActive: boolean
 }

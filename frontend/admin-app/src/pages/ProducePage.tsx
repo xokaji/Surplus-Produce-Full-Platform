@@ -20,6 +20,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthContext'
 import { deleteProduce, getAllProduce, updateProduce } from '../api/produce'
+import { uploadImage } from '../api/uploads'
 import type {
   Produce,
   ProduceCategory,
@@ -80,6 +81,7 @@ export function ProducePage() {
 
   const [editing, setEditing] = useState<Produce | null>(null)
   const [selected, setSelected] = useState<Produce | null>(null)
+  const [uploadingMainImage, setUploadingMainImage] = useState(false)
   const [form] = Form.useForm<UpdateProduceRequest & { galleryCsv?: string }>()
 
   const data = useMemo(() => produceQuery.data ?? [], [produceQuery.data])
@@ -101,6 +103,22 @@ export function ProducePage() {
       visibilityStatus: p.visibilityStatus,
       galleryCsv: (p.galleryImageUrls ?? []).join(', '),
     })
+  }
+
+  const onPickMainImage = async (file?: File) => {
+    if (!file || !editing) return
+    setUploadingMainImage(true)
+    try {
+      const url = await uploadImage(idToken, file, 'product')
+      form.setFieldValue('mainImageUrl', url)
+      message.success('Main image uploaded')
+    } catch (error) {
+      const msg =
+        error instanceof Error ? error.message : 'Failed to upload main image'
+      message.error(msg)
+    } finally {
+      setUploadingMainImage(false)
+    }
   }
 
   return (
@@ -362,6 +380,23 @@ export function ProducePage() {
             rules={[{ required: true }]}
           >
             <Input />
+          </Form.Item>
+          <Form.Item label="Upload main image">
+            <input
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+              onChange={(e) => {
+                const next = e.target.files?.[0]
+                void onPickMainImage(next)
+                e.currentTarget.value = ''
+              }}
+              disabled={uploadingMainImage}
+            />
+            {uploadingMainImage ? (
+              <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
+                Uploading...
+              </Typography.Text>
+            ) : null}
           </Form.Item>
           <Form.Item
             name="galleryCsv"

@@ -8,6 +8,7 @@ import { ProducePage } from '../pages/ProducePage'
 import { SellersPage } from '../pages/SellersPage'
 import { ReviewsPage } from '../pages/ReviewsPage'
 import { DriversPage } from '../pages/DriversPage'
+import { ShopBannersPage } from '../pages/ShopBannersPage'
 
 export function AppRouter() {
   return (
@@ -28,6 +29,7 @@ export function AppRouter() {
         <Route path="sellers" element={<SellersPage />} />
         <Route path="drivers" element={<DriversPage />} />
         <Route path="reviews" element={<ReviewsPage />} />
+        <Route path="shop-banners" element={<ShopBannersPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

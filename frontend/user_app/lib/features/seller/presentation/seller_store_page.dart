@@ -8,7 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
-import '../../../core/services/firebase_image_upload_service.dart';
+import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/services/token_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
@@ -59,7 +59,7 @@ class _SellerStorePageState extends State<SellerStorePage> {
   final _storeDescriptionController = TextEditingController();
   final _phoneNumberController = TextEditingController();
   final _imagePicker = ImagePicker();
-  final _imageUploadService = FirebaseImageUploadService();
+  final _imageUploadService = BackendImageUploadService();
   final _userRepository = UserRepository();
   final _sellerRepository = SellerRepository();
   String? _storeLogoUrl;
@@ -118,6 +118,14 @@ class _SellerStorePageState extends State<SellerStorePage> {
         setState(() => _checkingExistingStore = false);
       }
     }
+  }
+
+  void _goBackOrDashboard() {
+    if (Navigator.of(context).canPop()) {
+      context.pop();
+      return;
+    }
+    context.go('/dashboard/buyer');
   }
 
   String? _required(String? value, String field) {
@@ -203,7 +211,9 @@ class _SellerStorePageState extends State<SellerStorePage> {
     try {
       final url = await _imageUploadService.uploadImage(
         file: picked,
-        directory: logo ? 'seller_store/logo' : 'seller_store/banner',
+        purpose: logo
+            ? BackendUploadPurpose.sellerLogo
+            : BackendUploadPurpose.sellerBanner,
       );
 
       if (!mounted) return;
@@ -282,6 +292,15 @@ class _SellerStorePageState extends State<SellerStorePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton.filledTonal(
+                  onPressed: _goBackOrDashboard,
+                  icon: const Icon(Icons.arrow_back_outlined),
+                  tooltip: 'Back',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 'Store Information',
                 style: theme.textTheme.headlineSmall?.copyWith(
@@ -663,6 +682,14 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
     }
   }
 
+  void _goBackOrDashboard() {
+    if (Navigator.of(context).canPop()) {
+      context.pop();
+      return;
+    }
+    context.go('/dashboard/buyer');
+  }
+
   @override
   void dispose() {
     _streetAddressController.dispose();
@@ -710,6 +737,15 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton.filledTonal(
+                  onPressed: _creating ? null : _goBackOrDashboard,
+                  icon: const Icon(Icons.arrow_back_outlined),
+                  tooltip: 'Back',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 'Business Address & Documents',
                 style: theme.textTheme.headlineSmall?.copyWith(

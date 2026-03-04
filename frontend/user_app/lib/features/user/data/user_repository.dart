@@ -121,18 +121,26 @@ class UserRepository {
     required String city,
     required String country,
     required String postalCode,
+    String? profileImageUrl,
   }) async {
+    final payload = <String, dynamic>{
+      'name': name,
+      'phone': phone,
+      'addressLine1': addressLine1,
+      'city': city,
+      'country': country,
+      'postalCode': postalCode,
+      'profileImageUrl': profileImageUrl,
+    };
+
+    final trimmedEmail = email.trim();
+    if (trimmedEmail.isNotEmpty) {
+      payload['email'] = trimmedEmail;
+    }
+
     final response = await _dio.put(
       '/users/profile',
-      data: {
-        'name': name,
-        'email': email,
-        'phone': phone,
-        'addressLine1': addressLine1,
-        'city': city,
-        'country': country,
-        'postalCode': postalCode,
-      },
+      data: payload,
     );
     return Map<String, dynamic>.from(response.data as Map);
   }

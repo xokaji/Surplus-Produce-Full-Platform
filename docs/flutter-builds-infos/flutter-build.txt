@@ -23,3 +23,10 @@ Command format stays the same:
 
 flutter run --dart-define=API_BASE_URL=http://<PC_IP_ON_HOTSPOT>:5200/api
 Main risk: some hotspot/firewall settings block device-to-device traffic. If blocked, app cannot reach PC backend. If needed, allow port 5200 in Windows Firewall and keep backend bound to 0.0.0.0 (already done).
+
+-------------------------------
+
+
+flutter run --dart-define=API_BASE_URL=http://<PC_IP>:5200/api
+
+flutter build apk --dart-define=API_BASE_URL=http://<PC_IP>:5200/api

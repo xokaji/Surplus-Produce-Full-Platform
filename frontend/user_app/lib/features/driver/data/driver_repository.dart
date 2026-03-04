@@ -8,9 +8,12 @@ class DriverRepository {
   final Dio _dio;
 
   Future<void> apply({
-    required String vehicleType,
+    required DriverVehicleType vehicleType,
+    required int vehicleYear,
+    required String vehicleImageUrl,
     required String licenseNumber,
-    required String nic,
+    required String nicFrontImageUrl,
+    required String nicBackImageUrl,
     required String vehicleRegistrationNumber,
     required double latitude,
     required double longitude,
@@ -19,9 +22,12 @@ class DriverRepository {
     await _dio.post(
       '/driver/apply',
       data: {
-        'vehicleType': vehicleType,
+        'vehicleType': vehicleType.apiValue,
+        'vehicleYear': vehicleYear,
+        'vehicleImageUrl': vehicleImageUrl,
         'licenseNumber': licenseNumber,
-        'nic': nic,
+        'nicFrontImageUrl': nicFrontImageUrl,
+        'nicBackImageUrl': nicBackImageUrl,
         'vehicleRegistrationNumber': vehicleRegistrationNumber,
         'currentLatitude': latitude,
         'currentLongitude': longitude,

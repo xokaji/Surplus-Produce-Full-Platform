@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../../../../core/services/firebase_image_upload_service.dart';
+import '../../../../../core/services/backend_image_upload_service.dart';
 import '../../../../../core/ui/app_spacing.dart';
 
 class AddProductSheet extends StatefulWidget {
@@ -26,7 +26,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
   final _price = TextEditingController();
   final _stock = TextEditingController(text: '10');
   final _imagePicker = ImagePicker();
-  final _imageUploadService = FirebaseImageUploadService();
+  final _imageUploadService = BackendImageUploadService();
 
   int _category = 0;
   String? _subType;
@@ -35,6 +35,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
   DateTime? _expiryDate;
   DateTime? _harvestDate;
   String? _mainImageUrl;
+  String? _mainImageUploadError;
   bool _uploadingMainImage = false;
   bool _optimizingPrice = false;
   bool _showAiSuggestion = false;
@@ -107,9 +108,18 @@ class _AddProductSheetState extends State<AddProductSheet> {
       );
       return;
     }
-    if (_mainImageUrl == null || _mainImageUrl!.trim().isEmpty) {
+    if (_uploadingMainImage) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Upload at least one product image')),
+        const SnackBar(content: Text('Please wait until image upload is completed')),
+      );
+      return;
+    }
+    if (_mainImageUrl == null || _mainImageUrl!.trim().isEmpty) {
+      final message = _mainImageUploadError == null
+          ? 'Upload at least one product image'
+          : 'Main image upload failed. $_mainImageUploadError';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
       );
       return;
     }
@@ -220,16 +230,27 @@ class _AddProductSheetState extends State<AddProductSheet> {
     );
     if (picked == null) return;
 
-    setState(() => _uploadingMainImage = true);
+    setState(() {
+      _uploadingMainImage = true;
+      _mainImageUploadError = null;
+    });
     try {
       final url = await _imageUploadService.uploadImage(
         file: picked,
-        directory: 'produce/main',
+        purpose: BackendUploadPurpose.product,
       );
       if (!mounted) return;
-      setState(() => _mainImageUrl = url);
+      setState(() {
+        _mainImageUrl = url;
+        _mainImageUploadError = null;
+      });
     } catch (e) {
       if (!mounted) return;
+      final errorText = e.toString().replaceFirst('Exception: ', '').trim();
+      setState(() {
+        _mainImageUrl = null;
+        _mainImageUploadError = errorText;
+      });
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Main image upload failed: $e')));
@@ -368,7 +389,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                       ),
                       Expanded(
                         child: Text(
-                          'Add New Product',
+                          'New Product',
                           style: theme.textTheme.titleLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                           ),
@@ -550,7 +571,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                 ],
                 const SizedBox(height: AppSpacing.lg),
                 FilledButton.icon(
-                  onPressed: _submitting ? null : _submit,
+                  onPressed: (_submitting || _uploadingMainImage) ? null : _submit,
                   icon: _submitting
                       ? const SizedBox(
                           height: 18,

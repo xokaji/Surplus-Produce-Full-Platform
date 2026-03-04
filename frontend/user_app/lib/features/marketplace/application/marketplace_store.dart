@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/marketplace_repository.dart';
 import '../domain/marketplace_product.dart';
+import '../domain/marketplace_shop_banner.dart';
 
 class MarketplaceStore extends ChangeNotifier {
   MarketplaceStore._({MarketplaceRepository? repository})
@@ -13,6 +14,7 @@ class MarketplaceStore extends ChangeNotifier {
   final MarketplaceRepository _repository;
 
   List<MarketplaceProduct> _products = const [];
+  List<MarketplaceShopBanner> _shopBanners = const [];
   bool _isLoading = false;
   String? _errorMessage;
   String? _locationMessage;
@@ -29,6 +31,7 @@ class MarketplaceStore extends ChangeNotifier {
   final Set<String> _wishlistProductIds = {};
 
   List<MarketplaceProduct> get products => _products;
+  List<MarketplaceShopBanner> get shopBanners => _shopBanners;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -149,6 +152,13 @@ class MarketplaceStore extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
+
+    try {
+      final banners = await _repository.getShopBanners();
+      _shopBanners = banners;
+    } catch (_) {
+      // Keep existing/fallback banners if banner API fails.
+    }
 
     try {
       final next = hasUserLocation

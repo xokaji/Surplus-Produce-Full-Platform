@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../core/network/dio_client.dart';
 import '../domain/marketplace_product.dart';
 import '../domain/marketplace_order.dart';
+import '../domain/marketplace_shop_banner.dart';
 
 class MarketplaceRepository {
   MarketplaceRepository({Dio? dio}) : _dio = dio ?? DioClient.instance;
@@ -91,6 +92,28 @@ class MarketplaceRepository {
 
   Future<void> switchOrderToPickup(String orderId) async {
     await _dio.put('/orders/$orderId/switch-to-pickup');
+  }
+
+  Future<List<MarketplaceShopBanner>> getShopBanners() async {
+    final response = await _dio.get('/marketplace/shop-banners');
+    final rows = _extractList(response.data);
+    final baseUri = Uri.parse(DioClient.apiBaseUrl);
+    return rows
+        .map(
+          (row) => MarketplaceShopBanner(
+            id: (_first(row, const ['id']) ?? '').toString(),
+            title: (_first(row, const ['title']) ?? '').toString(),
+            subtitle: (_first(row, const ['subtitle']) ?? '').toString(),
+            imageUrl: _resolveImageUrl(
+              (_first(row, const ['imageUrl']) ?? '').toString(),
+              baseUri,
+            ),
+            sortOrder: _int(_first(row, const ['sortOrder'])),
+          ),
+        )
+        .where((b) => b.imageUrl.trim().isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
   }
 
   List<Map<String, dynamic>> _extractList(dynamic data) {
@@ -292,6 +315,20 @@ class MarketplaceRepository {
     if (value is num) return value.toInt();
     if (value is String) return int.tryParse(value) ?? 0;
     return 0;
+  }
+
+  String _resolveImageUrl(String raw, Uri baseUri) {
+    final value = raw.trim();
+    if (value.isEmpty) return '';
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return value;
+    }
+
+    final path = value.startsWith('/') ? value : '/$value';
+    final hostWithPort = baseUri.hasPort
+        ? '${baseUri.host}:${baseUri.port}'
+        : baseUri.host;
+    return '${baseUri.scheme}://$hostWithPort$path';
   }
 
   bool _bool(dynamic value) {

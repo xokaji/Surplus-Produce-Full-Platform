@@ -1,7 +1,9 @@
 import {
+  Alert,
   Button,
   Descriptions,
   Drawer,
+  Image,
   Popconfirm,
   Space,
   Table,
@@ -81,8 +83,11 @@ export function DriversPage() {
           onClick: () => setSelected(row),
         })}
         columns={[
+          { title: 'Applicant', dataIndex: 'applicantName' },
+          { title: 'Email', dataIndex: 'applicantEmail' },
+          { title: 'Phone', dataIndex: 'applicantPhone' },
           { title: 'Vehicle', dataIndex: 'vehicleType' },
-          { title: 'NIC', dataIndex: 'nic' },
+          { title: 'Year', dataIndex: 'vehicleYear' },
           { title: 'License', dataIndex: 'licenseNumber' },
           {
             title: 'Radius (km)',
@@ -135,6 +140,15 @@ export function DriversPage() {
           },
         ]}
       />
+      {query.isError && (
+        <Alert
+          style={{ marginTop: 12 }}
+          type="error"
+          showIcon
+          message="Failed to load drivers"
+          description={query.error instanceof Error ? query.error.message : 'Unknown error'}
+        />
+      )}
 
       <Drawer
         title="Driver profile details"
@@ -159,11 +173,32 @@ export function DriversPage() {
           <Descriptions bordered size="small" column={1}>
             <Descriptions.Item label="ID">{selected.id}</Descriptions.Item>
             <Descriptions.Item label="User ID">{selected.userId}</Descriptions.Item>
+            <Descriptions.Item label="Applicant name">
+              {selected.applicantName || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Applicant email">
+              {selected.applicantEmail || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Applicant phone">
+              {selected.applicantPhone || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="Applicant profile image URL">
+              {selected.applicantProfileImageUrl || '-'}
+            </Descriptions.Item>
             <Descriptions.Item label="Vehicle type">{selected.vehicleType}</Descriptions.Item>
+            <Descriptions.Item label="Vehicle year">{selected.vehicleYear}</Descriptions.Item>
             <Descriptions.Item label="License">{selected.licenseNumber}</Descriptions.Item>
-            <Descriptions.Item label="NIC">{selected.nic}</Descriptions.Item>
             <Descriptions.Item label="Registration">
               {selected.vehicleRegistrationNumber}
+            </Descriptions.Item>
+            <Descriptions.Item label="Vehicle image URL">
+              {selected.vehicleImageUrl || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="NIC front image URL">
+              {selected.nicFrontImageUrl || '-'}
+            </Descriptions.Item>
+            <Descriptions.Item label="NIC back image URL">
+              {selected.nicBackImageUrl || '-'}
             </Descriptions.Item>
             <Descriptions.Item label="Approved">
               {selected.isApproved ? 'Yes' : 'No'}
@@ -188,6 +223,22 @@ export function DriversPage() {
               {new Date(selected.createdAt).toLocaleString()}
             </Descriptions.Item>
           </Descriptions>
+        ) : null}
+        {selected ? (
+          <Space wrap style={{ marginTop: 16 }}>
+            {selected.applicantProfileImageUrl ? (
+              <Image width={220} src={selected.applicantProfileImageUrl} alt="Applicant Profile" />
+            ) : null}
+            {selected.vehicleImageUrl ? (
+              <Image width={220} src={selected.vehicleImageUrl} alt="Vehicle" />
+            ) : null}
+            {selected.nicFrontImageUrl ? (
+              <Image width={220} src={selected.nicFrontImageUrl} alt="NIC Front" />
+            ) : null}
+            {selected.nicBackImageUrl ? (
+              <Image width={220} src={selected.nicBackImageUrl} alt="NIC Back" />
+            ) : null}
+          </Space>
         ) : null}
       </Drawer>
     </div>

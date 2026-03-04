@@ -63,6 +63,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
 
   String? _storeLogoUrl() {
     final url = _string([
+      'sellerProfileImageUrl',
       'storeLogoUrl',
       'logoUrl',
       'imageUrl',
@@ -198,9 +199,12 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
                                   ? null
                                   : NetworkImage(_storeLogoUrl()!),
                               child: _storeLogoUrl() == null
-                                  ? const Icon(
-                                      Icons.storefront_outlined,
-                                      color: Color(0xFF1F7A4D),
+                                  ? Text(
+                                      _initials(_storeName(), fallback: 'S'),
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF1F7A4D),
+                                      ),
                                     )
                                   : null,
                             ),
@@ -285,13 +289,13 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
             ),
             const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
-              onPressed: () => context.go('/profile/seller'),
+              onPressed: () => context.push('/profile/seller'),
               icon: const Icon(Icons.storefront_outlined),
               label: const Text('Open Seller Profile'),
             ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
-              onPressed: () => context.go('/driver'),
+              onPressed: () => context.push('/driver'),
               icon: const Icon(Icons.delivery_dining_outlined),
               label: const Text('Open Driver Hub'),
             ),
@@ -350,4 +354,13 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
       ),
     );
   }
+}
+
+String _initials(String name, {required String fallback}) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return fallback;
+  final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return fallback;
+  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
 }

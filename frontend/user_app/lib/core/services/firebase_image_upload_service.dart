@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -29,10 +30,38 @@ class FirebaseImageUploadService {
     final fileName = '$now-$suffix.$ext';
     final path = '$directory/${currentUser.uid}/$fileName';
 
-    final bytes = await file.readAsBytes();
-    final metadata = SettableMetadata(contentType: _contentType(ext));
-    final task = await _storage.ref(path).putData(bytes, metadata);
-    return task.ref.getDownloadURL();
+    try {
+      final bytes = await file.readAsBytes().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw TimeoutException('Reading image file timed out.'),
+      );
+      final metadata = SettableMetadata(contentType: _contentType(ext));
+      final uploadTask = _storage.ref(path).putData(bytes, metadata);
+      final snapshot = await uploadTask.timeout(
+        const Duration(seconds: 45),
+        onTimeout: () {
+          uploadTask.cancel();
+          throw TimeoutException('Image upload timed out.');
+        },
+      );
+
+      return await snapshot.ref.getDownloadURL().timeout(
+        const Duration(seconds: 20),
+        onTimeout: () =>
+            throw TimeoutException('Fetching uploaded image URL timed out.'),
+      );
+    } on FirebaseException catch (e) {
+      final message = e.message?.trim();
+      throw Exception(
+        message == null || message.isEmpty
+            ? 'Firebase storage error (${e.code}).'
+            : 'Firebase storage error (${e.code}): $message',
+      );
+    } on TimeoutException catch (e) {
+      throw Exception(
+        '${e.message} Check internet connection and Firebase Storage rules.',
+      );
+    }
   }
 
   String _extension(String source) {

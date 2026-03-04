@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'dart:math' as math;
 
+import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
@@ -228,7 +229,10 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
-      appBar: AppBar(title: const Text('Product Details')),
+      appBar: AppBar(
+        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        title: const Text('Product Details'),
+      ),
       bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
       body: FutureBuilder<MarketplaceProduct>(
         future: _future,

@@ -2,6 +2,7 @@ import {
   Button,
   Descriptions,
   Drawer,
+  Image,
   Popconfirm,
   Space,
   Table,
@@ -155,33 +156,45 @@ export function UsersPage() {
         }
       >
         {selected ? (
-          <Descriptions bordered size="small" column={1}>
-            <Descriptions.Item label="ID">{selected.id}</Descriptions.Item>
-            <Descriptions.Item label="Firebase UID">
-              {selected.firebaseUid}
-            </Descriptions.Item>
-            <Descriptions.Item label="Name">{selected.name}</Descriptions.Item>
-            <Descriptions.Item label="Email">{selected.email}</Descriptions.Item>
-            <Descriptions.Item label="Phone">{selected.phone}</Descriptions.Item>
-            <Descriptions.Item label="Address">
-              {selected.addressLine1}
-            </Descriptions.Item>
-            <Descriptions.Item label="City">{selected.city}</Descriptions.Item>
-            <Descriptions.Item label="Postal code">{selected.postalCode}</Descriptions.Item>
-            <Descriptions.Item label="Country">{selected.country}</Descriptions.Item>
-            <Descriptions.Item label="Profile completed">
-              {selected.profileCompleted ? 'Yes' : 'No'}
-            </Descriptions.Item>
-            <Descriptions.Item label="Last active mode">
-              {formatUserMode(selected.lastActiveMode)}
-            </Descriptions.Item>
-            <Descriptions.Item label="Suspended">
-              {selected.isSuspended ? 'Yes' : 'No'}
-            </Descriptions.Item>
-            <Descriptions.Item label="Created">
-              {new Date(selected.createdAt).toLocaleString()}
-            </Descriptions.Item>
-          </Descriptions>
+          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+            {selected.profileImageUrl ? (
+              <Image
+                width={120}
+                src={selected.profileImageUrl}
+                alt="Profile"
+              />
+            ) : null}
+            <Descriptions bordered size="small" column={1}>
+              <Descriptions.Item label="ID">{selected.id}</Descriptions.Item>
+              <Descriptions.Item label="Firebase UID">
+                {selected.firebaseUid}
+              </Descriptions.Item>
+              <Descriptions.Item label="Name">{selected.name}</Descriptions.Item>
+              <Descriptions.Item label="Email">{selected.email}</Descriptions.Item>
+              <Descriptions.Item label="Phone">{selected.phone}</Descriptions.Item>
+              <Descriptions.Item label="Address">
+                {selected.addressLine1}
+              </Descriptions.Item>
+              <Descriptions.Item label="City">{selected.city}</Descriptions.Item>
+              <Descriptions.Item label="Postal code">{selected.postalCode}</Descriptions.Item>
+              <Descriptions.Item label="Country">{selected.country}</Descriptions.Item>
+              <Descriptions.Item label="Profile image URL">
+                {selected.profileImageUrl ?? '-'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Profile completed">
+                {selected.profileCompleted ? 'Yes' : 'No'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Last active mode">
+                {formatUserMode(selected.lastActiveMode)}
+              </Descriptions.Item>
+              <Descriptions.Item label="Suspended">
+                {selected.isSuspended ? 'Yes' : 'No'}
+              </Descriptions.Item>
+              <Descriptions.Item label="Created">
+                {new Date(selected.createdAt).toLocaleString()}
+              </Descriptions.Item>
+            </Descriptions>
+          </Space>
         ) : null}
       </Drawer>
     </div>

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/app_back_button.dart';
 import '../../seller/data/seller_repository.dart';
 
 class SellerProfilePage extends StatefulWidget {
@@ -66,7 +68,12 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Seller Detailed Profile')),
+      appBar: AppBar(
+        leading: AppBackButton(
+          onFallback: () => context.go('/dashboard/seller'),
+        ),
+        title: const Text('Seller Detailed Profile'),
+      ),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())

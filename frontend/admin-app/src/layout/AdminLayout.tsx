@@ -6,6 +6,7 @@ import {
   CarOutlined,
   InboxOutlined,
   StarOutlined,
+  PictureOutlined,
   LogoutOutlined,
   BulbOutlined,
   MoonOutlined,
@@ -114,6 +115,12 @@ export function AdminLayout() {
               icon: <StarOutlined />,
               label: 'Reviews',
               onClick: () => navigate('/reviews'),
+            },
+            {
+              key: 'shop-banners',
+              icon: <PictureOutlined />,
+              label: 'Shop Banners',
+              onClick: () => navigate('/shop-banners'),
             },
           ]}
         />

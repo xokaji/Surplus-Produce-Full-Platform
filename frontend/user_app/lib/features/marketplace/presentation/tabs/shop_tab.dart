@@ -11,6 +11,7 @@ import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/premium_widgets.dart';
 import '../../application/marketplace_store.dart';
 import '../../domain/marketplace_product.dart';
+import '../../domain/marketplace_shop_banner.dart';
 import '../widgets/product_card.dart';
 
 enum ProductSort { featured, priceLowToHigh, priceHighToLow, topRated }
@@ -37,15 +38,28 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     'Dairy',
     'Bakery',
   ];
-  final List<String> _bannerTitles = const [
-    'Shop Now',
-    'Fresh Drops',
-    'Best Value',
-  ];
-  final List<String> _bannerSubtitles = const [
-    'Fresh surplus at better prices.',
-    'Discover newly listed produce today.',
-    'Popular daily picks with fast checkout.',
+  static const List<MarketplaceShopBanner> _fallbackBanners = [
+    MarketplaceShopBanner(
+      id: 'fallback-1',
+      title: 'Shop Now',
+      subtitle: 'Fresh surplus at better prices.',
+      imageUrl: '',
+      sortOrder: 0,
+    ),
+    MarketplaceShopBanner(
+      id: 'fallback-2',
+      title: 'Fresh Drops',
+      subtitle: 'Discover newly listed produce today.',
+      imageUrl: '',
+      sortOrder: 1,
+    ),
+    MarketplaceShopBanner(
+      id: 'fallback-3',
+      title: 'Best Value',
+      subtitle: 'Popular daily picks with fast checkout.',
+      imageUrl: '',
+      sortOrder: 2,
+    ),
   ];
 
   String? _selectedCategory;
@@ -82,8 +96,11 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   void _startBannerAutoSlide() {
     _bannerAutoSlideTimer?.cancel();
     _bannerAutoSlideTimer = Timer.periodic(const Duration(seconds: 2), (_) {
-      if (!_bannerController.hasClients || _bannerTitles.isEmpty) return;
-      final nextPage = (_activeBannerIndex + 1) % _bannerTitles.length;
+      final banners = _store.shopBanners.isNotEmpty
+          ? _store.shopBanners
+          : _fallbackBanners;
+      if (!_bannerController.hasClients || banners.isEmpty) return;
+      final nextPage = (_activeBannerIndex + 1) % banners.length;
       _bannerController.animateToPage(
         nextPage,
         duration: const Duration(milliseconds: 320),
@@ -259,6 +276,9 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
       animation: _store,
       builder: (context, _) {
         final visible = _filteredProducts();
+        final banners = _store.shopBanners.isNotEmpty
+            ? _store.shopBanners
+            : _fallbackBanners;
         final trending = [...visible]
           ..sort((a, b) => b.rating.compareTo(a.rating));
         final popular = [...visible]
@@ -799,9 +819,10 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         height: 164,
                         child: PageView.builder(
                           controller: _bannerController,
-                          itemCount: _bannerTitles.length,
+                          itemCount: banners.length,
                           onPageChanged: (index) => _activeBannerIndex = index,
                           itemBuilder: (context, index) {
+                            final banner = banners[index];
                             return Padding(
                               padding: EdgeInsets.fromLTRB(
                                 pagePadding(context).left,
@@ -809,68 +830,87 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 8,
                                 0,
                               ),
-                              child: Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF1F7A4D),
-                                      Color(0xFF165A39),
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                      color: Color(0x260F766E),
-                                      blurRadius: 18,
-                                      offset: Offset(0, 8),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(20),
+                                child: Stack(
+                                  fit: StackFit.expand,
                                   children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
+                                    if (banner.imageUrl.trim().isNotEmpty)
+                                      Image.network(
+                                        banner.imageUrl,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, _, _) =>
+                                            const ColoredBox(
+                                              color: Color(0xFF1F7A4D),
+                                            ),
+                                      )
+                                    else
+                                      const ColoredBox(color: Color(0xFF1F7A4D)),
+                                    const DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            Color(0xA6000000),
+                                            Color(0x4D000000),
+                                          ],
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                        ),
+                                      ),
+                                    ),
+                                    Padding(
+                                      padding: const EdgeInsets.all(16),
+                                      child: Row(
                                         children: [
-                                          Text(
-                                            _bannerTitles[index],
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 22,
-                                              fontWeight: FontWeight.w700,
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  banner.title,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 22,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 8),
+                                                Text(
+                                                  banner.subtitle,
+                                                  maxLines: 2,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white70,
+                                                  ),
+                                                ),
+                                              ],
                                             ),
                                           ),
-                                          const SizedBox(height: 8),
-                                          Text(
-                                            _bannerSubtitles[index],
-                                            style: const TextStyle(
-                                              color: Colors.white70,
+                                          FilledButton(
+                                            onPressed: () {
+                                              ScaffoldMessenger.of(
+                                                context,
+                                              ).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text('Deals loaded'),
+                                                ),
+                                              );
+                                            },
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: Colors.white,
+                                              foregroundColor: const Color(
+                                                0xFF0F172A,
+                                              ),
                                             ),
+                                            child: const Text('Shop Now'),
                                           ),
                                         ],
                                       ),
-                                    ),
-                                    FilledButton(
-                                      onPressed: () {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text('Deals loaded'),
-                                          ),
-                                        );
-                                      },
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: Colors.white,
-                                        foregroundColor: const Color(
-                                          0xFF0F172A,
-                                        ),
-                                      ),
-                                      child: const Text('Shop Now'),
                                     ),
                                   ],
                                 ),
@@ -884,7 +924,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                       child: Center(
                         child: SmoothPageIndicator(
                           controller: _bannerController,
-                          count: _bannerTitles.length,
+                          count: banners.length,
                           effect: ExpandingDotsEffect(
                             dotHeight: 7,
                             dotWidth: 7,
@@ -899,9 +939,9 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                           pagePadding(context).left,
-                          0,
+                          AppSpacing.md,
                           pagePadding(context).right,
-                          AppSpacing.xs,
+                          AppSpacing.sm,
                         ),
                         child: const PremiumSectionTitle(
                           title: 'Top Deals & Discounts',
@@ -915,7 +955,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                           pagePadding(context).left - 2,
                           0,
                           pagePadding(context).right - 2,
-                          AppSpacing.lg,
+                          AppSpacing.xl,
                         ),
                         child: GridView.builder(
                           shrinkWrap: true,
@@ -1098,9 +1138,9 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                       child: Padding(
                         padding: EdgeInsets.fromLTRB(
                           pagePadding(context).left,
-                          0,
+                          AppSpacing.md,
                           pagePadding(context).right,
-                          AppSpacing.xs,
+                          AppSpacing.sm,
                         ),
                         child: const PremiumSectionTitle(
                           title: 'More Shops For You',
@@ -1114,7 +1154,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                           pagePadding(context).left - 4,
                           0,
                           pagePadding(context).right - 4,
-                          AppSpacing.md,
+                          AppSpacing.xl,
                         ),
                         child: MasonryGridView.count(
                           shrinkWrap: true,

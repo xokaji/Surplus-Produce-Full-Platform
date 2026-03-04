@@ -2,6 +2,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:dio/dio.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../../core/ui/app_back_button.dart';
+import '../../../core/services/backend_image_upload_service.dart';
 import '../../user/data/user_repository.dart';
 
 class BuyerProfilePage extends StatefulWidget {
@@ -12,21 +16,52 @@ class BuyerProfilePage extends StatefulWidget {
 }
 
 class _BuyerProfilePageState extends State<BuyerProfilePage> {
+  static const List<String> _districts = [
+    'Ampara',
+    'Anuradhapura',
+    'Badulla',
+    'Batticaloa',
+    'Colombo',
+    'Galle',
+    'Gampaha',
+    'Hambantota',
+    'Jaffna',
+    'Kalutara',
+    'Kandy',
+    'Kegalle',
+    'Kilinochchi',
+    'Kurunegala',
+    'Mannar',
+    'Matale',
+    'Matara',
+    'Monaragala',
+    'Mullaitivu',
+    'Nuwara Eliya',
+    'Polonnaruwa',
+    'Puttalam',
+    'Ratnapura',
+    'Trincomalee',
+    'Vavuniya',
+  ];
+  static final RegExp _postalRegex = RegExp(r'^\d{5}$');
+  static final RegExp _slPhoneRegex = RegExp(r'^(?:\+94|0)\d{9}$');
+
   final _userRepository = UserRepository();
+  final _imagePicker = ImagePicker();
+  final _imageUploadService = BackendImageUploadService();
 
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
   final _phoneController = TextEditingController();
   final _addressLine1Controller = TextEditingController();
   final _cityController = TextEditingController();
-  final _districtController = TextEditingController();
-  final _countryController = TextEditingController();
   final _postalCodeController = TextEditingController();
   final _photoUrlController = TextEditingController();
 
   DateTime? _memberSince;
   bool _loading = true;
   bool _isSaving = false;
+  bool _uploadingPhoto = false;
 
   final _formKey = GlobalKey<FormState>();
 
@@ -47,9 +82,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         'addressLine1',
         'address',
       ]);
-      _cityController.text = _value(profile, const ['city']);
-      _districtController.text = _value(profile, const ['district']);
-      _countryController.text = _value(profile, const ['country']);
+      final currentCity = _value(profile, const ['city']);
+      _cityController.text = _districts.contains(currentCity)
+          ? currentCity
+          : '';
       _postalCodeController.text = _value(profile, const ['postalCode']);
       _photoUrlController.text = _value(profile, const [
         'photoUrl',
@@ -58,9 +94,19 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       ]);
       final createdAt = _value(profile, const ['createdAt']);
       _memberSince = DateTime.tryParse(createdAt);
-    } catch (_) {
+    } catch (e) {
+      var message = 'Failed to load buyer profile.';
+      if (e is DioException) {
+        final status = e.response?.statusCode;
+        final data = e.response?.data;
+        if (data is Map && data['message'] != null) {
+          message = data['message'].toString();
+        } else if (status != null) {
+          message = 'Failed to load buyer profile ($status).';
+        }
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Failed to load buyer profile.')),
+        SnackBar(content: Text(message)),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -98,8 +144,11 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         phone: _phoneController.text.trim(),
         addressLine1: _addressLine1Controller.text.trim(),
         city: _cityController.text.trim(),
-        country: _countryController.text.trim(),
+        country: 'Sri Lanka',
         postalCode: _postalCodeController.text.trim(),
+        profileImageUrl: _photoUrlController.text.trim().isEmpty
+            ? null
+            : _photoUrlController.text.trim(),
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -116,6 +165,65 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     }
   }
 
+  Future<ImageSource?> _askImageSource() async {
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.of(context).pop(ImageSource.gallery),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take a photo'),
+                onTap: () => Navigator.of(context).pop(ImageSource.camera),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _pickAndUploadProfilePhoto() async {
+    if (_uploadingPhoto || _isSaving) return;
+    final source = await _askImageSource();
+    if (source == null) return;
+
+    final picked = await _imagePicker.pickImage(
+      source: source,
+      imageQuality: 85,
+      maxWidth: 1800,
+    );
+    if (picked == null) return;
+
+    setState(() => _uploadingPhoto = true);
+    try {
+      final url = await _imageUploadService.uploadImage(
+        file: picked,
+        purpose: BackendUploadPurpose.buyerProfile,
+      );
+      if (!mounted) return;
+      setState(() => _photoUrlController.text = url);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile image uploaded successfully.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Profile image upload failed: $e')));
+    } finally {
+      if (mounted) setState(() => _uploadingPhoto = false);
+    }
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -123,8 +231,6 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     _phoneController.dispose();
     _addressLine1Controller.dispose();
     _cityController.dispose();
-    _districtController.dispose();
-    _countryController.dispose();
     _postalCodeController.dispose();
     _photoUrlController.dispose();
     super.dispose();
@@ -139,7 +245,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Buyer Detailed Profile')),
+      appBar: AppBar(
+        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        title: const Text('Buyer Detailed Profile'),
+      ),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -157,9 +266,12 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                           ? null
                           : NetworkImage(_photoUrlController.text.trim()),
                       child: _photoUrlController.text.trim().isEmpty
-                          ? const Icon(
-                              Icons.person_outline,
-                              color: Color(0xFF1F7A4D),
+                          ? Text(
+                              _initials(_nameController.text, fallback: 'B'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF1F7A4D),
+                              ),
                             )
                           : null,
                     ),
@@ -188,48 +300,113 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: OutlinedButton.icon(
+                    onPressed: (_uploadingPhoto || _isSaving)
+                        ? null
+                        : _pickAndUploadProfilePhoto,
+                    icon: _uploadingPhoto
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_a_photo_outlined),
+                    label: Text(
+                      _uploadingPhoto ? 'Uploading...' : 'Upload Profile Photo',
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 20),
                 _field(_nameController, 'Full Name', Icons.person_outline),
                 const SizedBox(height: 12),
-                _field(_emailController, 'Email', Icons.email_outlined),
-                const SizedBox(height: 12),
-                _field(_phoneController, 'Phone', Icons.phone_outlined),
-                const SizedBox(height: 12),
                 _field(
-                  _photoUrlController,
-                  'Profile Photo URL',
-                  Icons.link_outlined,
-                  required: false,
+                  _phoneController,
+                  'Phone',
+                  Icons.phone_outlined,
+                  validator: (value) {
+                    final text = (value ?? '').trim();
+                    if (text.isEmpty) return 'Phone is required';
+                    if (!_slPhoneRegex.hasMatch(text)) {
+                      return 'Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 12),
                 _field(
                   _addressLine1Controller,
                   'Address Line 1',
                   Icons.home_outlined,
+                  validator: (value) {
+                    final text = (value ?? '').trim();
+                    if (text.isEmpty) return 'Address is required';
+                    if (text.length < 5) return 'Address is too short';
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 12),
-                _field(_cityController, 'City', Icons.location_city_outlined),
-                const SizedBox(height: 12),
-                _field(
-                  _districtController,
-                  'District',
-                  Icons.map_outlined,
-                  required: false,
+                DropdownButtonFormField<String>(
+                  initialValue: _cityController.text.trim().isEmpty
+                      ? null
+                      : _cityController.text.trim(),
+                  decoration: InputDecoration(
+                    labelText: 'District',
+                    prefixIcon: const Icon(Icons.location_city_outlined),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  items: _districts
+                      .map(
+                        (d) => DropdownMenuItem<String>(
+                          value: d,
+                          child: Text(d),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    _cityController.text = (value ?? '').trim();
+                  },
+                  validator: (value) =>
+                      (value == null || value.trim().isEmpty)
+                      ? 'Select a district'
+                      : null,
                 ),
                 const SizedBox(height: 12),
-                _field(_countryController, 'Country', Icons.public_outlined),
+                TextFormField(
+                  initialValue: 'Sri Lanka',
+                  readOnly: true,
+                  decoration: InputDecoration(
+                    labelText: 'Country',
+                    prefixIcon: const Icon(Icons.public_outlined),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 12),
                 _field(
                   _postalCodeController,
                   'Postal Code',
                   Icons.local_post_office_outlined,
+                  validator: (value) {
+                    final text = (value ?? '').trim();
+                    if (text.isEmpty) return 'Postal code is required';
+                    if (!_postalRegex.hasMatch(text)) {
+                      return 'Postal code must be 5 digits';
+                    }
+                    return null;
+                  },
                 ),
                 const SizedBox(height: 20),
                 SizedBox(
                   width: double.infinity,
                   height: 52,
                   child: ElevatedButton(
-                    onPressed: _isSaving ? null : _saveProfile,
+                    onPressed: (_isSaving || _uploadingPhoto) ? null : _saveProfile,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF1F7A4D),
                       foregroundColor: Colors.white,
@@ -243,7 +420,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                               color: Colors.white,
                             ),
                           )
-                        : const Text('Save / Update Profile'),
+                        : const Text('Update Profile'),
                   ),
                 ),
               ],
@@ -259,6 +436,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     String label,
     IconData icon, {
     bool required = true,
+    String? Function(String?)? validator,
   }) {
     return TextFormField(
       controller: controller,
@@ -267,13 +445,29 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         prefixIcon: Icon(icon),
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      validator: (value) {
-        if (!required) return null;
-        if (value == null || value.trim().isEmpty) {
-          return 'Required';
-        }
-        return null;
-      },
+      validator:
+          validator ??
+          (value) {
+            if (!required) return null;
+            if (value == null || value.trim().isEmpty) {
+              return '$label is required';
+            }
+            if (label == 'Full Name') {
+              final text = value.trim();
+              if (text.length < 2) return 'Name is too short';
+              if (text.length > 60) return 'Name is too long';
+            }
+            return null;
+          },
     );
   }
+}
+
+String _initials(String name, {required String fallback}) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return fallback;
+  final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  if (parts.isEmpty) return fallback;
+  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+  return (parts[0][0] + parts[1][0]).toUpperCase();
 }

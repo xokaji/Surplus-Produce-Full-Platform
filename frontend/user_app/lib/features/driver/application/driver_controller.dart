@@ -51,9 +51,12 @@ class DriverController extends AsyncNotifier<DriverState> {
   }
 
   Future<void> apply({
-    required String vehicleType,
+    required DriverVehicleType vehicleType,
+    required int vehicleYear,
+    required String vehicleImageUrl,
     required String licenseNumber,
-    required String nic,
+    required String nicFrontImageUrl,
+    required String nicBackImageUrl,
     required String vehicleRegistrationNumber,
     required double latitude,
     required double longitude,
@@ -65,8 +68,11 @@ class DriverController extends AsyncNotifier<DriverState> {
       try {
         await _repo.apply(
           vehicleType: vehicleType,
+          vehicleYear: vehicleYear,
+          vehicleImageUrl: vehicleImageUrl,
           licenseNumber: licenseNumber,
-          nic: nic,
+          nicFrontImageUrl: nicFrontImageUrl,
+          nicBackImageUrl: nicBackImageUrl,
           vehicleRegistrationNumber: vehicleRegistrationNumber,
           latitude: latitude,
           longitude: longitude,

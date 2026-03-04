@@ -17,14 +17,16 @@ class RegisterPage extends StatefulWidget {
 }
 
 class _RegisterPageState extends State<RegisterPage> {
+  static const List<String> _countries = ['Sri Lanka'];
   static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
-  static final RegExp _phoneRegex = RegExp(r'^\+?\d{10,15}$');
+  static final RegExp _phoneRegex = RegExp(r'^(?:\+94|0)\d{9}$');
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  String? _selectedCountry = 'Sri Lanka';
   final _nameFieldKey = GlobalKey<FormFieldState<String>>();
   final _phoneFieldKey = GlobalKey<FormFieldState<String>>();
   final _emailFieldKey = GlobalKey<FormFieldState<String>>();
@@ -93,8 +95,11 @@ class _RegisterPageState extends State<RegisterPage> {
     if (name.isEmpty) {
       return 'Enter your full name';
     }
-    if (name.length > 30) {
-      return 'Name must be 30 characters or less';
+    if (name.length < 2) {
+      return 'Name must be at least 2 characters';
+    }
+    if (name.length > 60) {
+      return 'Name must be 60 characters or less';
     }
     return null;
   }
@@ -105,7 +110,7 @@ class _RegisterPageState extends State<RegisterPage> {
       return 'Enter your phone number';
     }
     if (!_phoneRegex.hasMatch(phone)) {
-      return 'Enter a valid phone number (10-15 digits)';
+      return 'Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX';
     }
     return null;
   }
@@ -165,6 +170,7 @@ class _RegisterPageState extends State<RegisterPage> {
       await _authRepository.register(
         name: _nameController.text.trim(),
         phone: _phoneController.text.trim(),
+        country: _selectedCountry ?? 'Sri Lanka',
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
       );
@@ -242,6 +248,25 @@ class _RegisterPageState extends State<RegisterPage> {
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 validator: _validateEmail,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: _selectedCountry,
+                decoration: const InputDecoration(
+                  labelText: 'Country',
+                  prefixIcon: Icon(Icons.public_outlined),
+                ),
+                items: _countries
+                    .map(
+                      (country) => DropdownMenuItem<String>(
+                        value: country,
+                        child: Text(country),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => _selectedCountry = value),
+                validator: (value) =>
+                    (value == null || value.trim().isEmpty) ? 'Select country' : null,
               ),
               const SizedBox(height: 16),
               AuthTextField(
