@@ -1,0 +1,107 @@
+version: "3.9"
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Surplus Produce Platform — Full Stack
+# Usage:
+#   1. Copy .env.example → .env and fill in all values
+#   2. docker compose up --build
+#   3. Run migrations (first time only):
+#      docker compose exec backend dotnet SurplusPlatformApi.dll migrate
+#      OR connect to the container and run: dotnet ef database update
+# ──────────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: surplus-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - surplus-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── .NET 9 Backend API ──────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ../backend/WebApi/SurplusPlatformApi
+      dockerfile: Dockerfile
+    container_name: surplus-backend
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      # Overrides appsettings.json connection string to point at the postgres container
+      ConnectionStrings__SurplusDb: >-
+        Host=postgres;Port=5432;Database=${POSTGRES_DB};
+        Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      # Firebase — paste the full serviceAccountKey.json contents as a single-line JSON string
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON}
+      # ML service — external (not containerised), defaults to host machine port 8000
+      ML_API_BASE_URL: ${ML_API_BASE_URL:-http://host.docker.internal:8000}
+    ports:
+      - "${BACKEND_PORT:-5000}:5000"
+    volumes:
+      # Persist uploaded images across container restarts
+      - backend_uploads:/app/uploads
+    networks:
+      - surplus-network
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ── React Admin App (Vite + Nginx) ──────────────────────────────────────────
+  admin-app:
+    build:
+      context: ../frontend/admin-app
+      dockerfile: Dockerfile
+      # VITE_ vars must be passed as build ARGs — they are baked into the JS bundle
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID}
+        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET}
+        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID}
+    container_name: surplus-admin-app
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_APP_PORT:-3000}:80"
+    networks:
+      - surplus-network
+    depends_on:
+      - backend
+
+  # ── Flutter Web User App (Nginx) ────────────────────────────────────────────
+  user-app:
+    build:
+      context: ../frontend/user_app
+      dockerfile: Dockerfile
+    container_name: surplus-user-app
+    restart: unless-stopped
+    ports:
+      - "${USER_APP_PORT:-8080}:80"
+    networks:
+      - surplus-network
+
+# ── Named Volumes ───────────────────────────────────────────────────────────
+volumes:
+  postgres_data:
+  backend_uploads:
+
+# ── Networks ─────────────────────────────────────────────────────────────────
+networks:
+  surplus-network:
+    driver: bridge
