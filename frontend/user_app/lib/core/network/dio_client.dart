@@ -2,7 +2,7 @@ import 'package:dio/dio.dart';
 import 'interceptors/auth_interceptor.dart';
 
 class DioClient {
-  static const String _defaultApiBaseUrl = "http://192.168.1.36:5200/api";
+  static const String _defaultApiBaseUrl = "http://localhost:5200/api";
   static const String apiBaseUrl = String.fromEnvironment(
     "API_BASE_URL",
     defaultValue: _defaultApiBaseUrl,
