@@ -96,9 +96,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             _currentLat = position.latitude;
             _currentLng = position.longitude;
           });
+          double zoom = _driverMapZoom;
+          try {
+            zoom = _driverMapController.camera.zoom;
+          } catch (_) {}
           _driverMapController.move(
             LatLng(position.latitude, position.longitude),
-            _driverMapZoom,
+            zoom,
           );
         });
   }
@@ -134,6 +138,21 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
 
     return true;
+  }
+
+  /// Computes the optimal map zoom level so the delivery radius circle
+  /// fits fully within the 220 px tall map container.
+  double _computeMapZoom(double radiusKm, double lat) {
+    const double mapHeightPx = 220.0;
+    const double metersPerPixelAtZoom0 = 156543.03392;
+    final double radiusMeters = radiusKm * 1000;
+    // Show the full diameter with 20 % padding on each side.
+    final double visibleDiameterMeters = radiusMeters * 2 / 0.75;
+    final double metersPerPixel = visibleDiameterMeters / mapHeightPx;
+    final double zoom =
+        log(metersPerPixelAtZoom0 * cos(lat * pi / 180) / metersPerPixel) /
+        log(2);
+    return zoom.clamp(10.0, 17.0);
   }
 
   void _showSnack(String message) {
@@ -724,7 +743,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 mapController: _driverMapController,
                 options: MapOptions(
                   initialCenter: center,
-                  initialZoom: _driverMapZoom,
+                  initialZoom: _computeMapZoom(
+                    profile.maxDeliveryRadiusKm,
+                    lat,
+                  ),
                 ),
                 children: [
                   TileLayer(
