@@ -1,0 +1,14 @@
+cmd> ipconfig
+then get the IPv4 address
+
+flutter run:
+flutter run --dart-define=API_BASE_URL=http://<YOUR_NEW_IP>:5200/api
+
+flutter build:
+flutter build apk --dart-define=API_BASE_URL=http://<YOUR_NEW_IP>:5200/api
+
+Ports on other Services:
+
+Backend API  http://localhost:5200/api
+Admin App    http://localhost:5175
+PostgreSQL   localhost:5432
