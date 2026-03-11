@@ -22,7 +22,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     networks:
@@ -42,6 +42,7 @@ services:
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
+      ASPNETCORE_URLS: "http://+:5200"
       # Overrides appsettings.json connection string to point at the postgres container
       ConnectionStrings__SurplusDb: >-
         Host=postgres;Port=5432;Database=${POSTGRES_DB};
@@ -51,7 +52,7 @@ services:
       # ML service — external (not containerised), defaults to host machine port 8000
       ML_API_BASE_URL: ${ML_API_BASE_URL:-http://host.docker.internal:8000}
     ports:
-      - "${BACKEND_PORT:-5000}:5000"
+      - "${BACKEND_PORT:-5400}:5200"
     volumes:
       # Persist uploaded images across container restarts
       - backend_uploads:/app/uploads
@@ -83,18 +84,6 @@ services:
       - surplus-network
     depends_on:
       - backend
-
-  # ── Flutter Web User App (Nginx) ────────────────────────────────────────────
-  user-app:
-    build:
-      context: ../frontend/user_app
-      dockerfile: Dockerfile
-    container_name: surplus-user-app
-    restart: unless-stopped
-    ports:
-      - "${USER_APP_PORT:-8080}:80"
-    networks:
-      - surplus-network
 
 # ── Named Volumes ───────────────────────────────────────────────────────────
 volumes:

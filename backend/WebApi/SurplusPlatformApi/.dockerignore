@@ -1,0 +1,22 @@
+# Build output — never copy into the image (the build stage produces its own)
+bin/
+obj/
+
+# Runtime upload storage — mounted as a named volume at runtime instead
+uploads/
+
+# Firebase service account key — provided via FIREBASE_SERVICE_ACCOUNT_JSON env var in Docker
+serviceAccountKey.json
+
+# Visual Studio / IDE artefacts
+*.user
+.vs/
+*.suo
+*.DotSettings.user
+
+# Tests
+tests/
+
+# Git
+.git/
+.gitignore

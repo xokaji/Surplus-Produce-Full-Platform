@@ -1,0 +1,14 @@
+# Dependencies — installed fresh inside the image by `npm ci`
+node_modules/
+
+# Previous build output
+dist/
+
+# Local environment files — VITE_ vars are passed as Docker build ARGs instead
+.env
+.env.local
+.env.*.local
+
+# Editor / OS artefacts
+.DS_Store
+Thumbs.db
