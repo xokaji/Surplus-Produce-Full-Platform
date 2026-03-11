@@ -142,7 +142,7 @@ namespace SurplusPlatformApi.src.API.Controllers
                 if (existingUser.IsSuspended)
                     return Forbid();
 
-                return Ok(existingUser);
+                return Ok(ToUserProfileResponse(existingUser));
             }
 
             if (string.IsNullOrWhiteSpace(dto?.Name) || !UserService.IsValidName(dto.Name))
@@ -166,7 +166,7 @@ namespace SurplusPlatformApi.src.API.Controllers
 
             await _userService.CreateUserAsync(user);
 
-            return Ok(user);
+            return Ok(ToUserProfileResponse(user));
         }
 
       

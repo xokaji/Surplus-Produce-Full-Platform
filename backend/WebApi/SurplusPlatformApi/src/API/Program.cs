@@ -51,18 +51,24 @@ namespace SurplusPlatformApi.src.API
             builder.Services.AddHostedService<DeliveryRequestCleanupService>();
 
             // Add ML services to the container
+            // Reads ML_API_BASE_URL from environment (Docker) or falls back to localhost for local dev
             builder.Services.AddHttpClient<IMlPredictionClient, MlPredictionClient>(client =>
             {
-                client.BaseAddress = new Uri("http://localhost:8000");
+                var mlBaseUrl = builder.Configuration["ML_API_BASE_URL"] ?? "http://localhost:8000";
+                client.BaseAddress = new Uri(mlBaseUrl);
             });
 
             // Initialize Firebase
+            // In Docker/production: credential is loaded from the FIREBASE_SERVICE_ACCOUNT_JSON env var.
+            // In local development: falls back to reading serviceAccountKey.json from disk.
             if (FirebaseApp.DefaultInstance == null)
             {
-                FirebaseApp.Create(new AppOptions
-                {
-                    Credential = GoogleCredential.FromFile("serviceAccountKey.json")
-                });
+                var serviceAccountJson = Environment.GetEnvironmentVariable("FIREBASE_SERVICE_ACCOUNT_JSON");
+                GoogleCredential credential = !string.IsNullOrEmpty(serviceAccountJson)
+                    ? GoogleCredential.FromJson(serviceAccountJson)
+                    : GoogleCredential.FromFile("serviceAccountKey.json");
+
+                FirebaseApp.Create(new AppOptions { Credential = credential });
             }
 
             //CORS Setup for Flutter

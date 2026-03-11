@@ -1,12 +1,27 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'interceptors/auth_interceptor.dart';
 
 class DioClient {
   static const String _defaultApiBaseUrl = "http://localhost:5200/api";
-  static const String apiBaseUrl = String.fromEnvironment(
-    "API_BASE_URL",
-    defaultValue: _defaultApiBaseUrl,
-  );
+  static const String _envApiBaseUrl = String.fromEnvironment("API_BASE_URL");
+
+  static String _resolveApiBaseUrl() {
+    if (_envApiBaseUrl.isNotEmpty) {
+      return _envApiBaseUrl;
+    }
+
+    if (kIsWeb) {
+      final host = Uri.base.host;
+      if (host.isNotEmpty) {
+        return "http://$host:5400/api";
+      }
+    }
+
+    return _defaultApiBaseUrl;
+  }
+
+  static final String apiBaseUrl = _resolveApiBaseUrl();
 
   static String get serverAddress {
     final uri = Uri.parse(apiBaseUrl);
