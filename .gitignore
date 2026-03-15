@@ -11,6 +11,7 @@ Thumbs.db
 *.secrets
 *.key
 *.zip
+*.csv
 
 #################################
 # SECRETS / CREDENTIALS
