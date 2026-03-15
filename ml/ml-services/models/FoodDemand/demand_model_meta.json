@@ -1,0 +1,60 @@
+{
+  "model_name": "LightGBM",
+  "feature_cols": [
+    "category_enc",
+    "cuisine_enc",
+    "center_type_enc",
+    "checkout_price",
+    "base_price",
+    "discount_ratio",
+    "emailer_for_promotion",
+    "homepage_featured",
+    "any_promotion",
+    "week",
+    "week_sin",
+    "week_cos"
+  ],
+  "classes": [
+    "High",
+    "Low",
+    "Medium"
+  ],
+  "use_scaler": false,
+  "test_accuracy": 71.6,
+  "test_f1": 71.29,
+  "dataset": "Food Demand Forecasting \u2014 Kaggle (kannanaikkal/food-demand-forecasting)",
+  "threshold_p33": 69.0,
+  "threshold_p66": 242.0,
+  "all_results": {
+    "Logistic Regression": {
+      "Accuracy": 53.42,
+      "Precision": 51.89,
+      "Recall": 53.42,
+      "F1": 51.52
+    },
+    "Random Forest": {
+      "Accuracy": 71.11,
+      "Precision": 70.6,
+      "Recall": 71.11,
+      "F1": 70.66
+    },
+    "Gradient Boosting": {
+      "Accuracy": 70.72,
+      "Precision": 70.36,
+      "Recall": 70.72,
+      "F1": 70.34
+    },
+    "XGBoost": {
+      "Accuracy": 71.35,
+      "Precision": 70.96,
+      "Recall": 71.35,
+      "F1": 70.99
+    },
+    "LightGBM": {
+      "Accuracy": 71.6,
+      "Precision": 71.25,
+      "Recall": 71.6,
+      "F1": 71.29
+    }
+  }
+}
