@@ -1,0 +1,68 @@
+{
+  "model_name": "XGBoost",
+  "feature_cols": [
+    "product_name_enc",
+    "days_since_harvest",
+    "shelf_life_days",
+    "freshness_ratio",
+    "storage_temp_c",
+    "temp_deviation",
+    "arrhenius_factor",
+    "arrh_x_days",
+    "humidity_pct",
+    "humid_deviation",
+    "temp_humidity_stress",
+    "co2_ppm",
+    "light_lux",
+    "packaging_type_enc",
+    "transport_type_enc",
+    "transport_hours",
+    "physical_damage",
+    "initial_quality",
+    "harvest_month",
+    "wet_season",
+    "fao_loss_rate"
+  ],
+  "classes": [
+    "High",
+    "Low",
+    "Medium"
+  ],
+  "use_scaler": false,
+  "test_accuracy": 92.22,
+  "test_f1": 92.16,
+  "test_recall": 92.22,
+  "dataset": "Science-based synthetic (Arrhenius model + FAO + USDA Storage Guidelines)",
+  "all_results": {
+    "Logistic Regression": {
+      "Accuracy": 90.61,
+      "Precision": 90.46,
+      "Recall": 90.61,
+      "F1": 90.53
+    },
+    "Random Forest": {
+      "Accuracy": 89.0,
+      "Precision": 88.92,
+      "Recall": 89.0,
+      "F1": 88.91
+    },
+    "SVM": {
+      "Accuracy": 90.06,
+      "Precision": 89.92,
+      "Recall": 90.06,
+      "F1": 89.96
+    },
+    "XGBoost": {
+      "Accuracy": 92.22,
+      "Precision": 92.15,
+      "Recall": 92.22,
+      "F1": 92.16
+    },
+    "LightGBM": {
+      "Accuracy": 91.44,
+      "Precision": 91.34,
+      "Recall": 91.44,
+      "F1": 91.37
+    }
+  }
+}
