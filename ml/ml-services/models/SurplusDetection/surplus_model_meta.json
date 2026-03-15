@@ -1,0 +1,64 @@
+{
+  "model_name": "Random Forest",
+  "feature_cols": [
+    "order_quantity",
+    "product_price",
+    "profit_per_order",
+    "discount_rate",
+    "shipping_days",
+    "order_value",
+    "qty_price_ratio",
+    "profit_margin",
+    "discount_x_qty",
+    "category_enc",
+    "region_enc",
+    "status_enc"
+  ],
+  "classes": [
+    "No Surplus",
+    "Surplus"
+  ],
+  "use_scaler": false,
+  "test_accuracy": 95.77,
+  "test_f1": 87.53,
+  "test_recall": 97.06,
+  "test_auc": 99.07,
+  "dataset": "DataCo Smart Supply Chain \u2014 Kaggle (shashwatwork) \u2014 50k sample",
+  "all_results": {
+    "Logistic Regression": {
+      "Accuracy": 82.98,
+      "Precision": 46.92,
+      "Recall": 85.75,
+      "F1": 60.66,
+      "AUC": 92.99
+    },
+    "Random Forest": {
+      "Accuracy": 95.77,
+      "Precision": 79.71,
+      "Recall": 97.06,
+      "F1": 87.53,
+      "AUC": 99.07
+    },
+    "SVM": {
+      "Accuracy": 92.59,
+      "Precision": 68.48,
+      "Recall": 95.56,
+      "F1": 79.78,
+      "AUC": 97.49
+    },
+    "XGBoost": {
+      "Accuracy": 95.66,
+      "Precision": 79.34,
+      "Recall": 96.86,
+      "F1": 87.23,
+      "AUC": 99.06
+    },
+    "LightGBM": {
+      "Accuracy": 95.65,
+      "Precision": 79.29,
+      "Recall": 96.86,
+      "F1": 87.2,
+      "AUC": 99.06
+    }
+  }
+}
