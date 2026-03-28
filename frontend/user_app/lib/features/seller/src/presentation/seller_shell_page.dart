@@ -45,6 +45,31 @@ class _SellerShellPageState extends State<SellerShellPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        title: const Padding(
+          padding: EdgeInsets.only(left: 12),
+          child: Text(
+            'Surplify',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1F7A4D),
+            ),
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              onPressed: () => setState(() => _currentIndex = 3),
+              tooltip: 'Inventory',
+              icon: const Icon(Icons.warehouse_outlined),
+            ),
+          ),
+        ],
+      ),
       body: PageTransitionSwitcher(
         duration: const Duration(milliseconds: 280),
         transitionBuilder: (child, primaryAnimation, secondaryAnimation) {

@@ -21,20 +21,11 @@ class SellerGarbageTab extends StatelessWidget {
           return ListView(
             padding: pagePadding(context),
             children: [
-              const PremiumSectionTitle(
-                title: 'Garbage',
-                subtitle: 'Expired products are moved here automatically',
+              const Text(
+                'Expired products are moved here automatically',
+                style: TextStyle(color: Color(0xFF64748B)),
               ),
               const SizedBox(height: AppSpacing.md),
-              if (garbageProducts.isNotEmpty)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _cleanAll(context),
-                    icon: const Icon(Icons.delete_sweep_outlined),
-                    label: const Text('Clean All'),
-                  ),
-                ),
               if (garbageProducts.isEmpty)
                 const PremiumSurfaceCard(
                   child: Text('No expired products to clean.'),

@@ -172,15 +172,9 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
           await widget.store.load();
         },
         child: ListView(
-          padding: pagePadding(context),
+          padding: pagePadding(context).copyWith(top: 0),
           children: [
             const DashboardModeSwitcher(currentMode: DashboardMode.seller),
-            const SizedBox(height: AppSpacing.md),
-            const PremiumSectionTitle(
-              title: 'Seller Profile',
-              subtitle: 'Business identity and live performance',
-            ),
-            const SizedBox(height: AppSpacing.md),
             PremiumSurfaceCard(
               child: _loadingProfile
                   ? const SizedBox(

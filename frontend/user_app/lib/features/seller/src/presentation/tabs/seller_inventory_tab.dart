@@ -20,9 +20,9 @@ class SellerInventoryTab extends StatelessWidget {
           return ListView(
             padding: pagePadding(context),
             children: [
-              const PremiumSectionTitle(
-                title: 'Inventory',
-                subtitle: 'Prioritize low stock items first',
+              const Text(
+                'Prioritize low stock items first',
+                style: TextStyle(color: Color(0xFF64748B)),
               ),
               const SizedBox(height: AppSpacing.md),
               if (lowStock.isEmpty)

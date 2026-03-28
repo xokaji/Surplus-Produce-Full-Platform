@@ -341,33 +341,9 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: pagePadding(context).copyWith(bottom: 8),
-                      child: Column(
+                        child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              const Text(
-                                'Surplify',
-                                style: TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF1F7A4D),
-                                ),
-                              ),
-                              const Spacer(),
-                              IconButton(
-                                onPressed: () =>
-                                    context.push('/marketplace/cart'),
-                                icon: Badge.count(
-                                  count: _store.cartCount,
-                                  isLabelVisible: _store.cartCount > 0,
-                                  child: const Icon(
-                                    Icons.shopping_cart_outlined,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
                           Row(
                             children: [
                               Expanded(

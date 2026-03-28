@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
 import '../../../core/services/backend_image_upload_service.dart';
@@ -378,27 +378,36 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
   }
 
-  void _goBackOrDashboard() {
-    if (Navigator.of(context).canPop()) {
-      context.pop();
-      return;
-    }
-    context.go('/dashboard/buyer');
-  }
-
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(driverControllerProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF6FAF7),
+      backgroundColor: const Color(0xFFF2F5F3),
       appBar: AppBar(
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_outlined),
-          onPressed: _goBackOrDashboard,
-          tooltip: 'Back',
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        title: const Padding(
+          padding: EdgeInsets.only(left: 12),
+          child: Text(
+            'Surplify',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1F7A4D),
+            ),
+          ),
         ),
-        title: const Text('Driver Hub'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: IconButton(
+              onPressed: () => setState(() => _driverTabIndex = 1),
+              tooltip: 'Orders',
+              icon: const Icon(Icons.receipt_long_outlined),
+            ),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () =>
@@ -437,10 +446,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         selectedIndex: _driverTabIndex,
         onDestinationSelected: (index) =>
             setState(() => _driverTabIndex = index),
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0x1F0F766E),
+        backgroundColor: const Color(0xFFFCFDFC),
+        indicatorColor: const Color(0xFFDCE7DF),
         surfaceTintColor: Colors.transparent,
-        height: 72,
+        height: 74,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
@@ -640,39 +649,132 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         .length;
 
     final canToggleAvailability = profile.isApproved;
+    final statusText = profile.isApproved
+        ? (profile.isAvailable ? 'Online and ready' : 'Approved, currently offline')
+        : 'Awaiting admin approval';
 
     return ListView(
       padding: pagePadding(context),
       children: [
-        _statusBanner(profile),
+        const SizedBox(height: AppSpacing.xs),
+        PremiumSurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      statusText,
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(999),
+                      color: profile.isApproved
+                          ? const Color(0xFFEAF6EE)
+                          : const Color(0xFFFEF3C7),
+                      border: Border.all(
+                        color: profile.isApproved
+                            ? const Color(0xFF86EFAC)
+                            : const Color(0xFFFDE68A),
+                      ),
+                    ),
+                    child: Text(
+                      profile.isApproved ? 'Verified' : 'Pending',
+                      style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w700, fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _overviewMetricTile(
+                      'Assigned',
+                      '$pendingCount',
+                      icon: Icons.assignment_outlined,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _overviewMetricTile(
+                      'Picked Up',
+                      '$pickedUpCount',
+                      icon: Icons.local_shipping_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                value: profile.isAvailable,
+                onChanged: canToggleAvailability ? _updateAvailability : null,
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  profile.isAvailable ? 'You are Online' : 'Go Online',
+                  style: const TextStyle(
+                    color: Color(0xFF0F172A),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  canToggleAvailability
+                      ? 'Receive new delivery assignments instantly'
+                      : 'Available after admin approval',
+                  style: const TextStyle(color: Color(0xFF64748B)),
+                ),
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: AppSpacing.md),
         PremiumSurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Activities',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+              Text(
+                'Shift Snapshot',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  letterSpacing: -0.2,
+                ),
               ),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  _metricChip(
+                  _overviewMetricTile(
                     'Completed',
                     '${profile.completedDeliveriesCount}',
+                    icon: Icons.task_alt_outlined,
                   ),
-                  _metricChip('Assigned', '$pendingCount'),
-                  _metricChip('Picked Up', '$pickedUpCount'),
-                  _metricChip('Pending Requests', '${data.requests.length}'),
-                  _metricChip(
+                  _overviewMetricTile(
+                    'Pending Requests',
+                    '${data.requests.length}',
+                    icon: Icons.notifications_active_outlined,
+                  ),
+                  _overviewMetricTile(
                     'Radius',
                     '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
+                    icon: Icons.radar_outlined,
                   ),
-                  _metricChip(
-                    'Uptime',
+                  _overviewMetricTile(
+                    'Mode',
                     profile.isAvailable ? 'Active' : 'Standby',
+                    icon: profile.isAvailable
+                        ? Icons.flash_on_outlined
+                        : Icons.mode_standby_outlined,
                   ),
                 ],
               ),
@@ -686,9 +788,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Live Location Control',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  letterSpacing: -0.2,
+                ),
               ),
               const SizedBox(height: 10),
               Text(
@@ -700,18 +806,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 label: 'Update GPS Location',
                 onPressed: _refreshLocation,
                 leading: const Icon(Icons.gps_fixed),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SwitchListTile(
-                value: profile.isAvailable,
-                onChanged: canToggleAvailability ? _updateAvailability : null,
-                title: const Text('Availability'),
-                subtitle: Text(
-                  canToggleAvailability
-                      ? 'Toggle if you can accept deliveries'
-                      : 'You can go online after admin approval',
-                ),
-                contentPadding: EdgeInsets.zero,
               ),
             ],
           ),
@@ -730,9 +824,33 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Live Driver Map',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          Row(
+            children: [
+              Text(
+                'Coverage Zone',
+                style: GoogleFonts.inter(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 18,
+                  letterSpacing: -0.2,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF6EE),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
+                  style: const TextStyle(
+                    color: Color(0xFF166534),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 10),
           ClipRRect(
@@ -786,8 +904,12 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Tracking live location with ${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km radius',
-            style: TextStyle(color: Colors.grey.shade700, fontSize: 12),
+            'Live-tracking your driver position and active service radius.',
+            style: TextStyle(
+              color: Colors.grey.shade700,
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ],
       ),
@@ -798,12 +920,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     return ListView(
       padding: pagePadding(context),
       children: [
+        const SizedBox(height: AppSpacing.xs),
         if (data.requests.isNotEmpty) ...[
-          const PremiumSectionTitle(
-            title: 'Pending Delivery Requests',
-            subtitle: 'Broadcast requests waiting for your acceptance',
-          ),
-          const SizedBox(height: AppSpacing.sm),
           ...data.requests.map((request) {
             final secondsLeft = request.expiresAt
                 .difference(DateTime.now())
@@ -870,12 +988,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         ],
         Row(
           children: [
-            const Expanded(
-              child: PremiumSectionTitle(
-                title: 'Assigned Orders',
-                subtitle: 'Quick action cards for delivery operations',
-              ),
-            ),
+            const Spacer(),
             TextButton(
               onPressed: () =>
                   ref.read(driverControllerProvider.notifier).refreshOrders(),
@@ -1176,75 +1289,67 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     );
   }
 
-  Widget _statusBanner(DriverProfile profile) {
-    if (profile.isApproved) {
-      return PremiumSurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Driver status',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+  Widget _overviewMetricTile(
+    String label,
+    String value, {
+    required IconData icon,
+    bool emphasize = false,
+  }) {
+    final baseColor = emphasize ? const Color(0xFF111827) : const Color(0xFFF1F5F9);
+    final textColor = emphasize ? Colors.white : const Color(0xFF0F172A);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 140),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: baseColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: emphasize ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: emphasize
+                  ? const Color(0x1FFFFFFF)
+                  : const Color(0xFFE2E8F0),
+              borderRadius: BorderRadius.circular(9),
             ),
-            const SizedBox(height: 10),
-            Row(
+            child: Icon(
+              icon,
+              size: 16,
+              color: emphasize ? Colors.white : const Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(Icons.verified, color: Color(0xFF16A34A)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Approved. Go online to receive assignments.',
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: emphasize ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                  ),
+                ),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: textColor,
                   ),
                 ),
               ],
             ),
-          ],
-        ),
-      );
-    }
-
-    return PremiumSurfaceCard(
-      child: const Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Driver status',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
           ),
-          SizedBox(height: 10),
-          Row(
-            children: [
-              Icon(Icons.pending_actions, color: Color(0xFFF59E0B)),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Application pending admin approval. You cannot go online yet.',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metricChip(String label, String value) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
-          ),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w800)),
         ],
       ),
     );

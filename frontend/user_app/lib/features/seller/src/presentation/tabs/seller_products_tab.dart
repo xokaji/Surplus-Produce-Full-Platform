@@ -23,9 +23,12 @@ class SellerProductsTab extends StatelessWidget {
                 children: [
                   Padding(
                     padding: pagePadding(context),
-                    child: const PremiumSectionTitle(
-                      title: 'My Products',
-                      subtitle: 'Synced with /produce/my',
+                    child: const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Manage your product listings',
+                        style: TextStyle(color: Color(0xFF64748B)),
+                      ),
                     ),
                   ),
                   if (store.loading) const LinearProgressIndicator(minHeight: 2),

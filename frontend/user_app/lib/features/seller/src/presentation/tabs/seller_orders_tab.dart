@@ -23,9 +23,9 @@ class SellerOrdersTab extends StatelessWidget {
             child: ListView(
               padding: pagePadding(context),
               children: [
-                const PremiumSectionTitle(
-                  title: 'Order Management',
-                  subtitle: 'Manage incoming orders and update status',
+                const Text(
+                  'Manage incoming orders and update status',
+                  style: TextStyle(color: Color(0xFF64748B)),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (orders.isEmpty)

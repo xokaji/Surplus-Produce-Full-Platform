@@ -47,6 +47,37 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        title: const Padding(
+          padding: EdgeInsets.only(left: 12),
+          child: Text(
+            'Surplify',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF1F7A4D),
+            ),
+          ),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: AnimatedBuilder(
+              animation: MarketplaceStore.instance,
+              builder: (context, _) => IconButton(
+                onPressed: () => context.push('/marketplace/cart'),
+                icon: Badge.count(
+                  count: MarketplaceStore.instance.cartCount,
+                  isLabelVisible: MarketplaceStore.instance.cartCount > 0,
+                  child: const Icon(Icons.shopping_cart_outlined),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: PageTransitionSwitcher(
         duration: const Duration(milliseconds: 280),
         reverse: false,

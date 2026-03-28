@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../../../../core/ui/app_spacing.dart';
 import '../../../../../core/ui/premium_widgets.dart';
 import '../../application/seller_dashboard_store.dart';
@@ -21,12 +22,8 @@ class SellerHomeTab extends StatelessWidget {
           return RefreshIndicator(
             onRefresh: store.load,
             child: ListView(
-              padding: pagePadding(context),
+              padding: pagePadding(context).copyWith(top: 0),
               children: [
-                const PremiumSectionTitle(
-                  title: 'Seller Overview',
-                  subtitle: 'Track orders, revenue and stock health',
-                ),
                 if (store.errorMessage != null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   Text(
@@ -38,22 +35,54 @@ class SellerHomeTab extends StatelessWidget {
                 ],
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
-                  spacing: AppSpacing.md,
-                  runSpacing: AppSpacing.md,
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
                   children: [
-                    _StatCard(label: 'Revenue', value: 'LKR ${stats.totalRevenue.toStringAsFixed(0)}'),
-                    _StatCard(label: 'Orders', value: '${stats.totalOrders}'),
-                    _StatCard(label: 'Active Products', value: '${stats.activeProducts}'),
-                    _StatCard(label: 'Low Stock', value: '${stats.lowStockProducts}'),
+                    _StatTile(
+                      label: 'Revenue',
+                      value: 'LKR ${stats.totalRevenue.toStringAsFixed(0)}',
+                      icon: Icons.payments_outlined,
+                    ),
+                    _StatTile(
+                      label: 'Orders',
+                      value: '${stats.totalOrders}',
+                      icon: Icons.receipt_long_outlined,
+                    ),
+                    _StatTile(
+                      label: 'Active Products',
+                      value: '${stats.activeProducts}',
+                      icon: Icons.inventory_2_outlined,
+                    ),
+                    _StatTile(
+                      label: 'Low Stock',
+                      value: '${stats.lowStockProducts}',
+                      icon: Icons.warning_amber_rounded,
+                    ),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),
                 PremiumSurfaceCard(
                   child: Row(
                     children: [
-                      const Icon(Icons.verified_user_outlined, color: Color(0xFF1F7A4D)),
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEAF6EE),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.verified_user_outlined,
+                          color: Color(0xFF1F7A4D),
+                        ),
+                      ),
                       const SizedBox(width: AppSpacing.sm),
-                      Text('Store Status: ${stats.storeStatusLabel}'),
+                      Expanded(
+                        child: Text(
+                          'Store Status: ${stats.storeStatusLabel}',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -62,18 +91,22 @@ class SellerHomeTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Quick Actions',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          letterSpacing: -0.2,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       Wrap(
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.sm,
                         children: const [
-                          Chip(label: Text('Manage Products')),
-                          Chip(label: Text('Update Inventory')),
-                          Chip(label: Text('Process Orders')),
+                          _ActionButton(label: 'Manage Products', icon: Icons.inventory_2_outlined),
+                          _ActionButton(label: 'Update Inventory', icon: Icons.edit_note_outlined),
+                          _ActionButton(label: 'Process Orders', icon: Icons.receipt_long_outlined),
                         ],
                       ),
                     ],
@@ -84,21 +117,26 @@ class SellerHomeTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Recent Orders',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          letterSpacing: -0.2,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       if (recentOrders.isEmpty)
                         const Text('No orders available')
                       else
                         ...recentOrders.map(
-                          (o) => ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(o.id),
-                            subtitle: Text('${o.buyerName} • ${o.status.label}'),
-                            trailing: Text('LKR ${o.totalAmount.toStringAsFixed(0)}'),
+                          (order) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _InfoRow(
+                              title: order.buyerName,
+                              subtitle: '${order.id.substring(0, order.id.length > 8 ? 8 : order.id.length)} • ${order.status.label}',
+                              trailing: 'LKR ${order.totalAmount.toStringAsFixed(0)}',
+                            ),
                           ),
                         ),
                     ],
@@ -109,21 +147,26 @@ class SellerHomeTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Top Products',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: GoogleFonts.inter(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
+                          letterSpacing: -0.2,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       if (topProducts.isEmpty)
                         const Text('No products found. Add products through API data.')
                       else
                         ...topProducts.take(4).map(
-                          (p) => ListTile(
-                            dense: true,
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(p.name),
-                            subtitle: Text('${p.category} • Stock ${p.stock}'),
-                            trailing: Text('LKR ${p.price.toStringAsFixed(0)}'),
+                          (product) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _InfoRow(
+                              title: product.name,
+                              subtitle: '${product.category} • Stock ${product.stock}',
+                              trailing: 'LKR ${product.price.toStringAsFixed(0)}',
+                            ),
                           ),
                         ),
                     ],
@@ -138,28 +181,133 @@ class SellerHomeTab extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.label, required this.value});
+class _StatTile extends StatelessWidget {
+  const _StatTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+  });
 
   final String label;
   final String value;
+  final IconData icon;
 
   @override
   Widget build(BuildContext context) {
+    final width = (MediaQuery.of(context).size.width - pagePadding(context).horizontal - AppSpacing.sm) / 2;
     return SizedBox(
-      width: 160,
+      width: width,
       child: PremiumSurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
           children: [
-            Text(label, style: const TextStyle(color: Color(0xFF64748B))),
-            const SizedBox(height: 6),
-            Text(
-              value,
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF6EE),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: const Color(0xFF1F7A4D)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _ActionButton extends StatelessWidget {
+  const _ActionButton({required this.label, required this.icon});
+
+  final String label;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: const Color(0xFF334155)),
+          const SizedBox(width: 8),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.title,
+    required this.subtitle,
+    required this.trailing,
+  });
+
+  final String title;
+  final String subtitle;
+  final String trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            trailing,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ],
       ),
     );
   }

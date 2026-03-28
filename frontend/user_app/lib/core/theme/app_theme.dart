@@ -12,7 +12,10 @@ class AppTheme {
       surface: const Color(0xFFF6FAF7),
     ),
     scaffoldBackgroundColor: const Color(0xFFF6FAF7),
-    textTheme: GoogleFonts.poppinsTextTheme(),
+    textTheme: GoogleFonts.manropeTextTheme().apply(
+      bodyColor: const Color(0xFF0F172A),
+      displayColor: const Color(0xFF0F172A),
+    ),
     appBarTheme: const AppBarTheme(
       backgroundColor: Color(0xFFF6FAF7),
       foregroundColor: Color(0xFF0F172A),
