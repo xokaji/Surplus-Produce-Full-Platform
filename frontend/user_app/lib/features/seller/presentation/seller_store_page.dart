@@ -18,9 +18,7 @@ import '../../user/data/user_repository.dart';
 
 enum SellerBusinessType {
   homeFarmer(0, 'Home Farmer'),
-  homeBaker(1, 'Home Baker'),
-  dairySupplier(2, 'Dairy Supplier'),
-  groceryReseller(3, 'Grocery Reseller');
+  groceryReseller(1, 'Grocery Reseller');
 
   const SellerBusinessType(this.value, this.label);
 
@@ -490,11 +488,9 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
   }
 
   bool get _requiresNic =>
-      widget.stepOneData.businessType == SellerBusinessType.homeFarmer ||
-      widget.stepOneData.businessType == SellerBusinessType.homeBaker;
+      widget.stepOneData.businessType == SellerBusinessType.homeFarmer;
 
   bool get _requiresBusinessRegistration =>
-      widget.stepOneData.businessType == SellerBusinessType.dairySupplier ||
       widget.stepOneData.businessType == SellerBusinessType.groceryReseller;
 
   String? _required(String? value, String field) {

@@ -30,10 +30,10 @@ app.add_middleware(
 )
 
 # ── Mount routers ─────────────────────────────────────────────────────────────
-app.include_router(price.router,    prefix="/api/v1/price",    tags=["💰 Price Recommendation"])
-app.include_router(demand.router,   prefix="/api/v1/demand",   tags=["📦 Demand Prediction"])
-app.include_router(spoilage.router, prefix="/api/v1/spoilage", tags=["🍅 Spoilage Prediction"])
-app.include_router(surplus.router,  prefix="/api/v1/surplus",  tags=["🚨 Surplus Detection"])
+app.include_router(price.router,    prefix="/api/v1/price",    tags=[" Price Recommendation"])
+app.include_router(demand.router,   prefix="/api/v1/demand",   tags=[" Demand Prediction"])
+app.include_router(spoilage.router, prefix="/api/v1/spoilage", tags=[" Spoilage Prediction"])
+app.include_router(surplus.router,  prefix="/api/v1/surplus",  tags=[" Surplus Detection"])
 
 
 @app.get("/health", tags=["System"])

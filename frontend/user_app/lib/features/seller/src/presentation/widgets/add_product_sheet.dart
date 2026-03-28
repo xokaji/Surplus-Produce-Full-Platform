@@ -319,8 +319,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
     final optionsByCategory = <int, List<String>>{
       0: const ['Leafy', 'Root', 'Gourd', 'Other'],
       1: const ['Citrus', 'Tropical', 'Berry', 'Other'],
-      2: const ['Milk', 'Curd', 'Cheese', 'Other'],
-      3: const ['Bread', 'Pastry', 'Cake', 'Other'],
     };
     final options = optionsByCategory[_category] ?? const <String>['Other'];
     return <DropdownMenuItem<String?>>[
@@ -441,8 +439,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   items: const [
                     DropdownMenuItem(value: 0, child: Text('Vegetables')),
                     DropdownMenuItem(value: 1, child: Text('Fruits')),
-                    DropdownMenuItem(value: 2, child: Text('Dairy')),
-                    DropdownMenuItem(value: 3, child: Text('Bakery')),
                   ],
                   onChanged: (v) => setState(() {
                     _category = v ?? 0;

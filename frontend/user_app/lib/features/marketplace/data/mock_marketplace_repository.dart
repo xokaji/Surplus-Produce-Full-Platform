@@ -8,8 +8,6 @@ class MockMarketplaceRepository {
       'All',
       'Vegetables',
       'Fruits',
-      'Dairy',
-      'Bakery',
       'Grains',
     ];
   }
@@ -71,34 +69,6 @@ class MockMarketplaceRepository {
         isOrganic: false,
         imageUrl:
             'https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80',
-      ),
-      MarketplaceProduct(
-        id: 'p5',
-        title: 'Farm Fresh Milk',
-        category: 'Dairy',
-        price: 420.00,
-        unit: 'L',
-        rating: 4.4,
-        reviews: 47,
-        location: 'Matale',
-        inStock: true,
-        isOrganic: false,
-        imageUrl:
-            'https://images.unsplash.com/photo-1563636619-e9143da7973b?auto=format&fit=crop&w=900&q=80',
-      ),
-      MarketplaceProduct(
-        id: 'p6',
-        title: 'Whole Wheat Bread',
-        category: 'Bakery',
-        price: 230.00,
-        unit: 'pc',
-        rating: 4.3,
-        reviews: 35,
-        location: 'Negombo',
-        inStock: false,
-        isOrganic: false,
-        imageUrl:
-            'https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=900&q=80',
       ),
       MarketplaceProduct(
         id: 'p7',

@@ -12,3 +12,6 @@ Ports on other Services:
 Backend API  http://localhost:5200/api
 Admin App    http://localhost:5175
 PostgreSQL   localhost:5432
+
+
+

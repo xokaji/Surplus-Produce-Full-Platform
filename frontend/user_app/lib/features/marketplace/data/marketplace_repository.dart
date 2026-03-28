@@ -255,13 +255,17 @@ class MarketplaceRepository {
           return 'Vegetables';
         case 1:
           return 'Fruits';
-        case 2:
-          return 'Dairy';
-        case 3:
-          return 'Bakery';
       }
     }
-    if (value is String && value.trim().isNotEmpty) return value;
+    if (value is String && value.trim().isNotEmpty) {
+      final normalized = value.trim().toLowerCase();
+      if (normalized == 'vegetables' || normalized == 'vegetable') {
+        return 'Vegetables';
+      }
+      if (normalized == 'fruits' || normalized == 'fruit') {
+        return 'Fruits';
+      }
+    }
     return 'Vegetables';
   }
 

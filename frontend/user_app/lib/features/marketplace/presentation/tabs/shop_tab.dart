@@ -35,8 +35,6 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   final List<String> _categorySlots = const [
     'Fruits',
     'Vegetables',
-    'Dairy',
-    'Bakery',
   ];
   static const List<MarketplaceShopBanner> _fallbackBanners = [
     MarketplaceShopBanner(
@@ -73,10 +71,6 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
         return Icons.apple;
       case 'Vegetables':
         return Icons.eco_outlined;
-      case 'Dairy':
-        return Icons.breakfast_dining_outlined;
-      case 'Bakery':
-        return Icons.bakery_dining_outlined;
       default:
         return Icons.category_outlined;
     }
@@ -86,8 +80,6 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     switch (category) {
       case 'Vegetables':
         return 'Veggie';
-      case 'Dairy':
-        return 'Diary';
       default:
         return category;
     }
@@ -207,12 +199,6 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     }
     if (selected == 'fruits') {
       return product == 'fruit' || product.contains('fruit');
-    }
-    if (selected == 'dairy') {
-      return product == 'diary' || product.contains('dairy');
-    }
-    if (selected == 'bakery') {
-      return product.contains('bakery') || product.contains('bread');
     }
 
     return product.contains(selected);
