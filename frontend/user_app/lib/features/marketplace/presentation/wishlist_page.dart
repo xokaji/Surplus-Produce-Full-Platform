@@ -32,57 +32,70 @@ class WishlistView extends StatelessWidget {
       animation: store,
       builder: (context, _) {
         final items = store.wishlistItems;
-        if (items.isEmpty) {
-          return Padding(
-            padding: pagePadding(context),
-            child: const PremiumSurfaceCard(
-              child: SizedBox(
-                width: double.infinity,
-                height: 180,
-                child: Center(child: Text('No wishlist items yet.')),
-              ),
-            ),
-          );
-        }
-
-        return ListView.separated(
+        return ListView(
           padding: pagePadding(context),
-          itemCount: items.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 16),
-          itemBuilder: (context, index) {
-            final item = items[index];
-            return PremiumSurfaceCard(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Items you saved for later',
+              style: TextStyle(color: Color(0xFF64748B)),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (items.isEmpty)
+              const PremiumSurfaceCard(
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 180,
+                  child: Center(
+                    child: Text(
+                      'No wishlist items yet.',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            else
+              ...items.asMap().entries.map((entry) {
+                final index = entry.key;
+                final item = entry.value;
+                return Padding(
+                  padding: EdgeInsets.only(bottom: index == items.length - 1 ? 0 : 16),
+                  child: PremiumSurfaceCard(
+                    child: Row(
                       children: [
-                        Text(
-                          item.title,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.title,
+                                style: const TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'LKR ${item.price.toStringAsFixed(2)} / ${item.unit}',
+                              ),
+                            ],
+                          ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'LKR ${item.price.toStringAsFixed(2)} / ${item.unit}',
+                        IconButton(
+                          onPressed: () => store.toggleWishlist(item.id),
+                          icon: const Icon(Icons.delete_outline),
+                        ),
+                        FilledButton(
+                          onPressed: item.inStock
+                              ? () => store.addToCart(item.id)
+                              : null,
+                          child: const Text('Add to Cart'),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => store.toggleWishlist(item.id),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                  FilledButton(
-                    onPressed: item.inStock
-                        ? () => store.addToCart(item.id)
-                        : null,
-                    child: const Text('Add to Cart'),
-                  ),
-                ],
-              ),
-            );
-          },
+                );
+              }),
+          ],
         );
       },
     );

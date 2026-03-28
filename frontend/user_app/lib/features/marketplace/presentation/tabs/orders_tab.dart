@@ -193,9 +193,9 @@ class _OrdersTabState extends State<OrdersTab> {
         child: ListView(
           padding: pagePadding(context),
           children: [
-            const PremiumSectionTitle(
-              title: 'Orders',
-              subtitle: 'Track active and completed purchases',
+            const Text(
+              'Track active and completed purchases',
+              style: TextStyle(color: Color(0xFF64748B)),
             ),
             const SizedBox(height: AppSpacing.md),
             if (_loading)
