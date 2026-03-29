@@ -27,10 +27,12 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   final _store = MarketplaceStore.instance;
   final _searchController = TextEditingController();
   final _bannerController = PageController(viewportFraction: 0.92);
+  final _mapController = MapController();
   Timer? _bannerAutoSlideTimer;
   int _activeBannerIndex = 0;
 
   bool _attemptedAutoLocate = false;
+  LatLng? _lastMapCenter;
 
   final List<String> _categorySlots = const [
     'Fruits',
@@ -101,10 +103,29 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     });
   }
 
+  void _syncMapWithLatestLocation() {
+    if (!_store.hasUserLocation) return;
+    final nextCenter = LatLng(_store.userLatitude!, _store.userLongitude!);
+    if (_lastMapCenter != null &&
+        (_lastMapCenter!.latitude - nextCenter.latitude).abs() < 0.000001 &&
+        (_lastMapCenter!.longitude - nextCenter.longitude).abs() < 0.000001) {
+      return;
+    }
+
+    _lastMapCenter = nextCenter;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final currentZoom = _mapController.camera.zoom;
+      final targetZoom = currentZoom < 12.5 ? 12.5 : currentZoom;
+      _mapController.move(nextCenter, targetZoom);
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _startBannerAutoSlide();
+    _store.addListener(_syncMapWithLatestLocation);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_store.loadProducts());
 
@@ -120,6 +141,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
     _bannerAutoSlideTimer?.cancel();
     _searchController.dispose();
     _bannerController.dispose();
+    _store.removeListener(_syncMapWithLatestLocation);
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -456,6 +479,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                             child: SizedBox(
                               height: 190,
                               child: FlutterMap(
+                                mapController: _mapController,
                                 options: MapOptions(
                                   initialCenter: mapCenter,
                                   initialZoom: 12.5,
@@ -499,8 +523,8 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                           Text(
                             _store.hasUserLocation
                                 ? (_store.isManualLocation
-                                      ? 'Using selected location. Long-press map to change.'
-                                      : 'Using device location.')
+                                ? 'Using selected location (${_store.userLatitude!.toStringAsFixed(6)}, ${_store.userLongitude!.toStringAsFixed(6)}). Long-press map to change.'
+                                : 'Using device location (${_store.userLatitude!.toStringAsFixed(6)}, ${_store.userLongitude!.toStringAsFixed(6)}).')
                                 : (_store.locationMessage ??
                                       'Location not set. Long-press map to choose a location.'),
                             style: TextStyle(

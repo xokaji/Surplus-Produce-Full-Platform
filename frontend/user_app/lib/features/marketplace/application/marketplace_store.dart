@@ -25,6 +25,8 @@ class MarketplaceStore extends ChangeNotifier {
   double? _userLat;
   double? _userLng;
   bool _isManualLocation = false;
+  StreamSubscription<Position>? _positionStreamSub;
+  DateTime? _lastLiveRefreshAt;
 
   final Map<String, int> _cartByProductId = {};
   final Map<String, Timer> _cartSyncTimersByProductId = {};
@@ -59,9 +61,14 @@ class MarketplaceStore extends ChangeNotifier {
     if (_radiusKm < 2) _radiusKm = 2;
     if (_radiusKm > 5) _radiusKm = 5;
 
-    _userLat = prefs.getDouble('marketplace.userLat');
-    _userLng = prefs.getDouble('marketplace.userLng');
-    _isManualLocation = prefs.getBool('marketplace.isManualLocation') ?? false;
+    // Do not persist location coordinates across launches; stale browser/device
+    // geolocation can make users appear stuck at an old point.
+    _userLat = null;
+    _userLng = null;
+    _isManualLocation = false;
+    await prefs.remove('marketplace.userLat');
+    await prefs.remove('marketplace.userLng');
+    await prefs.remove('marketplace.isManualLocation');
 
     _prefsLoaded = true;
   }
@@ -86,15 +93,12 @@ class MarketplaceStore extends ChangeNotifier {
     _userLat = lat;
     _userLng = lng;
     _isManualLocation = true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('marketplace.userLat', lat);
-    await prefs.setDouble('marketplace.userLng', lng);
-    await prefs.setBool('marketplace.isManualLocation', true);
+    await _stopLiveLocationStream();
     notifyListeners();
     await refreshProducts();
   }
 
-  Future<void> tryUseDeviceLocation() async {
+  Future<void> tryUseDeviceLocation({bool refreshAfterUpdate = true}) async {
     await _ensurePrefsLoaded();
     if (_isLocating) return;
     _isLocating = true;
@@ -102,6 +106,7 @@ class MarketplaceStore extends ChangeNotifier {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
+        await _stopLiveLocationStream();
         _locationMessage = 'Enable location for nearby results';
         notifyListeners();
         return;
@@ -114,34 +119,97 @@ class MarketplaceStore extends ChangeNotifier {
 
       if (permission == LocationPermission.denied ||
           permission == LocationPermission.deniedForever) {
+        await _stopLiveLocationStream();
         _locationMessage = 'Enable location for nearby results';
         notifyListeners();
         return;
       }
 
+      final locationSettings = kIsWeb
+          ? WebSettings(
+              accuracy: LocationAccuracy.bestForNavigation,
+              maximumAge: Duration.zero,
+              timeLimit: Duration(seconds: 15),
+            )
+          : const LocationSettings(
+              accuracy: LocationAccuracy.bestForNavigation,
+              timeLimit: Duration(seconds: 15),
+            );
+
       final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
+        locationSettings: locationSettings,
       );
 
       _userLat = position.latitude;
       _userLng = position.longitude;
       _isManualLocation = false;
-      _locationMessage = null;
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setDouble('marketplace.userLat', _userLat!);
-      await prefs.setDouble('marketplace.userLng', _userLng!);
-      await prefs.setBool('marketplace.isManualLocation', false);
+      if (kIsWeb) {
+        _locationMessage =
+            'Using browser location. If inaccurate, disable VPN/proxy and allow precise location in browser/site settings.';
+      } else {
+        _locationMessage = null;
+      }
 
       notifyListeners();
-      await refreshProducts();
+      _startLiveLocationStream();
+      if (refreshAfterUpdate) {
+        await loadProducts(force: true);
+      }
     } catch (e) {
+      await _stopLiveLocationStream();
       _locationMessage = 'Enable location for nearby results';
       notifyListeners();
     } finally {
       _isLocating = false;
     }
+  }
+
+  void _startLiveLocationStream() {
+    if (_isManualLocation) return;
+    _positionStreamSub?.cancel();
+
+    final locationSettings = kIsWeb
+        ? WebSettings(
+            accuracy: LocationAccuracy.bestForNavigation,
+            distanceFilter: 15,
+            maximumAge: const Duration(seconds: 2),
+          )
+        : const LocationSettings(
+            accuracy: LocationAccuracy.bestForNavigation,
+            distanceFilter: 15,
+          );
+
+    _positionStreamSub = Geolocator.getPositionStream(
+      locationSettings: locationSettings,
+    ).listen((position) {
+      final nextLat = position.latitude;
+      final nextLng = position.longitude;
+      final hasMeaningfulChange =
+          _userLat == null ||
+          _userLng == null ||
+          (nextLat - _userLat!).abs() > 0.00005 ||
+          (nextLng - _userLng!).abs() > 0.00005;
+
+      if (!hasMeaningfulChange) return;
+
+      _userLat = nextLat;
+      _userLng = nextLng;
+      _isManualLocation = false;
+      notifyListeners();
+
+      final now = DateTime.now();
+      if (_lastLiveRefreshAt != null &&
+          now.difference(_lastLiveRefreshAt!) < const Duration(seconds: 8)) {
+        return;
+      }
+      _lastLiveRefreshAt = now;
+      unawaited(loadProducts(force: true));
+    });
+  }
+
+  Future<void> _stopLiveLocationStream() async {
+    await _positionStreamSub?.cancel();
+    _positionStreamSub = null;
   }
 
   Future<void> loadProducts({bool force = false}) async {
@@ -189,12 +257,18 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshProducts() => loadProducts(force: true);
+  Future<void> refreshProducts() async {
+    await _ensurePrefsLoaded();
+    if (!_isManualLocation) {
+      await tryUseDeviceLocation(refreshAfterUpdate: false);
+    }
+    await loadProducts(force: true);
+  }
 
   Future<void> refreshForShopOpen() async {
     await _ensurePrefsLoaded();
     if (!_isManualLocation) {
-      await tryUseDeviceLocation();
+      await tryUseDeviceLocation(refreshAfterUpdate: false);
       if (!hasUserLocation) {
         await refreshProducts();
       }
@@ -281,5 +355,15 @@ class MarketplaceStore extends ChangeNotifier {
 
   List<MarketplaceProduct> get cartItems {
     return products.where((p) => _cartByProductId.containsKey(p.id)).toList();
+  }
+
+  @override
+  void dispose() {
+    for (final t in _cartSyncTimersByProductId.values) {
+      t.cancel();
+    }
+    _cartSyncTimersByProductId.clear();
+    unawaited(_stopLiveLocationStream());
+    super.dispose();
   }
 }

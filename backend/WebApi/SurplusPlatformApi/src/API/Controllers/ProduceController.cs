@@ -12,10 +12,15 @@ namespace SurplusPlatformApi.src.API.Controllers
     public class ProduceController : ControllerBase
     {
         private readonly IProduceService _produceService;
+        private readonly ILogger<ProduceController> _logger;
 
-        public ProduceController(IProduceService produceService)
+        public ProduceController(
+            IProduceService produceService,
+            ILogger<ProduceController> logger
+        )
         {
             _produceService = produceService;
+            _logger = logger;
         }
 
         [HttpPost]
@@ -60,10 +65,34 @@ namespace SurplusPlatformApi.src.API.Controllers
             var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             try
             {
-                return Ok(await _produceService.GetNearbyAsync(lat, lng, radiusKm, firebaseUid));
+                _logger.LogInformation(
+                    "Nearby produce request received. FirebaseUid: {FirebaseUid}, Lat: {Lat}, Lng: {Lng}, RadiusKm: {RadiusKm}",
+                    firebaseUid ?? "anonymous",
+                    lat,
+                    lng,
+                    radiusKm
+                );
+
+                var results = (await _produceService.GetNearbyAsync(lat, lng, radiusKm, firebaseUid)).ToList();
+
+                _logger.LogInformation(
+                    "Nearby produce response ready. FirebaseUid: {FirebaseUid}, ResultCount: {ResultCount}",
+                    firebaseUid ?? "anonymous",
+                    results.Count
+                );
+
+                return Ok(results);
             }
             catch (ArgumentException ex)
             {
+                _logger.LogWarning(
+                    ex,
+                    "Nearby produce request validation failed. FirebaseUid: {FirebaseUid}, Lat: {Lat}, Lng: {Lng}, RadiusKm: {RadiusKm}",
+                    firebaseUid ?? "anonymous",
+                    lat,
+                    lng,
+                    radiusKm
+                );
                 return BadRequest(new { message = ex.Message });
             }
         }
