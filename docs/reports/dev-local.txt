@@ -19,3 +19,5 @@ PostgreSQL   localhost:5432
 
 EASY:
 flutter run --dart-define=API_BASE_URL=http://10.123.228.99:5200/api
+
+flutter run -d R9HR309QD7J --dart-define=API_BASE_URL=http://10.123.228.99:5200/api
