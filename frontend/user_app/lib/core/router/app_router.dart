@@ -26,13 +26,12 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) {
         final from = state.uri.queryParameters['from'];
         final beginOffset = switch (from) {
-          'register' => const Offset(-0.08, 0),
-          'logout' => const Offset(0, 0.12),
-          _ => const Offset(0.08, 0),
+          'register' => const Offset(-0.22, 0),
+          'logout' => const Offset(0, 0.18),
+          _ => const Offset(0.22, 0),
         };
         return _buildAuthTransitionPage(
           state: state,
-          from: from,
           beginOffset: beginOffset,
           child: const LoginPage(),
         );
@@ -50,11 +49,10 @@ final appRouter = GoRouter(
       pageBuilder: (context, state) {
         final from = state.uri.queryParameters['from'];
         final beginOffset = from == 'login'
-            ? const Offset(0.08, 0)
-            : const Offset(-0.08, 0);
+            ? const Offset(0.22, 0)
+            : const Offset(-0.22, 0);
         return _buildAuthTransitionPage(
           state: state,
-          from: from,
           beginOffset: beginOffset,
           child: const RegisterPage(),
         );
@@ -124,15 +122,14 @@ final appRouter = GoRouter(
 
 CustomTransitionPage<void> _buildAuthTransitionPage({
   required GoRouterState state,
-  required String? from,
   required Offset beginOffset,
   required Widget child,
 }) {
   return CustomTransitionPage<void>(
     key: state.pageKey,
     child: child,
-    transitionDuration: const Duration(milliseconds: 360),
-    reverseTransitionDuration: const Duration(milliseconds: 300),
+    transitionDuration: const Duration(milliseconds: 430),
+    reverseTransitionDuration: const Duration(milliseconds: 360),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
       final curved = CurvedAnimation(
         parent: animation,
@@ -141,18 +138,16 @@ CustomTransitionPage<void> _buildAuthTransitionPage({
       );
 
       return FadeTransition(
-        opacity: Tween<double>(begin: from == 'logout' ? 0.0 : 0.25, end: 1)
-            .animate(curved),
-        child: ScaleTransition(
-          scale: Tween<double>(
-            begin: from == 'logout' ? 0.96 : 1.0,
-            end: 1.0,
-          ).animate(curved),
-          child: SlideTransition(
-            position: Tween<Offset>(begin: beginOffset, end: Offset.zero)
-                .animate(curved),
-            child: child,
+        opacity: Tween<double>(begin: 0.0, end: 1.0).animate(curved),
+        child: SlideTransition(
+          position: Tween<Offset>(begin: beginOffset, end: Offset.zero).animate(
+            CurvedAnimation(
+              parent: animation,
+              curve: Curves.easeOutQuart,
+              reverseCurve: Curves.easeInQuart,
+            ),
           ),
+          child: child,
         ),
       );
     },

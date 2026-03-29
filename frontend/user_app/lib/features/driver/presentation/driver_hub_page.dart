@@ -9,6 +9,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/services/auth_session_service.dart';
 import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/dashboard_mode_switcher.dart';
@@ -378,6 +379,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
   }
 
+  Future<void> _logout() async {
+    await AuthSessionService.logoutAndRedirect(context, mode: 'driver');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(driverControllerProvider);
@@ -401,10 +406,20 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: IconButton(
-              onPressed: () => setState(() => _driverTabIndex = 1),
-              tooltip: 'Orders',
-              icon: const Icon(Icons.receipt_long_outlined),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  onPressed: () => setState(() => _driverTabIndex = 1),
+                  tooltip: 'Orders',
+                  icon: const Icon(Icons.receipt_long_outlined),
+                ),
+                IconButton(
+                  onPressed: _logout,
+                  tooltip: 'Logout',
+                  icon: const Icon(Icons.logout_rounded),
+                ),
+              ],
             ),
           ),
         ],
@@ -802,10 +817,28 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 style: TextStyle(color: Colors.grey.shade700),
               ),
               const SizedBox(height: AppSpacing.sm),
-              PremiumPrimaryButton(
-                label: 'Update GPS Location',
-                onPressed: _refreshLocation,
-                leading: const Icon(Icons.gps_fixed),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: _refreshLocation,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1F7A4D),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Update GPS Location'),
+                      SizedBox(width: 8),
+                      Icon(Icons.gps_fixed_rounded, size: 18),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -989,10 +1022,24 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         Row(
           children: [
             const Spacer(),
-            TextButton(
+            OutlinedButton(
               onPressed: () =>
                   ref.read(driverControllerProvider.notifier).refreshOrders(),
-              child: const Text('Refresh'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF0F172A),
+                side: const BorderSide(color: Color(0xFFD0D8D4)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('Refresh Orders'),
+                  SizedBox(width: 6),
+                  Icon(Icons.refresh_rounded, size: 18),
+                ],
+              ),
             ),
           ],
         ),

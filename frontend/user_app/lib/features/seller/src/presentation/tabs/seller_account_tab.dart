@@ -1,9 +1,8 @@
 // ignore_for_file: use_build_context_synchronously
 
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../../core/services/token_service.dart';
+import '../../../../../core/services/auth_session_service.dart';
 import '../../../../../core/ui/app_spacing.dart';
 import '../../../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../../../core/ui/premium_widgets.dart';
@@ -51,10 +50,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
   }
 
   Future<void> _logout() async {
-    await TokenService.saveLastLogoutMode('seller');
-    await FirebaseAuth.instance.signOut();
-    if (!mounted) return;
-    context.go('/login');
+    await AuthSessionService.logoutAndRedirect(context, mode: 'seller');
   }
 
   String _storeName() {
