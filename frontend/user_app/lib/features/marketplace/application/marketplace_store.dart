@@ -191,6 +191,18 @@ class MarketplaceStore extends ChangeNotifier {
 
   Future<void> refreshProducts() => loadProducts(force: true);
 
+  Future<void> refreshForShopOpen() async {
+    await _ensurePrefsLoaded();
+    if (!_isManualLocation) {
+      await tryUseDeviceLocation();
+      if (!hasUserLocation) {
+        await refreshProducts();
+      }
+      return;
+    }
+    await refreshProducts();
+  }
+
   int get cartCount => _cartByProductId.values.fold(0, (a, b) => a + b);
   int get wishlistCount => _wishlistProductIds.length;
 
