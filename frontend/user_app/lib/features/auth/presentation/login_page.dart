@@ -158,7 +158,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         (lastLogoutMode == null && backendSellerMode);
 
     if (requiresRegistration) {
-      context.go('/register');
+      context.go('/register?from=login');
       return;
     }
 
@@ -184,7 +184,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         }
       }
     } else {
-      unawaited(MarketplaceStore.instance.tryUseDeviceLocation());
+      unawaited(MarketplaceStore.instance.refreshForShopOpen());
       context.go('/dashboard/buyer');
     }
   }
@@ -195,8 +195,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final theme = Theme.of(context);
 
     return AuthLayout(
-      icon: Icons.eco_rounded,
-      logoAssetPath: 'assets/icons/app_icon1.png',
+      icon: Icons.login_rounded,
       title: 'Surplify',
       subtitle: 'Connect. Trade. Sustain.',
       child: AuthSurfaceCard(
@@ -225,7 +224,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 controller: _emailController,
                 focusNode: _emailFocusNode,
                 label: 'Email address',
-                prefixIcon: Icons.alternate_email_rounded,
+                prefixIcon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 validator: _validateEmail,
@@ -236,7 +235,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 controller: _passwordController,
                 focusNode: _passwordFocusNode,
                 label: 'Password',
-                prefixIcon: Icons.lock_outline_rounded,
+                prefixIcon: Icons.key_rounded,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
                 suffixIcon: IconButton(
@@ -284,7 +283,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => context.go('/register'),
+                    onPressed: () => context.go('/register?from=login'),
                     child: const Text('Register'),
                   ),
                 ],

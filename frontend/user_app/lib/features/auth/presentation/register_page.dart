@@ -190,8 +190,7 @@ class _RegisterPageState extends State<RegisterPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return AuthLayout(
-      icon: Icons.person_add_alt_1_rounded,
-      logoAssetPath: 'assets/icons/app_icon1.png',
+      icon: Icons.app_registration_rounded,
       title: 'Surplify',
       subtitle: 'Join. Trade. Sustain.',
       child: AuthSurfaceCard(
@@ -220,7 +219,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 controller: _nameController,
                 focusNode: _nameFocusNode,
                 label: 'Full name',
-                prefixIcon: Icons.person_outline_rounded,
+                prefixIcon: Icons.badge_outlined,
                 textInputAction: TextInputAction.next,
                 validator: _validateName,
               ),
@@ -241,7 +240,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 controller: _emailController,
                 focusNode: _emailFocusNode,
                 label: 'Email address',
-                prefixIcon: Icons.alternate_email_rounded,
+                prefixIcon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 validator: _validateEmail,
@@ -252,7 +251,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 controller: _passwordController,
                 focusNode: _passwordFocusNode,
                 label: 'Password',
-                prefixIcon: Icons.lock_outline_rounded,
+                prefixIcon: Icons.key_rounded,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
                 suffixIcon: IconButton(
@@ -286,7 +285,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => context.go('/login'),
+                    onPressed: () => context.go('/login?from=register'),
                     child: const Text('Login'),
                   ),
                 ],

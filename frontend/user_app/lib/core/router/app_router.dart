@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/get_started_page.dart';
 import '../../features/auth/presentation/forgot_password_page.dart';
@@ -20,7 +21,23 @@ final appRouter = GoRouter(
   initialLocation: '/',
   routes: [
     GoRoute(path: '/', builder: (context, state) => const GetStartedPage()),
-    GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
+    GoRoute(
+      path: '/login',
+      pageBuilder: (context, state) {
+        final from = state.uri.queryParameters['from'];
+        final beginOffset = switch (from) {
+          'register' => const Offset(-0.08, 0),
+          'logout' => const Offset(0, 0.12),
+          _ => const Offset(0.08, 0),
+        };
+        return _buildAuthTransitionPage(
+          state: state,
+          from: from,
+          beginOffset: beginOffset,
+          child: const LoginPage(),
+        );
+      },
+    ),
     GoRoute(
       path: '/forgot-password',
       builder: (context, state) {
@@ -30,7 +47,18 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/register',
-      builder: (context, state) => const RegisterPage(),
+      pageBuilder: (context, state) {
+        final from = state.uri.queryParameters['from'];
+        final beginOffset = from == 'login'
+            ? const Offset(0.08, 0)
+            : const Offset(-0.08, 0);
+        return _buildAuthTransitionPage(
+          state: state,
+          from: from,
+          beginOffset: beginOffset,
+          child: const RegisterPage(),
+        );
+      },
     ),
     GoRoute(
       path: '/profile/buyer',
@@ -93,3 +121,40 @@ final appRouter = GoRouter(
     ),
   ],
 );
+
+CustomTransitionPage<void> _buildAuthTransitionPage({
+  required GoRouterState state,
+  required String? from,
+  required Offset beginOffset,
+  required Widget child,
+}) {
+  return CustomTransitionPage<void>(
+    key: state.pageKey,
+    child: child,
+    transitionDuration: const Duration(milliseconds: 360),
+    reverseTransitionDuration: const Duration(milliseconds: 300),
+    transitionsBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic,
+      );
+
+      return FadeTransition(
+        opacity: Tween<double>(begin: from == 'logout' ? 0.0 : 0.25, end: 1)
+            .animate(curved),
+        child: ScaleTransition(
+          scale: Tween<double>(
+            begin: from == 'logout' ? 0.96 : 1.0,
+            end: 1.0,
+          ).animate(curved),
+          child: SlideTransition(
+            position: Tween<Offset>(begin: beginOffset, end: Offset.zero)
+                .animate(curved),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}
