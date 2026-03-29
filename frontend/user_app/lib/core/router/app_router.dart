@@ -76,7 +76,15 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/driver',
-      builder: (context, state) => const DriverHubPage(),
+      builder: (context, state) {
+        final tab = state.uri.queryParameters['tab']?.toLowerCase();
+        final initialTabIndex = switch (tab) {
+          'orders' => 1,
+          'profile' => 2,
+          _ => 0,
+        };
+        return DriverHubPage(initialTabIndex: initialTabIndex);
+      },
     ),
     GoRoute(
       path: '/marketplace/cart',

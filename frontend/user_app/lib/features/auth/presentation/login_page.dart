@@ -270,11 +270,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 isLoading: authState.isLoading,
                 onPressed: _handleLogin,
               ),
-              const SizedBox(height: 24),
-              Wrap(
-                alignment: WrapAlignment.center,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     'Don\'t have an account?',
@@ -284,6 +282,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   ),
                   TextButton(
                     onPressed: () => context.go('/register?from=login'),
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
                     child: const Text('Register'),
                   ),
                 ],

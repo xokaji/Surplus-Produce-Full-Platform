@@ -79,14 +79,25 @@ class _AddProductSheetState extends State<AddProductSheet> {
 
   Future<void> _pickDate({required bool expiry}) async {
     final now = DateTime.now();
-    final initial = (expiry ? _expiryDate : _harvestDate) ?? now;
     final today = DateTime(now.year, now.month, now.day);
     final maxExpiry = today.add(const Duration(days: 8));
+    final firstDate = today;
+    final lastDate = expiry ? maxExpiry : DateTime(now.year + 5);
+    final selectedDate = (expiry ? _expiryDate : _harvestDate) ?? now;
+    final normalizedSelected = DateTime(
+      selectedDate.year,
+      selectedDate.month,
+      selectedDate.day,
+    );
+    final initial = normalizedSelected.isBefore(firstDate)
+        ? firstDate
+        : (normalizedSelected.isAfter(lastDate) ? lastDate : normalizedSelected);
+
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: expiry ? today : DateTime(now.year - 2),
-      lastDate: expiry ? maxExpiry : DateTime(now.year + 5),
+      firstDate: firstDate,
+      lastDate: lastDate,
     );
 
     if (picked == null) return;
@@ -146,6 +157,21 @@ class _AddProductSheetState extends State<AddProductSheet> {
         ),
       );
       return;
+    }
+    if (_harvestDate != null) {
+      final harvestDay = DateTime(
+        _harvestDate!.year,
+        _harvestDate!.month,
+        _harvestDate!.day,
+      );
+      if (harvestDay.isBefore(today)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Harvest date cannot be earlier than today'),
+          ),
+        );
+        return;
+      }
     }
 
     final price = double.parse(_price.text.trim());
@@ -381,10 +407,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   ),
                   child: Row(
                     children: [
-                      IconButton(
-                        onPressed: _submitting ? null : () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back),
-                      ),
                       Expanded(
                         child: Text(
                           'New Product',
@@ -519,9 +541,11 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _submitting ? null : () => _pickDate(expiry: true),
-                        icon: const Icon(Icons.event_outlined),
-                        label: Text(_formatDateLabel(_expiryDate, 'Expiry Date')),
+                        onPressed: _submitting ? null : () => _pickDate(expiry: false),
+                        icon: const Icon(Icons.agriculture_outlined),
+                        label: Text(
+                          _formatDateLabel(_harvestDate, 'Harvest Date (Optional)'),
+                        ),
                       ),
                     ),
                   ],
@@ -531,11 +555,9 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        onPressed: _submitting ? null : () => _pickDate(expiry: false),
-                        icon: const Icon(Icons.agriculture_outlined),
-                        label: Text(
-                          _formatDateLabel(_harvestDate, 'Harvest Date (Optional)'),
-                        ),
+                        onPressed: _submitting ? null : () => _pickDate(expiry: true),
+                        icon: const Icon(Icons.event_outlined),
+                        label: Text(_formatDateLabel(_expiryDate, 'Expiry Date')),
                       ),
                     ),
                   ],

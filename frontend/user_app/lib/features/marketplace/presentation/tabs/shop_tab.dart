@@ -67,14 +67,14 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   bool _inStockOnly = false;
   bool _organicOnly = false;
 
-  IconData _categoryIcon(String category) {
+  String _categoryImageUrl(String category) {
     switch (category) {
       case 'Fruits':
-        return Icons.apple;
+        return 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=900&q=80';
       case 'Vegetables':
-        return Icons.eco_outlined;
+        return 'https://images.unsplash.com/photo-1518843875459-f738682238a6?auto=format&fit=crop&w=900&q=80';
       default:
-        return Icons.category_outlined;
+        return 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=80';
     }
   }
 
@@ -549,11 +549,11 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         children: [
                           const PremiumSectionTitle(
                             title: 'Categories',
-                            subtitle: 'Tap icons to filter quickly',
+                            subtitle: 'Tap cards to filter quickly',
                           ),
                           const SizedBox(height: 8),
                           SizedBox(
-                            height: 92,
+                            height: 108,
                             child: Row(
                               children: _categorySlots.map((category) {
                                 final active = _selectedCategory == category;
@@ -566,58 +566,104 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                             ? null
                                             : category,
                                       ),
-                                      child: AnimatedContainer(
-                                        duration: const Duration(
-                                          milliseconds: 220,
-                                        ),
-                                        margin: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            16,
+                                      child: AnimatedScale(
+                                        duration: const Duration(milliseconds: 200),
+                                        scale: active ? 1.0 : 0.97,
+                                        child: AnimatedContainer(
+                                          duration: const Duration(
+                                            milliseconds: 220,
                                           ),
-                                          color: active
-                                              ? const Color(0xFF1F7A4D)
-                                              : Colors.white,
-                                          border: Border.all(
-                                            color: active
-                                                ? const Color(0xFF1F7A4D)
-                                                : const Color(0xFFDCE7DF),
+                                          margin: const EdgeInsets.symmetric(
+                                            horizontal: 4,
                                           ),
-                                          boxShadow: active
-                                              ? const [
-                                                  BoxShadow(
-                                                    color: Color(0x260F766E),
-                                                    blurRadius: 14,
-                                                    offset: Offset(0, 6),
-                                                  ),
-                                                ]
-                                              : null,
-                                        ),
-                                        child: Column(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Icon(
-                                              _categoryIcon(category),
-                                              size: 22,
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              16,
+                                            ),
+                                            border: Border.all(
                                               color: active
-                                                  ? Colors.white
-                                                  : const Color(0xFF0F172A),
+                                                  ? const Color(0xFF1F7A4D)
+                                                  : const Color(0xFFDCE7DF),
+                                              width: active ? 2.4 : 1,
                                             ),
-                                            const SizedBox(height: 4),
-                                            Text(
-                                              _categoryLabel(category),
-                                              style: TextStyle(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: active
-                                                    ? Colors.white
-                                                    : const Color(0xFF334155),
+                                            boxShadow: active
+                                                ? const [
+                                                    BoxShadow(
+                                                      color: Color(0x330F766E),
+                                                      blurRadius: 16,
+                                                      offset: Offset(0, 7),
+                                                    ),
+                                                  ]
+                                                : const [
+                                                    BoxShadow(
+                                                      color: Color(0x120F172A),
+                                                      blurRadius: 10,
+                                                      offset: Offset(0, 4),
+                                                    ),
+                                                  ],
+                                          ),
+                                          clipBehavior: Clip.antiAlias,
+                                          child: Stack(
+                                            fit: StackFit.expand,
+                                            children: [
+                                              Image.network(
+                                                _categoryImageUrl(category),
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (_, _, _) =>
+                                                    Container(
+                                                      color: const Color(0xFFE2E8F0),
+                                                    ),
                                               ),
-                                            ),
-                                          ],
+                                              Container(
+                                                decoration: BoxDecoration(
+                                                  gradient: LinearGradient(
+                                                    begin: Alignment.topCenter,
+                                                    end: Alignment.bottomCenter,
+                                                    colors: [
+                                                      Colors.black.withValues(alpha: active ? 0.08 : 0.12),
+                                                      Colors.black.withValues(alpha: active ? 0.58 : 0.46),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                              if (active)
+                                                const Positioned(
+                                                  top: 8,
+                                                  right: 8,
+                                                  child: CircleAvatar(
+                                                    radius: 10,
+                                                    backgroundColor: Color(0xFF1F7A4D),
+                                                    child: Icon(
+                                                      Icons.check,
+                                                      size: 12,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ),
+                                              Positioned(
+                                                left: 0,
+                                                right: 0,
+                                                bottom: 0,
+                                                child: Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                    horizontal: 10,
+                                                    vertical: 8,
+                                                  ),
+                                                  color: Colors.black.withValues(alpha: 0.22),
+                                                  child: Text(
+                                                    _categoryLabel(category),
+                                                    textAlign: TextAlign.left,
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight: FontWeight.w700,
+                                                      color: Colors.white,
+                                                      letterSpacing: active ? 0.2 : 0,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),

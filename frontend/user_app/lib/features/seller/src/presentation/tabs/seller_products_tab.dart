@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../../../core/ui/app_spacing.dart';
-import '../../../../../core/ui/premium_widgets.dart';
 import '../../application/seller_dashboard_store.dart';
 import '../../domain/seller_models.dart';
 import '../widgets/add_product_sheet.dart';
@@ -56,85 +55,157 @@ class SellerProductsTab extends StatelessWidget {
                         itemBuilder: (context, index) {
                           final product = visibleProducts[index];
                           final nearExpiryLabel = _nearExpiryLabel(product.expiryDate);
-                          return PremiumSurfaceCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        product.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 16,
-                                        ),
-                                      ),
-                                    ),
-                                    if (nearExpiryLabel != null)
-                                      Container(
-                                        margin: const EdgeInsets.only(right: 8),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFFEF3C7),
-                                          borderRadius: BorderRadius.circular(999),
-                                        ),
-                                        child: Text(
-                                          nearExpiryLabel,
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w700,
-                                            color: Color(0xFF92400E),
-                                          ),
-                                        ),
-                                      ),
-                                    Switch(
-                                      value: product.isActive,
-                                      onChanged: (_) =>
-                                          store.toggleAvailability(product),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  product.description,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${product.category} • Stock ${product.stock} • LKR ${product.price.toStringAsFixed(0)}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.sm),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () =>
-                                            _editProduct(context, product),
-                                        icon: const Icon(Icons.edit_outlined),
-                                        label: const Text('Edit'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () =>
-                                            _setStock(context, product),
-                                        icon: const Icon(
-                                          Icons.warehouse_outlined,
-                                        ),
-                                        label: const Text('Stock'),
-                                      ),
-                                    ),
-                                  ],
+                          return Container(
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x120F172A),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 4),
                                 ),
                               ],
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        width: 64,
+                                        height: 64,
+                                        decoration: BoxDecoration(
+                                          borderRadius: BorderRadius.circular(12),
+                                          color: const Color(0xFFF1F5F9),
+                                          image: (product.imageUrl != null &&
+                                                  product.imageUrl!.trim().isNotEmpty)
+                                              ? DecorationImage(
+                                                  image: NetworkImage(product.imageUrl!.trim()),
+                                                  fit: BoxFit.cover,
+                                                )
+                                              : null,
+                                        ),
+                                        child: (product.imageUrl == null ||
+                                                product.imageUrl!.trim().isEmpty)
+                                            ? const Icon(
+                                                Icons.inventory_2_outlined,
+                                                color: Color(0xFF64748B),
+                                              )
+                                            : null,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              product.name,
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 16,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              product.description,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(color: Color(0xFF334155)),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: product.isActive,
+                                        onChanged: (_) =>
+                                            store.toggleAvailability(product),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      _InfoChip(
+                                        label: product.category,
+                                        color: const Color(0xFF475569),
+                                      ),
+                                      _InfoChip(
+                                        label: 'Stock ${product.stock}',
+                                        color: const Color(0xFF0EA5E9),
+                                      ),
+                                      _InfoChip(
+                                        label: 'LKR ${product.price.toStringAsFixed(0)}',
+                                        color: const Color(0xFF1F7A4D),
+                                      ),
+                                      _InfoChip(
+                                        label: product.isActive ? 'Active' : 'Inactive',
+                                        color: product.isActive
+                                            ? const Color(0xFF16A34A)
+                                            : const Color(0xFF64748B),
+                                      ),
+                                    ],
+                                  ),
+                                  if (product.expiryDate != null) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Expiry: ${_formatDate(product.expiryDate)}',
+                                      style: const TextStyle(
+                                        color: Color(0xFF64748B),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                  if (nearExpiryLabel != null) ...[
+                                    const SizedBox(height: 6),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFFEF3C7),
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        nearExpiryLabel,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF92400E),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: AppSpacing.sm),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: FilledButton.tonalIcon(
+                                          onPressed: () => _editProduct(context, product),
+                                          icon: const Icon(Icons.edit_outlined),
+                                          label: const Text('Edit'),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppSpacing.sm),
+                                      Expanded(
+                                        child: OutlinedButton.icon(
+                                          onPressed: () => _setStock(context, product),
+                                          icon: const Icon(Icons.warehouse_outlined),
+                                          label: const Text('Update Stock'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           );
                         },
@@ -196,23 +267,167 @@ class SellerProductsTab extends StatelessWidget {
 
   Future<void> _setStock(BuildContext context, SellerProduct product) async {
     final controller = TextEditingController(text: product.stock.toString());
-    final result = await showDialog<int>(
+    var currentStock = product.stock;
+    String? errorText;
+    final result = await showModalBottomSheet<int>(
       context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
       builder: (context) {
-        return AlertDialog(
-          title: const Text('Update Stock'),
-          content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Stock Quantity'),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(int.tryParse(controller.text.trim())),
-              child: const Text('Save'),
-            ),
-          ],
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            final viewInsets = MediaQuery.viewInsetsOf(context);
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  8,
+                  16,
+                  16 + viewInsets.bottom,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Update Stock Quantity',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      product.name,
+                      style: const TextStyle(
+                        color: Color(0xFF475569),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text(
+                            'Current Stock',
+                            style: TextStyle(
+                              color: Color(0xFF475569),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '$currentStock',
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: currentStock <= 0
+                                ? null
+                                : () {
+                                    setDialogState(() {
+                                      currentStock -= 1;
+                                      controller.text = currentStock.toString();
+                                      errorText = null;
+                                    });
+                                  },
+                            icon: const Icon(Icons.remove),
+                            label: const Text('Decrease'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.tonalIcon(
+                            onPressed: () {
+                              setDialogState(() {
+                                currentStock += 1;
+                                controller.text = currentStock.toString();
+                                errorText = null;
+                              });
+                            },
+                            icon: const Icon(Icons.add),
+                            label: const Text('Increase'),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: controller,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: 'Set exact quantity',
+                        errorText: errorText,
+                        prefixIcon: const Icon(Icons.warehouse_outlined),
+                      ),
+                      onChanged: (value) {
+                        final parsed = int.tryParse(value.trim());
+                        if (parsed == null || parsed < 0) {
+                          setDialogState(() {
+                            errorText = 'Stock must be 0 or greater';
+                          });
+                          return;
+                        }
+                        setDialogState(() {
+                          currentStock = parsed;
+                          errorText = null;
+                        });
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () {
+                              final parsed = int.tryParse(controller.text.trim());
+                              if (parsed == null || parsed < 0) {
+                                setDialogState(() {
+                                  errorText = 'Stock must be 0 or greater';
+                                });
+                                return;
+                              }
+                              Navigator.of(context).pop(parsed);
+                            },
+                            child: const Text('Save Changes'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
       },
     );
@@ -225,51 +440,140 @@ class SellerProductsTab extends StatelessWidget {
     final price = TextEditingController(text: product.price.toStringAsFixed(2));
     final description = TextEditingController(text: product.description);
     final category = TextEditingController(text: product.category);
+    final formKey = GlobalKey<FormState>();
 
-    final updated = await showDialog<SellerProduct>(
+    final updated = await showModalBottomSheet<SellerProduct>(
       context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
       builder: (context) {
-        return AlertDialog(
-          title: const Text('Edit Product'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: name, decoration: const InputDecoration(labelText: 'Name')),
-                TextField(
-                  controller: description,
-                  decoration: const InputDecoration(labelText: 'Description'),
+        final viewInsets = MediaQuery.viewInsetsOf(context);
+        return SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              8,
+              16,
+              16 + viewInsets.bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Edit Product',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Update product details and pricing information.',
+                      style: TextStyle(
+                        color: Color(0xFF475569),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: name,
+                      decoration: const InputDecoration(
+                        labelText: 'Name',
+                        prefixIcon: Icon(Icons.sell_outlined),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Name is required';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: description,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Description',
+                        prefixIcon: Icon(Icons.description_outlined),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Description is required';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: category,
+                      decoration: const InputDecoration(
+                        labelText: 'Category',
+                        prefixIcon: Icon(Icons.category_outlined),
+                      ),
+                      validator: (v) {
+                        if (v == null || v.trim().isEmpty) {
+                          return 'Category is required';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: price,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      decoration: const InputDecoration(
+                        labelText: 'Price (LKR)',
+                        prefixIcon: Icon(Icons.payments_outlined),
+                      ),
+                      validator: (v) {
+                        final parsed = double.tryParse((v ?? '').trim());
+                        if (parsed == null || parsed <= 0) {
+                          return 'Enter a valid price';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () {
+                              if (!(formKey.currentState?.validate() ?? false)) return;
+                              final parsedPrice = double.tryParse(price.text.trim());
+                              if (parsedPrice == null) return;
+                              Navigator.of(context).pop(
+                                product.copyWith(
+                                  name: name.text.trim(),
+                                  description: description.text.trim(),
+                                  category: category.text.trim(),
+                                  price: parsedPrice,
+                                ),
+                              );
+                            },
+                            child: const Text('Save Changes'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                TextField(
-                  controller: category,
-                  decoration: const InputDecoration(labelText: 'Category'),
-                ),
-                TextField(
-                  controller: price,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: 'Price'),
-                ),
-              ],
+              ),
             ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-            FilledButton(
-              onPressed: () {
-                final parsedPrice = double.tryParse(price.text.trim());
-                if (parsedPrice == null) return;
-                Navigator.of(context).pop(
-                  product.copyWith(
-                    name: name.text.trim(),
-                    description: description.text.trim(),
-                    category: category.text.trim(),
-                    price: parsedPrice,
-                  ),
-                );
-              },
-              child: const Text('Save'),
-            ),
-          ],
         );
       },
     );
@@ -289,5 +593,37 @@ class SellerProductsTab extends StatelessWidget {
     if (daysLeft == 1) return 'Near Expiry - 50% OFF';
     if (daysLeft == 2) return 'Near Expiry - 20% OFF';
     return null;
+  }
+
+  String _formatDate(DateTime? date) {
+    if (date == null) return '-';
+    final d = DateTime(date.year, date.month, date.day);
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+}
+
+class _InfoChip extends StatelessWidget {
+  const _InfoChip({required this.label, required this.color});
+
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 12,
+        ),
+      ),
+    );
   }
 }

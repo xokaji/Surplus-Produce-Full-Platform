@@ -13,9 +13,36 @@ class AuthSessionService {
   }) async {
     if (!context.mounted) return;
 
-    // Navigate first so logout always feels immediate in UI.
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              SizedBox(width: 12),
+              Text('Logging out...'),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    await Future.wait([
+      _finishLogout(mode),
+      Future<void>.delayed(const Duration(seconds: 5)),
+    ]);
+
+    if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
     context.go('/login?from=logout');
-    unawaited(_finishLogout(mode));
   }
 
   static Future<void> _finishLogout(String mode) async {
