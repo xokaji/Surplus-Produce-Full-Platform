@@ -29,62 +29,61 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
-  final _emailFieldKey = GlobalKey<FormFieldState<String>>();
-  final _passwordFieldKey = GlobalKey<FormFieldState<String>>();
-  final _emailFocusNode = FocusNode();
-  final _passwordFocusNode = FocusNode();
   bool _obscurePassword = true;
 
   @override
-  void initState() {
-    super.initState();
-    _emailFocusNode.addListener(_onEmailFocusChanged);
-    _passwordFocusNode.addListener(_onPasswordFocusChanged);
-  }
-
-  @override
   void dispose() {
-    _emailFocusNode.removeListener(_onEmailFocusChanged);
-    _passwordFocusNode.removeListener(_onPasswordFocusChanged);
     _emailController.dispose();
     _passwordController.dispose();
-    _emailFocusNode.dispose();
-    _passwordFocusNode.dispose();
     super.dispose();
   }
 
-  void _onEmailFocusChanged() {
-    if (!_emailFocusNode.hasFocus) {
-      _emailFieldKey.currentState?.validate();
-    }
+  void _showValidationToast(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+      SnackBar(
+        backgroundColor: const Color(0xFFF59E0B),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        duration: const Duration(seconds: 2),
+        content: Row(
+          children: [
+            const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
-  void _onPasswordFocusChanged() {
-    if (!_passwordFocusNode.hasFocus) {
-      _passwordFieldKey.currentState?.validate();
-    }
-  }
-
-  String? _validateEmail(String? value) {
-    final email = value?.trim() ?? '';
+  bool _validateInputs() {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
     if (email.isEmpty) {
-      return 'Please enter your email';
+      _showValidationToast('Please enter your email');
+      return false;
     }
     if (!_emailRegex.hasMatch(email)) {
-      return 'Enter a valid email address';
+      _showValidationToast('Enter a valid email address');
+      return false;
     }
-    return null;
-  }
-
-  String? _validatePassword(String? value) {
-    final password = value ?? '';
     if (password.isEmpty) {
-      return 'Please enter your password';
+      _showValidationToast('Please enter your password');
+      return false;
     }
     if (password.length < 8) {
-      return 'Password must be at least 8 characters';
+      _showValidationToast('Password must be at least 8 characters');
+      return false;
     }
-    return null;
+    return true;
   }
 
   String _mapAuthError(Object? error) {
@@ -126,7 +125,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_validateInputs()) return;
 
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
@@ -140,9 +139,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (user == null) {
       final authState = ref.read(authControllerProvider);
       final errorMessage = _mapAuthError(authState.error);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(errorMessage)));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            backgroundColor: const Color(0xFFDC2626),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    errorMessage,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
       return;
     }
 
@@ -190,13 +208,27 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   void _handleGoogleSignIn() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Google sign-in UI is ready. Provider setup will be connected next.',
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFF0284C7),
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
+          content: Row(
+            children: [
+              Icon(Icons.info_outline_rounded, color: Colors.white, size: 18),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Google sign-in UI is ready. Provider setup will be connected next.',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
-    );
+      );
   }
 
   @override
@@ -229,44 +261,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
               ),
               const SizedBox(height: 18),
-              if (authState.hasError) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFF7ED),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFFED7AA)),
-                  ),
-                  child: Text(
-                    _mapAuthError(authState.error),
-                    style: const TextStyle(
-                      color: Color(0xFF9A3412),
-                      fontWeight: FontWeight.w600,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
               AuthTextField(
-                fieldKey: _emailFieldKey,
                 controller: _emailController,
-                focusNode: _emailFocusNode,
                 label: 'Email address',
                 prefixIcon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
-                validator: _validateEmail,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 22),
               AuthTextField(
-                fieldKey: _passwordFieldKey,
                 controller: _passwordController,
-                focusNode: _passwordFocusNode,
                 label: 'Password',
                 prefixIcon: Icons.key_rounded,
                 obscureText: _obscurePassword,
@@ -279,11 +283,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                     _obscurePassword
                         ? Icons.visibility_off_rounded
                         : Icons.visibility_rounded,
+                    ),
                   ),
-                ),
-                validator: _validatePassword,
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -297,7 +300,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   child: const Text('Forgot password?'),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               AuthPrimaryButton(
                 label: 'Login',
                 isLoading: authState.isLoading,
