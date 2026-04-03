@@ -124,6 +124,34 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return 'Login failed. Please try again.';
   }
 
+  Future<void> _navigateWithSuccessToast(String route) async {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          backgroundColor: Color(0xFF16A34A),
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
+          duration: Duration(milliseconds: 900),
+          content: Row(
+            children: [
+              Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 18),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Login successful. Redirecting...',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    await Future<void>.delayed(const Duration(milliseconds: 550));
+    if (!mounted) return;
+    context.go(route);
+  }
+
   Future<void> _handleLogin() async {
     if (!_validateInputs()) return;
 
@@ -190,9 +218,12 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         final store = await SellerRepository().getMyStore();
         final isApproved = SellerRepository.extractIsApproved(store);
         if (!mounted) return;
-        context.go(
-          isApproved ? '/dashboard/seller' : '/seller/pending-approval',
-        );
+        final route = isApproved ? '/dashboard/seller' : '/seller/pending-approval';
+        if (route.startsWith('/dashboard/')) {
+          await _navigateWithSuccessToast(route);
+        } else {
+          context.go(route);
+        }
       } catch (e) {
         if (!mounted) return;
         if (e is DioException && e.response?.statusCode == 404) {
@@ -203,7 +234,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       }
     } else {
       unawaited(MarketplaceStore.instance.refreshForShopOpen());
-      context.go('/dashboard/buyer');
+      await _navigateWithSuccessToast('/dashboard/buyer');
     }
   }
 
