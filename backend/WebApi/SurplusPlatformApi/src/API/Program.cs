@@ -57,6 +57,11 @@ namespace SurplusPlatformApi.src.API
                 var mlBaseUrl = builder.Configuration["ML_API_BASE_URL"] ?? "http://localhost:8000";
                 client.BaseAddress = new Uri(mlBaseUrl);
             });
+            builder.Services.AddHttpClient<IMlForecastClient, MlForecastClient>(client =>
+            {
+                var mlBaseUrl = builder.Configuration["ML_API_BASE_URL"] ?? "http://localhost:8000";
+                client.BaseAddress = new Uri(mlBaseUrl);
+            });
 
             // Initialize Firebase
             // In Docker/production: credential is loaded from the FIREBASE_SERVICE_ACCOUNT_JSON env var.

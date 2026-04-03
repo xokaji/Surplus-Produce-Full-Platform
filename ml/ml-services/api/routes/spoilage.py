@@ -18,19 +18,27 @@ logger = logging.getLogger("spoilage_route")
 router = APIRouter()
 
 MODELS_DIR = Path(__file__).parent.parent.parent / "models"
+MODEL_COMPONENT_DIR = MODELS_DIR / "SpoilageDetction"
 
 _cache: dict = {}
+
+def _artifact_path(name: str) -> Path:
+    """Support both component subfolders and flat legacy models/ layout."""
+    component_path = MODEL_COMPONENT_DIR / name
+    if component_path.exists():
+        return component_path
+    return MODELS_DIR / name
 
 def _load():
     if _cache:
         return _cache
     try:
-        _cache["enc"]      = joblib.load(MODELS_DIR / "spoilage_encoders.pkl")
-        _cache["fcols"]    = joblib.load(MODELS_DIR / "spoilage_feature_cols.pkl")
-        _cache["sc"]       = joblib.load(MODELS_DIR / "spoilage_scaler.pkl")
-        _cache["model"]    = joblib.load(MODELS_DIR / "spoilage_best_model.pkl")
-        _cache["products"] = joblib.load(MODELS_DIR / "spoilage_products_meta.pkl")
-        with open(MODELS_DIR / "spoilage_model_meta.json") as f:
+        _cache["enc"]      = joblib.load(_artifact_path("spoilage_encoders.pkl"))
+        _cache["fcols"]    = joblib.load(_artifact_path("spoilage_feature_cols.pkl"))
+        _cache["sc"]       = joblib.load(_artifact_path("spoilage_scaler.pkl"))
+        _cache["model"]    = joblib.load(_artifact_path("spoilage_best_model.pkl"))
+        _cache["products"] = joblib.load(_artifact_path("spoilage_products_meta.pkl"))
+        with open(_artifact_path("spoilage_model_meta.json")) as f:
             _cache["meta"] = json.load(f)
         logger.info("✅ Spoilage model loaded")
     except FileNotFoundError as e:

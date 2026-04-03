@@ -18,19 +18,27 @@ logger = logging.getLogger("surplus_route")
 router = APIRouter()
 
 MODELS_DIR = Path(__file__).parent.parent.parent / "models"
+MODEL_COMPONENT_DIR = MODELS_DIR / "SurplusDetection"
 
 _cache: dict = {}
+
+def _artifact_path(name: str) -> Path:
+    """Support both component subfolders and flat legacy models/ layout."""
+    component_path = MODEL_COMPONENT_DIR / name
+    if component_path.exists():
+        return component_path
+    return MODELS_DIR / name
 
 def _load():
     if _cache:
         return _cache
     try:
-        _cache["enc"]     = joblib.load(MODELS_DIR / "surplus_encoders.pkl")
-        _cache["fcols"]   = joblib.load(MODELS_DIR / "surplus_feature_cols.pkl")
-        _cache["sc"]      = joblib.load(MODELS_DIR / "surplus_scaler.pkl")
-        _cache["model"]   = joblib.load(MODELS_DIR / "surplus_best_model.pkl")
-        _cache["col_map"] = joblib.load(MODELS_DIR / "surplus_col_map.pkl")
-        with open(MODELS_DIR / "surplus_model_meta.json") as f:
+        _cache["enc"]     = joblib.load(_artifact_path("surplus_encoders.pkl"))
+        _cache["fcols"]   = joblib.load(_artifact_path("surplus_feature_cols.pkl"))
+        _cache["sc"]      = joblib.load(_artifact_path("surplus_scaler.pkl"))
+        _cache["model"]   = joblib.load(_artifact_path("surplus_best_model.pkl"))
+        _cache["col_map"] = joblib.load(_artifact_path("surplus_col_map.pkl"))
+        with open(_artifact_path("surplus_model_meta.json")) as f:
             _cache["meta"] = json.load(f)
         logger.info("✅ Surplus model loaded")
     except FileNotFoundError as e:

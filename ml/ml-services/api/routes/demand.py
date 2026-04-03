@@ -18,20 +18,28 @@ logger = logging.getLogger("demand_route")
 router = APIRouter()
 
 MODELS_DIR = Path(__file__).parent.parent.parent / "models"
+MODEL_COMPONENT_DIR = MODELS_DIR / "FoodDemand"
 
 # ── Lazy loader ───────────────────────────────────────────────────────────────
 _cache: dict = {}
+
+def _artifact_path(name: str) -> Path:
+    """Support both component subfolders and flat legacy models/ layout."""
+    component_path = MODEL_COMPONENT_DIR / name
+    if component_path.exists():
+        return component_path
+    return MODELS_DIR / name
 
 def _load():
     if _cache:
         return _cache
     try:
-        _cache["enc"]    = joblib.load(MODELS_DIR / "demand_encoders.pkl")
-        _cache["fcols"]  = joblib.load(MODELS_DIR / "demand_feature_cols.pkl")
-        _cache["sc"]     = joblib.load(MODELS_DIR / "demand_scaler.pkl")
-        _cache["model"]  = joblib.load(MODELS_DIR / "demand_best_model.pkl")
-        _cache["thresh"] = joblib.load(MODELS_DIR / "demand_thresholds.pkl")
-        with open(MODELS_DIR / "demand_model_meta.json") as f:
+        _cache["enc"]    = joblib.load(_artifact_path("demand_encoders.pkl"))
+        _cache["fcols"]  = joblib.load(_artifact_path("demand_feature_cols.pkl"))
+        _cache["sc"]     = joblib.load(_artifact_path("demand_scaler.pkl"))
+        _cache["model"]  = joblib.load(_artifact_path("demand_best_model.pkl"))
+        _cache["thresh"] = joblib.load(_artifact_path("demand_thresholds.pkl"))
+        with open(_artifact_path("demand_model_meta.json")) as f:
             _cache["meta"] = json.load(f)
         logger.info(" Demand model loaded")
     except FileNotFoundError as e:
