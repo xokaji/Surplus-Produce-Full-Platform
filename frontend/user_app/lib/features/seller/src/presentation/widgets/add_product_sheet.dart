@@ -80,8 +80,9 @@ class _AddProductSheetState extends State<AddProductSheet> {
   Future<void> _pickDate({required bool expiry}) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
+    final minHarvest = today.subtract(const Duration(days: 30));
     final maxExpiry = today.add(const Duration(days: 8));
-    final firstDate = today;
+    final firstDate = expiry ? today : minHarvest;
     final lastDate = expiry ? maxExpiry : DateTime(now.year + 5);
     final selectedDate = (expiry ? _expiryDate : _harvestDate) ?? now;
     final normalizedSelected = DateTime(
@@ -164,10 +165,18 @@ class _AddProductSheetState extends State<AddProductSheet> {
         _harvestDate!.month,
         _harvestDate!.day,
       );
-      if (harvestDay.isBefore(today)) {
+      if (harvestDay.isAfter(today)) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Harvest date cannot be earlier than today'),
+            content: Text('Harvest date cannot be in the future'),
+          ),
+        );
+        return;
+      }
+      if (harvestDay.isAfter(expiryDay)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Harvest date cannot be after expiry date'),
           ),
         );
         return;

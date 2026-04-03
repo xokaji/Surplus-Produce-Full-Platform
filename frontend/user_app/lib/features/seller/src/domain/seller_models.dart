@@ -163,3 +163,35 @@ class SellerDashboardStats {
   final int lowStockProducts;
   final String storeStatusLabel;
 }
+
+enum SellerMlSuggestionKind {
+  spoilage,
+  surplus,
+  info,
+}
+
+class SellerMlSuggestion {
+  const SellerMlSuggestion({
+    required this.productId,
+    required this.productName,
+    required this.priority,
+    this.kind,
+    required this.title,
+    required this.message,
+    required this.action,
+    this.productImageUrl,
+    this.includeProductName = true,
+  });
+
+  final String productId;
+  final String productName;
+  final int priority;
+  final SellerMlSuggestionKind? kind;
+  final String title;
+  final String message;
+  final String action;
+  final String? productImageUrl;
+  final bool includeProductName;
+
+  SellerMlSuggestionKind get kindSafe => kind ?? SellerMlSuggestionKind.info;
+}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import '../data/seller_dashboard_repository.dart';
 import '../domain/seller_models.dart';
@@ -9,9 +11,12 @@ class SellerDashboardStore extends ChangeNotifier {
   final SellerDashboardRepository _repository;
 
   bool loading = false;
+  bool mlLoading = false;
   String? errorMessage;
+  String? mlErrorMessage;
   List<SellerProduct> products = const [];
   List<SellerOrder> orders = const [];
+  List<SellerMlSuggestion> mlSuggestions = const [];
   String storeStatusLabel = 'Pending Review';
 
   final Set<String> _updatingOrderIds = <String>{};
@@ -48,10 +53,12 @@ class SellerDashboardStore extends ChangeNotifier {
       products = await _repository.getMyProducts();
       orders = await _repository.getMyStoreOrders();
       storeStatusLabel = 'Active';
+      unawaited(_refreshMlSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Could not load seller dashboard from API.';
       products = const [];
       orders = const [];
+      mlSuggestions = const [];
       storeStatusLabel = 'Pending Review';
     } finally {
       loading = false;
@@ -63,6 +70,7 @@ class SellerDashboardStore extends ChangeNotifier {
     try {
       products = await _repository.getMyProducts();
       errorMessage = null;
+      unawaited(_refreshMlSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Product refresh failed.';
     }
@@ -79,6 +87,34 @@ class SellerDashboardStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> refreshMlSuggestions() async {
+    if (products.isEmpty) {
+      mlSuggestions = const [];
+      mlErrorMessage = null;
+      return;
+    }
+
+    mlLoading = true;
+    mlErrorMessage = null;
+    notifyListeners();
+
+    try {
+      mlSuggestions = await _repository.buildMlSuggestions(activeProducts);
+      mlErrorMessage = null;
+    } catch (e) {
+      mlSuggestions = const [];
+      final raw = e.toString();
+      if (raw.contains('ML service is unreachable')) {
+        mlErrorMessage = 'AI service is offline. Start ML API on port 8000.';
+      } else {
+        mlErrorMessage = 'AI suggestions unavailable right now.';
+      }
+    } finally {
+      mlLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> createProduct(Map<String, dynamic> payload) async {
     loading = true;
     errorMessage = null;
@@ -87,6 +123,7 @@ class SellerDashboardStore extends ChangeNotifier {
     try {
       await _repository.createProduct(payload);
       products = await _repository.getMyProducts();
+      unawaited(_refreshMlSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Adding product failed.';
     } finally {
@@ -107,6 +144,7 @@ class SellerDashboardStore extends ChangeNotifier {
     try {
       await _repository.updateProduct(updated);
       errorMessage = null;
+      unawaited(_refreshMlSuggestionsInBackground());
     } catch (_) {
       products = [...products]..[index] = old;
       errorMessage = 'Saving product failed. Reverted local changes.';
@@ -130,6 +168,7 @@ class SellerDashboardStore extends ChangeNotifier {
     try {
       await _repository.deleteProduct(product.id);
       products = await _repository.getMyProducts();
+      unawaited(_refreshMlSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Deleting product failed.';
     } finally {
@@ -151,6 +190,7 @@ class SellerDashboardStore extends ChangeNotifier {
         await _repository.deleteProduct(product.id);
       }
       products = await _repository.getMyProducts();
+      unawaited(_refreshMlSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Cleaning expired products failed.';
     } finally {
@@ -235,4 +275,12 @@ class SellerDashboardStore extends ChangeNotifier {
 
   List<SellerOrder> get recentOrders => [...orders]
     ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  Future<void> _refreshMlSuggestionsInBackground() async {
+    try {
+      await refreshMlSuggestions();
+    } catch (_) {
+      // refreshMlSuggestions already updates mlErrorMessage on failure.
+    }
+  }
 }

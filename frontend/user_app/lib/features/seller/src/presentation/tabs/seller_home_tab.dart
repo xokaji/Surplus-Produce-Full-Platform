@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../../../../core/ui/app_spacing.dart';
 import '../../../../../core/ui/premium_widgets.dart';
 import '../../application/seller_dashboard_store.dart';
+import '../../domain/seller_models.dart';
 
 class SellerHomeTab extends StatelessWidget {
   const SellerHomeTab({super.key, required this.store});
@@ -16,8 +17,19 @@ class SellerHomeTab extends StatelessWidget {
         animation: store,
         builder: (context, _) {
           final stats = store.stats;
-          final topProducts = [...store.activeProducts]..sort((a, b) => b.stock.compareTo(a.stock));
           final recentOrders = store.recentOrders.take(4).toList();
+          final spoilageSuggestions = store.mlSuggestions
+              .where((s) => s.kindSafe == SellerMlSuggestionKind.spoilage)
+              .take(3)
+              .toList();
+          final surplusSuggestions = store.mlSuggestions
+              .where((s) => s.kindSafe == SellerMlSuggestionKind.surplus)
+              .take(3)
+              .toList();
+          final infoSuggestions = store.mlSuggestions
+              .where((s) => s.kindSafe == SellerMlSuggestionKind.info)
+              .take(1)
+              .toList();
 
           return RefreshIndicator(
             onRefresh: store.load,
@@ -33,6 +45,64 @@ class SellerHomeTab extends StatelessWidget {
                     ),
                   ),
                 ],
+                const SizedBox(height: AppSpacing.md),
+                PremiumSurfaceCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEAF6EE),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.storefront_outlined,
+                          color: Color(0xFF1F7A4D),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Store Status',
+                              style: TextStyle(
+                                color: Color(0xFF64748B),
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
+                            ),
+                            Text(
+                              stats.storeStatusLabel,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 16,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDDF3E5),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: const Text(
+                          'Live',
+                          style: TextStyle(
+                            color: Color(0xFF166534),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Wrap(
                   spacing: AppSpacing.sm,
@@ -62,58 +132,6 @@ class SellerHomeTab extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 PremiumSurfaceCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEAF6EE),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: const Icon(
-                          Icons.verified_user_outlined,
-                          color: Color(0xFF1F7A4D),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          'Store Status: ${stats.storeStatusLabel}',
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PremiumSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Quick Actions',
-                        style: GoogleFonts.inter(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 18,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.sm,
-                        children: const [
-                          _ActionButton(label: 'Manage Products', icon: Icons.inventory_2_outlined),
-                          _ActionButton(label: 'Update Inventory', icon: Icons.edit_note_outlined),
-                          _ActionButton(label: 'Process Orders', icon: Icons.receipt_long_outlined),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PremiumSurfaceCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -134,7 +152,8 @@ class SellerHomeTab extends StatelessWidget {
                             padding: const EdgeInsets.only(bottom: 10),
                             child: _InfoRow(
                               title: order.buyerName,
-                              subtitle: '${order.id.substring(0, order.id.length > 8 ? 8 : order.id.length)} • ${order.status.label}',
+                              subtitle:
+                                  '${order.id.substring(0, order.id.length > 8 ? 8 : order.id.length)} • ${order.status.label}',
                               trailing: 'LKR ${order.totalAmount.toStringAsFixed(0)}',
                             ),
                           ),
@@ -147,28 +166,74 @@ class SellerHomeTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'Top Products',
-                        style: GoogleFonts.inter(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 18,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      if (topProducts.isEmpty)
-                        const Text('No products found. Add products through API data.')
-                      else
-                        ...topProducts.take(4).map(
-                          (product) => Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _InfoRow(
-                              title: product.name,
-                              subtitle: '${product.category} • Stock ${product.stock}',
-                              trailing: 'LKR ${product.price.toStringAsFixed(0)}',
+                      Row(
+                        children: [
+                          Text(
+                            'AI Suggestions',
+                            style: GoogleFonts.inter(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                              letterSpacing: -0.2,
                             ),
                           ),
+                          const Spacer(),
+                          IconButton(
+                            tooltip: 'Refresh AI suggestions',
+                            onPressed: store.mlLoading ? null : store.refreshMlSuggestions,
+                            icon: const Icon(Icons.refresh),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (store.mlLoading)
+                        const LinearProgressIndicator(minHeight: 2)
+                      else if (store.mlErrorMessage != null)
+                        Text(
+                          store.mlErrorMessage!,
+                          style: const TextStyle(
+                            color: Color(0xFFB45309),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        )
+                      else if (store.mlSuggestions.isEmpty)
+                        const Text('No suggestions yet. Refresh after product updates.')
+                      else ...[
+                        _DetectionHeader(
+                          title: 'Spoilage Detection',
+                          icon: Icons.health_and_safety_outlined,
+                          accent: const Color(0xFFB91C1C),
                         ),
+                        const SizedBox(height: 8),
+                        if (spoilageSuggestions.isEmpty)
+                          const _EmptyDetection(text: 'No spoilage alerts now')
+                        else
+                          ...spoilageSuggestions.map(
+                            (s) => Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _CompactMlCard(suggestion: s),
+                            ),
+                          ),
+                        const SizedBox(height: 10),
+                        _DetectionHeader(
+                          title: 'Surplus Detection',
+                          icon: Icons.inventory_2_outlined,
+                          accent: const Color(0xFF1E40AF),
+                        ),
+                        const SizedBox(height: 8),
+                        if (surplusSuggestions.isEmpty)
+                          const _EmptyDetection(text: 'No surplus alerts now')
+                        else
+                          ...surplusSuggestions.map(
+                            (s) => Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _CompactMlCard(suggestion: s),
+                            ),
+                          ),
+                        if (infoSuggestions.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _CompactMlCard(suggestion: infoSuggestions.first),
+                        ],
+                      ],
                     ],
                   ),
                 ),
@@ -177,6 +242,183 @@ class SellerHomeTab extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+}
+
+class _DetectionHeader extends StatelessWidget {
+  const _DetectionHeader({
+    required this.title,
+    required this.icon,
+    required this.accent,
+  });
+
+  final String title;
+  final IconData icon;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: accent),
+        const SizedBox(width: 6),
+        Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF0F172A),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EmptyDetection extends StatelessWidget {
+  const _EmptyDetection({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Color(0xFF64748B),
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+}
+
+class _CompactMlCard extends StatelessWidget {
+  const _CompactMlCard({required this.suggestion});
+
+  final SellerMlSuggestion suggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    final isUrgent = suggestion.priority <= 1;
+    final badgeColor = isUrgent ? const Color(0xFFB91C1C) : const Color(0xFF1E40AF);
+
+    return Container(
+      padding: const EdgeInsets.all(9),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          _ProductThumb(url: suggestion.productImageUrl),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  suggestion.includeProductName ? suggestion.productName : suggestion.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  suggestion.includeProductName ? suggestion.title : suggestion.message,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: badgeColor.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        suggestion.message,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE2E8F0),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        suggestion.action,
+                        style: const TextStyle(
+                          color: Color(0xFF334155),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductThumb extends StatelessWidget {
+  const _ProductThumb({required this.url});
+
+  final String? url;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = url != null && url!.trim().isNotEmpty;
+    return Container(
+      width: 48,
+      height: 48,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(10),
+        color: const Color(0xFFE2E8F0),
+        image: hasImage
+            ? DecorationImage(
+                image: NetworkImage(url!.trim()),
+                fit: BoxFit.cover,
+              )
+            : null,
+      ),
+      child: hasImage
+          ? null
+          : const Icon(
+              Icons.image_outlined,
+              size: 18,
+              color: Color(0xFF64748B),
+            ),
     );
   }
 }
@@ -226,33 +468,6 @@ class _StatTile extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.label, required this.icon});
-
-  final String label;
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: const Color(0xFF334155)),
-          const SizedBox(width: 8),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-        ],
       ),
     );
   }

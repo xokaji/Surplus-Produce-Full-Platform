@@ -63,6 +63,66 @@ class SellerDashboardRepository {
     return _toOrder(_extractMap(response.data));
   }
 
+  Future<List<SellerMlSuggestion>> buildMlSuggestions(List<SellerProduct> products) async {
+    if (products.isEmpty) return const [];
+
+    final now = DateTime.now();
+    final candidates = [...products]
+      ..sort((a, b) {
+        final aExpiry = a.expiryDate ?? now.add(const Duration(days: 365));
+        final bExpiry = b.expiryDate ?? now.add(const Duration(days: 365));
+        final expiryCmp = aExpiry.compareTo(bExpiry);
+        if (expiryCmp != 0) return expiryCmp;
+        return b.stock.compareTo(a.stock);
+      });
+
+    final selected = candidates.take(6).toList();
+    final suggestions = <SellerMlSuggestion>[];
+    var successfulMlResponses = 0;
+
+    for (final product in selected) {
+      final spoilageSuggestion = await _trySpoilageSuggestion(product, now);
+      if (spoilageSuggestion != null && spoilageSuggestion.title != '__ML_CALL_FAILED__') {
+        suggestions.add(spoilageSuggestion);
+      }
+      if (spoilageSuggestion != null && spoilageSuggestion.title != '__ML_CALL_FAILED__') {
+        successfulMlResponses += 1;
+      }
+
+      final surplusSuggestion = await _trySurplusSuggestion(product, now);
+      if (surplusSuggestion != null && surplusSuggestion.title != '__ML_CALL_FAILED__') {
+        suggestions.add(surplusSuggestion);
+      }
+      if (surplusSuggestion != null && surplusSuggestion.title != '__ML_CALL_FAILED__') {
+        successfulMlResponses += 1;
+      }
+    }
+
+    if (successfulMlResponses == 0) {
+      throw Exception('ML service is unreachable from mobile app/backend.');
+    }
+
+    if (suggestions.isEmpty && selected.isNotEmpty) {
+      final product = selected.first;
+      suggestions.add(
+        SellerMlSuggestion(
+          productId: product.id,
+          productName: product.name,
+          priority: 5,
+          kind: SellerMlSuggestionKind.info,
+          title: 'Monitoring Update',
+          message: 'No urgent risks detected.',
+          action: 'Keep stock and expiry updated.',
+          productImageUrl: product.imageUrl,
+          includeProductName: false,
+        ),
+      );
+    }
+
+    suggestions.sort((a, b) => a.priority.compareTo(b.priority));
+    return suggestions.take(8).toList();
+  }
+
   SellerDashboardStats computeStats({
     required List<SellerProduct> products,
     required List<SellerOrder> orders,
@@ -84,6 +144,190 @@ class SellerDashboardRepository {
       lowStockProducts: lowStock,
       storeStatusLabel: 'Active',
     );
+  }
+
+  Future<SellerMlSuggestion?> _trySpoilageSuggestion(SellerProduct product, DateTime now) async {
+    try {
+      final expiry = product.expiryDate;
+      final daysToExpiry = expiry == null
+          ? 3
+          : DateTime(expiry.year, expiry.month, expiry.day)
+              .difference(DateTime(now.year, now.month, now.day))
+              .inDays;
+
+      final daysSinceHarvest = _computeDaysSinceHarvest(product, now, daysToExpiry);
+      final harvestMonth = _extractHarvestMonth(product, now);
+
+      final payload = {
+        'product_name': _normalizeProductName(product),
+        'days_since_harvest': daysSinceHarvest,
+        'storage_temp_c': 28.0,
+        'humidity_pct': 84.0,
+        'co2_ppm': 800.0,
+        'light_lux': 220.0,
+        'packaging_type': 'crate',
+        'transport_type': 'three_wheeler',
+        'transport_hours': 2.0,
+        'physical_damage': 0.2,
+        'initial_quality': 4,
+        'harvest_month': harvestMonth,
+      };
+
+      final response = await _dio.post('/ml/spoilage/predict', data: payload);
+      final map = _extractMap(response.data);
+      final spoilageRisk = (map['spoilage_risk'] ?? '').toString();
+      if (spoilageRisk.isEmpty) return null;
+
+      final probabilities = Map<String, dynamic>.from(
+        (map['probabilities'] is Map) ? map['probabilities'] as Map : const {},
+      );
+      final confidence = _num(probabilities[spoilageRisk]) * 100;
+      final risk = spoilageRisk.toLowerCase();
+      final priority = risk == 'high'
+          ? 1
+          : risk == 'medium'
+              ? 2
+              : 4;
+
+      return SellerMlSuggestion(
+        productId: product.id,
+        productName: product.name,
+        priority: priority,
+        kind: SellerMlSuggestionKind.spoilage,
+        title: spoilageRisk,
+        message: '${confidence.toStringAsFixed(0)}% confidence',
+        action: risk == 'high'
+            ? 'Discount now'
+            : risk == 'medium'
+                ? 'Feature today'
+                : 'Keep normal pricing',
+        productImageUrl: product.imageUrl,
+      );
+    } catch (_) {
+      return const SellerMlSuggestion(
+        productId: '',
+        productName: '',
+        priority: 99,
+        kind: SellerMlSuggestionKind.info,
+        title: '__ML_CALL_FAILED__',
+        message: '',
+        action: '',
+      );
+    }
+  }
+
+  Future<SellerMlSuggestion?> _trySurplusSuggestion(SellerProduct product, DateTime now) async {
+    try {
+      final expiry = product.expiryDate;
+      final daysToExpiry = expiry == null
+          ? 4
+          : DateTime(expiry.year, expiry.month, expiry.day)
+              .difference(DateTime(now.year, now.month, now.day))
+              .inDays;
+      final nearExpiry = daysToExpiry <= 2;
+
+      final payload = {
+        'order_quantity': product.stock < 0 ? 0 : product.stock,
+        'product_price': product.price,
+        'profit_per_order': (product.price * 0.15),
+        'discount_rate': nearExpiry ? 0.2 : 0.05,
+        'shipping_days': 2,
+        'category': product.category,
+        'region': _extractRegion(product),
+        'delivery_status': 'Advance shipping',
+      };
+
+      final response = await _dio.post('/ml/surplus/detect', data: payload);
+      final map = _extractMap(response.data);
+      final detected = map['surplus_detected'] == true;
+      if (!detected) {
+        return null;
+      }
+
+      final probability = _num(map['surplus_probability']) * 100;
+      return SellerMlSuggestion(
+        productId: product.id,
+        productName: product.name,
+        priority: 3,
+        kind: SellerMlSuggestionKind.surplus,
+        title: 'Possible Surplus',
+        message: '${probability.toStringAsFixed(0)}% probability',
+        action: 'Bundle or flash sale',
+        productImageUrl: product.imageUrl,
+      );
+    } catch (_) {
+      return const SellerMlSuggestion(
+        productId: '',
+        productName: '',
+        priority: 99,
+        kind: SellerMlSuggestionKind.info,
+        title: '__ML_CALL_FAILED__',
+        message: '',
+        action: '',
+      );
+    }
+  }
+
+  int _computeDaysSinceHarvest(SellerProduct product, DateTime now, int daysToExpiry) {
+    final rawHarvest = _first(product.raw, const ['harvestDate']);
+    if (rawHarvest is String) {
+      final parsed = DateTime.tryParse(rawHarvest);
+      if (parsed != null) {
+        final delta = now.difference(parsed).inDays;
+        return delta < 0 ? 0 : delta;
+      }
+    }
+
+    final safeDaysToExpiry = daysToExpiry < 0 ? 0 : daysToExpiry;
+    final estimate = (7 - safeDaysToExpiry).clamp(0, 14);
+    return estimate.toInt();
+  }
+
+  int _extractHarvestMonth(SellerProduct product, DateTime now) {
+    final rawHarvest = _first(product.raw, const ['harvestDate']);
+    if (rawHarvest is String) {
+      final parsed = DateTime.tryParse(rawHarvest);
+      if (parsed != null) return parsed.month;
+    }
+    return now.month;
+  }
+
+  String _extractRegion(SellerProduct product) {
+    final rawDistrict = _first(product.raw, const ['district', 'deliveryDistrict']);
+    if (rawDistrict is String && rawDistrict.trim().isNotEmpty) {
+      return rawDistrict.trim();
+    }
+    return 'South Asia';
+  }
+
+  String _normalizeProductName(SellerProduct product) {
+    final supported = <String>[
+      'Tomato',
+      'Banana',
+      'Mango',
+      'Carrot',
+      'Potato',
+      'Onion',
+      'Cabbage',
+      'Beans',
+      'Cucumber',
+      'Pumpkin',
+      'Orange',
+      'Papaya',
+      'Pineapple',
+    ];
+
+    final title = product.name.trim().toLowerCase();
+    for (final item in supported) {
+      final key = item.toLowerCase();
+      if (title.contains(key)) return item;
+    }
+
+    final subType = (_first(product.raw, const ['subType']) ?? '').toString().toLowerCase();
+    if (subType.contains('root')) return 'Carrot';
+    if (subType.contains('leaf')) return 'Cabbage';
+
+    return product.category.toLowerCase() == 'fruits' ? 'Banana' : 'Tomato';
   }
 
   List<Map<String, dynamic>> _extractList(dynamic data) {
