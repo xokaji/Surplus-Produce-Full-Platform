@@ -27,7 +27,16 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task<ProduceResponseDto> AddProduceAsync(AddProduceRequest request, string userId)
         {
-            ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
+            ValidateProduceRequest(
+                request.Title,
+                request.Description,
+                request.Category,
+                request.SubType,
+                request.Price,
+                request.StockQuantity,
+                request.ExpiryDate,
+                request.MainImageUrl
+            );
 
             var sellerStore = await GetApprovedStoreForUser(userId);
 
@@ -59,6 +68,12 @@ namespace SurplusPlatformApi.src.Application.Services
             await _produceRepository.AddAsync(produce);
 
             return MapToDto(produce);
+        }
+
+        public Task<IEnumerable<ProduceCatalogItemDto>> GetCatalogAsync()
+        {
+            var items = ProduceCatalog.GetItems();
+            return Task.FromResult(items.AsEnumerable());
         }
 
         public async Task<IEnumerable<ProduceResponseDto>> GetAllAsync()
@@ -155,8 +170,6 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId)
         {
-            ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
-
             var sellerStore = await GetApprovedStoreForUser(userId);
 
             EnsureStoreHasLocationIfPublishing(sellerStore, request.VisibilityStatus);
@@ -165,6 +178,19 @@ namespace SurplusPlatformApi.src.Application.Services
 
             if (produce.SellerStoreId != sellerStore.Id)
                 throw new UnauthorizedAccessException("You can only update your own produce.");
+
+            ValidateProduceRequest(
+                request.Title,
+                request.Description,
+                request.Category,
+                request.SubType,
+                request.Price,
+                request.StockQuantity,
+                request.ExpiryDate,
+                request.MainImageUrl,
+                produce.Title,
+                produce.Category
+            );
 
             produce.Title = request.Title.Trim();
             produce.Description = request.Description.Trim();
@@ -200,10 +226,21 @@ namespace SurplusPlatformApi.src.Application.Services
 
         public async Task UpdateProduceAsAdminAsync(Guid id, UpdateProduceRequest request)
         {
-            ValidateProduceRequest(request.Title, request.Description, request.Price, request.StockQuantity, request.ExpiryDate, request.MainImageUrl);
-
             var produce = await _produceRepository.GetByIdAsync(id)
                 ?? throw new KeyNotFoundException(ProduceNotFoundMessage);
+
+            ValidateProduceRequest(
+                request.Title,
+                request.Description,
+                request.Category,
+                request.SubType,
+                request.Price,
+                request.StockQuantity,
+                request.ExpiryDate,
+                request.MainImageUrl,
+                produce.Title,
+                produce.Category
+            );
 
             produce.Title = request.Title.Trim();
             produce.Description = request.Description.Trim();
@@ -264,14 +301,30 @@ namespace SurplusPlatformApi.src.Application.Services
         private static void ValidateProduceRequest(
             string title,
             string description,
+            ProduceCategory category,
+            string? subType,
             decimal price,
             double stockQuantity,
             DateTime expiryDate,
-            string mainImageUrl
+            string mainImageUrl,
+            string? existingTitle = null,
+            ProduceCategory? existingCategory = null
         )
         {
             if (string.IsNullOrWhiteSpace(title))
                 throw new ArgumentException("Title is required.");
+            var normalizedTitle = title.Trim();
+            var catalogItem = ProduceCatalog.FindByName(normalizedTitle);
+            var isExistingUnchanged = !string.IsNullOrWhiteSpace(existingTitle)
+                && existingTitle.Trim().Equals(normalizedTitle, StringComparison.OrdinalIgnoreCase)
+                && existingCategory.HasValue
+                && existingCategory.Value == category;
+            if (catalogItem is null && !isExistingUnchanged)
+                throw new ArgumentException("Title is not in produce catalog. Please select a valid produce name.");
+            if (catalogItem is not null && catalogItem.Category != category)
+                throw new ArgumentException("Selected produce name does not match the selected category.");
+            if (!ProduceCatalog.IsValidSubType(subType))
+                throw new ArgumentException("Sub type is invalid.");
             if (string.IsNullOrWhiteSpace(description))
                 throw new ArgumentException("Description is required.");
             if (price <= 0)

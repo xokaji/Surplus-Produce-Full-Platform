@@ -169,7 +169,7 @@ class SellerHomeTab extends StatelessWidget {
                       Row(
                         children: [
                           Text(
-                            'AI Suggestions',
+                            'Surplify AI Suggestions',
                             style: GoogleFonts.inter(
                               fontWeight: FontWeight.w700,
                               fontSize: 18,
@@ -177,10 +177,9 @@ class SellerHomeTab extends StatelessWidget {
                             ),
                           ),
                           const Spacer(),
-                          IconButton(
-                            tooltip: 'Refresh AI suggestions',
-                            onPressed: store.mlLoading ? null : store.refreshMlSuggestions,
-                            icon: const Icon(Icons.refresh),
+                          _AiRefreshButton(
+                            loading: store.mlLoading,
+                            onPressed: store.refreshMlSuggestions,
                           ),
                         ],
                       ),
@@ -241,6 +240,55 @@ class SellerHomeTab extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+class _AiRefreshButton extends StatelessWidget {
+  const _AiRefreshButton({
+    required this.loading,
+    required this.onPressed,
+  });
+
+  final bool loading;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: loading ? 'Refreshing...' : 'Refresh AI suggestions',
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: loading ? const Color(0xFFE2E8F0) : const Color(0xFFEAF6EE),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: const Color(0xFFD1D5DB)),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: loading ? null : onPressed,
+            child: Center(
+              child: loading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF64748B),
+                      ),
+                    )
+                  : const Icon(
+                      Icons.autorenew_rounded,
+                      size: 18,
+                      color: Color(0xFF166534),
+                    ),
+            ),
+          ),
+        ),
       ),
     );
   }

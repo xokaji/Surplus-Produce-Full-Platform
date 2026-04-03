@@ -11,10 +11,12 @@ class AddProductSheet extends StatefulWidget {
   const AddProductSheet({
     super.key,
     required this.onSubmit,
+    required this.catalogItems,
     this.onDemandPreview,
   });
 
   final Future<bool> Function(Map<String, dynamic> payload) onSubmit;
+  final List<SellerProduceCatalogItem> catalogItems;
   final Future<SellerDemandSuggestion?> Function({
     required String productName,
     required String category,
@@ -87,6 +89,21 @@ class _AddProductSheetState extends State<AddProductSheet> {
     return null;
   }
 
+  List<SellerProduceCatalogItem> _catalogForSelectedCategory() {
+    final categoryLabel = _category == 1 ? 'Fruits' : 'Vegetables';
+    return widget.catalogItems
+        .where((item) => item.categoryLabel.toLowerCase() == categoryLabel.toLowerCase())
+        .toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  bool _isTitleInCatalogForCategory(String title) {
+    final normalized = title.trim().toLowerCase();
+    if (normalized.isEmpty) return false;
+    return _catalogForSelectedCategory()
+        .any((item) => item.name.toLowerCase() == normalized);
+  }
+
   Future<void> _pickDate({required bool expiry}) async {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -124,6 +141,14 @@ class _AddProductSheetState extends State<AddProductSheet> {
   Future<void> _submit() async {
     final valid = _formKey.currentState?.validate() ?? false;
     if (!valid) return;
+    if (!_isTitleInCatalogForCategory(_title.text)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Select a valid product name from the catalog for this category'),
+        ),
+      );
+      return;
+    }
     if (_expiryDate == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Select expiry date')),
@@ -481,26 +506,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                       : () => setState(() => _mainImageUrl = null),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                TextFormField(
-                  controller: _title,
-                  decoration: const InputDecoration(
-                    labelText: 'Title',
-                    prefixIcon: Icon(Icons.sell_outlined),
-                  ),
-                  validator: (v) => _required(v, 'title'),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextFormField(
-                  controller: _description,
-                  decoration: const InputDecoration(
-                    labelText: 'Description',
-                    prefixIcon: Icon(Icons.description_outlined),
-                  ),
-                  minLines: 2,
-                  maxLines: 4,
-                  validator: (v) => _required(v, 'description'),
-                ),
-                const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<int>(
                   initialValue: _category,
                   decoration: const InputDecoration(
@@ -514,7 +519,36 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   onChanged: (v) => setState(() {
                     _category = v ?? 0;
                     _subType = null;
+                    if (!_isTitleInCatalogForCategory(_title.text)) {
+                      _title.clear();
+                    }
                   }),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Autocomplete<String>(
+                  optionsBuilder: (value) {
+                    final query = value.text.trim().toLowerCase();
+                    final names = _catalogForSelectedCategory().map((e) => e.name);
+                    if (query.isEmpty) return names;
+                    return names.where((n) => n.toLowerCase().contains(query));
+                  },
+                  onSelected: (value) => _title.text = value,
+                  fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) {
+                    controller.value = TextEditingValue(
+                      text: _title.text,
+                      selection: TextSelection.collapsed(offset: _title.text.length),
+                    );
+                    return TextFormField(
+                      controller: controller,
+                      focusNode: focusNode,
+                      decoration: const InputDecoration(
+                        labelText: 'Product Name',
+                        prefixIcon: Icon(Icons.sell_outlined),
+                      ),
+                      validator: (v) => _required(v, 'product name'),
+                      onChanged: (v) => _title.text = v,
+                    );
+                  },
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 DropdownButtonFormField<String?>(
@@ -525,6 +559,17 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   ),
                   items: _subTypeItems(),
                   onChanged: (v) => setState(() => _subType = v),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextFormField(
+                  controller: _description,
+                  decoration: const InputDecoration(
+                    labelText: 'Description',
+                    prefixIcon: Icon(Icons.description_outlined),
+                  ),
+                  minLines: 2,
+                  maxLines: 4,
+                  validator: (v) => _required(v, 'description'),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Row(

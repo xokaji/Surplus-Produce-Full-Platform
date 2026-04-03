@@ -55,6 +55,13 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(await _produceService.GetAllAsync());
         }
 
+        [AllowAnonymous]
+        [HttpGet("catalog")]
+        public async Task<IActionResult> GetCatalog()
+        {
+            return Ok(await _produceService.GetCatalogAsync());
+        }
+
         [HttpGet("nearby")]
         public async Task<IActionResult> GetNearby(
             [FromQuery] double lat,

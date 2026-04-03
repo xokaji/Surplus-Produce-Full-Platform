@@ -230,6 +230,16 @@ class SellerProductsTab extends StatelessWidget {
   }
 
   Future<void> _openAddProduct(BuildContext context) async {
+    await store.ensureProduceCatalogLoaded();
+    if (store.produceCatalog.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(store.catalogErrorMessage ?? 'Produce catalog unavailable.')),
+        );
+      }
+      return;
+    }
+
     final added = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -241,6 +251,7 @@ class SellerProductsTab extends StatelessWidget {
           child: Material(
             color: Colors.white,
             child: AddProductSheet(
+              catalogItems: store.produceCatalog,
               onSubmit: (payload) async {
                 await store.createProduct(payload);
                 final error = store.errorMessage;

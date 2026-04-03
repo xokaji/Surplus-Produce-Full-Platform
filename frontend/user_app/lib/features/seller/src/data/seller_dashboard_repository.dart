@@ -14,6 +14,25 @@ class SellerDashboardRepository {
     return rows.map(_toProduct).toList();
   }
 
+  Future<List<SellerProduceCatalogItem>> getProduceCatalog() async {
+    final response = await _dio.get('/produce/catalog');
+    final rows = _extractList(response.data);
+    return rows.map((row) {
+      final name = (row['name'] ?? '').toString().trim();
+      final categoryRaw = (row['category'] ?? '').toString().trim();
+      final categoryLabel = _normalizeCategoryLabel(categoryRaw);
+      final subTypesRaw = row['suggestedSubTypes'];
+      final subTypes = subTypesRaw is List
+          ? subTypesRaw.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
+          : <String>[];
+      return SellerProduceCatalogItem(
+        name: name,
+        categoryLabel: categoryLabel,
+        subTypes: subTypes,
+      );
+    }).where((item) => item.name.isNotEmpty).toList();
+  }
+
   Future<void> createProduct(Map<String, dynamic> payload) async {
     await _dio.post('/produce', data: payload);
   }
@@ -396,6 +415,12 @@ class SellerDashboardRepository {
     if (subType.contains('leaf')) return 'Cabbage';
 
     return product.category.toLowerCase() == 'fruits' ? 'Banana' : 'Tomato';
+  }
+
+  String _normalizeCategoryLabel(String value) {
+    final v = value.trim().toLowerCase();
+    if (v == 'fruits' || v == 'fruit' || v == '1') return 'Fruits';
+    return 'Vegetables';
   }
 
   int _stablePositiveInt(String input, {required int modulo, int offset = 0}) {

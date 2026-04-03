@@ -13,13 +13,16 @@ class SellerDashboardStore extends ChangeNotifier {
   bool loading = false;
   bool mlLoading = false;
   bool demandLoading = false;
+  bool catalogLoading = false;
   String? errorMessage;
   String? mlErrorMessage;
   String? demandErrorMessage;
+  String? catalogErrorMessage;
   List<SellerProduct> products = const [];
   List<SellerOrder> orders = const [];
   List<SellerMlSuggestion> mlSuggestions = const [];
   List<SellerDemandSuggestion> demandSuggestions = const [];
+  List<SellerProduceCatalogItem> produceCatalog = const [];
   String storeStatusLabel = 'Pending Review';
 
   final Set<String> _updatingOrderIds = <String>{};
@@ -58,12 +61,14 @@ class SellerDashboardStore extends ChangeNotifier {
       storeStatusLabel = 'Active';
       unawaited(_refreshMlSuggestionsInBackground());
       unawaited(_refreshDemandSuggestionsInBackground());
+      unawaited(ensureProduceCatalogLoaded());
     } catch (_) {
       errorMessage = 'Could not load seller dashboard from API.';
       products = const [];
       orders = const [];
       mlSuggestions = const [];
       demandSuggestions = const [];
+      produceCatalog = const [];
       storeStatusLabel = 'Pending Review';
     } finally {
       loading = false;
@@ -140,6 +145,25 @@ class SellerDashboardStore extends ChangeNotifier {
       demandErrorMessage = 'Demand outlook unavailable right now.';
     } finally {
       demandLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> ensureProduceCatalogLoaded() async {
+    if (produceCatalog.isNotEmpty || catalogLoading) return;
+
+    catalogLoading = true;
+    catalogErrorMessage = null;
+    notifyListeners();
+
+    try {
+      produceCatalog = await _repository.getProduceCatalog();
+      catalogErrorMessage = null;
+    } catch (_) {
+      produceCatalog = const [];
+      catalogErrorMessage = 'Could not load produce catalog.';
+    } finally {
+      catalogLoading = false;
       notifyListeners();
     }
   }

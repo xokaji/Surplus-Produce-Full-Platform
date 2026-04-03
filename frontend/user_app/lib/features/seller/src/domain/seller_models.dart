@@ -217,3 +217,15 @@ class SellerDemandSuggestion {
   final String listingTiming;
   final String? productImageUrl;
 }
+
+class SellerProduceCatalogItem {
+  const SellerProduceCatalogItem({
+    required this.name,
+    required this.categoryLabel,
+    required this.subTypes,
+  });
+
+  final String name;
+  final String categoryLabel;
+  final List<String> subTypes;
+}
