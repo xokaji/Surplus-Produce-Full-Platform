@@ -252,6 +252,19 @@ class SellerProductsTab extends StatelessWidget {
                 }
                 return true;
               },
+              onDemandPreview: ({
+                required String productName,
+                required String category,
+                required double price,
+                required double stock,
+              }) {
+                return store.previewDemandForDraft(
+                  productName: productName,
+                  category: category,
+                  price: price,
+                  stock: stock,
+                );
+              },
             ),
           ),
         );
@@ -441,6 +454,8 @@ class SellerProductsTab extends StatelessWidget {
     final description = TextEditingController(text: product.description);
     final category = TextEditingController(text: product.category);
     final formKey = GlobalKey<FormState>();
+    SellerDemandSuggestion? demandSuggestion;
+    bool checkingDemand = false;
 
     final updated = await showModalBottomSheet<SellerProduct>(
       context: context,
@@ -457,13 +472,15 @@ class SellerProductsTab extends StatelessWidget {
               16,
               16 + viewInsets.bottom,
             ),
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            child: StatefulBuilder(
+              builder: (context, setDialogState) {
+                return SingleChildScrollView(
+                  child: Form(
+                    key: formKey,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                     const Text(
                       'Edit Product',
                       style: TextStyle(
@@ -539,6 +556,45 @@ class SellerProductsTab extends StatelessWidget {
                         return null;
                       },
                     ),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: checkingDemand
+                            ? null
+                            : () async {
+                                final parsedPrice = double.tryParse(price.text.trim());
+                                if (name.text.trim().isEmpty || parsedPrice == null || parsedPrice <= 0) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Enter name and valid price first')),
+                                  );
+                                  return;
+                                }
+                                setDialogState(() => checkingDemand = true);
+                                final result = await store.previewDemandForDraft(
+                                  productName: name.text.trim(),
+                                  category: category.text.trim(),
+                                  price: parsedPrice,
+                                  stock: product.stock.toDouble(),
+                                );
+                                if (!context.mounted) return;
+                                setDialogState(() {
+                                  checkingDemand = false;
+                                  demandSuggestion = result;
+                                });
+                              },
+                        icon: checkingDemand
+                            ? const SizedBox(
+                                height: 14,
+                                width: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.insights_outlined),
+                        label: const Text('Demand Outlook'),
+                      ),
+                    ),
+                    if (demandSuggestion != null)
+                      _EditDemandPreview(suggestion: demandSuggestion!),
                     const SizedBox(height: 18),
                     Row(
                       children: [
@@ -569,9 +625,11 @@ class SellerProductsTab extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         );
@@ -599,6 +657,54 @@ class SellerProductsTab extends StatelessWidget {
     if (date == null) return '-';
     final d = DateTime(date.year, date.month, date.day);
     return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  }
+}
+
+class _EditDemandPreview extends StatelessWidget {
+  const _EditDemandPreview({required this.suggestion});
+
+  final SellerDemandSuggestion suggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Demand: ${suggestion.demandOutlook}',
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Action: ${suggestion.action}',
+            style: const TextStyle(color: Color(0xFF475569), fontSize: 12),
+          ),
+          Text(
+            'Price band: ${suggestion.priceBand}',
+            style: const TextStyle(color: Color(0xFF475569), fontSize: 12),
+          ),
+          Text(
+            'Stock: ${suggestion.stockTarget}',
+            style: const TextStyle(color: Color(0xFF475569), fontSize: 12),
+          ),
+          Text(
+            'Timing: ${suggestion.listingTiming}',
+            style: const TextStyle(color: Color(0xFF475569), fontSize: 12),
+          ),
+        ],
+      ),
+    );
   }
 }
 

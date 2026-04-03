@@ -123,6 +123,74 @@ class SellerDashboardRepository {
     return suggestions.take(8).toList();
   }
 
+  Future<List<SellerDemandSuggestion>> buildDemandSuggestions(List<SellerProduct> products) async {
+    if (products.isEmpty) return const [];
+
+    final selected = [...products]..sort((a, b) => a.stock.compareTo(b.stock));
+    final suggestions = <SellerDemandSuggestion>[];
+
+    for (final product in selected.take(6)) {
+      final suggestion = await predictDemandForDraft(
+        productId: product.id,
+        productName: product.name,
+        category: product.category,
+        price: product.price,
+        stock: product.stock.toDouble(),
+        imageUrl: product.imageUrl,
+      );
+      if (suggestion != null) suggestions.add(suggestion);
+    }
+
+    return suggestions;
+  }
+
+  Future<SellerDemandSuggestion?> predictDemandForDraft({
+    required String productId,
+    required String productName,
+    required String category,
+    required double price,
+    required double stock,
+    String? imageUrl,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final weekOfYear = ((now.difference(DateTime(now.year, 1, 1)).inDays) / 7).floor() + 1;
+      final safePrice = price <= 0 ? 1.0 : price;
+      final payload = {
+        'meal_id': _stablePositiveInt(productName, modulo: 2500, offset: 1),
+        'center_id': _stablePositiveInt(category, modulo: 180, offset: 1),
+        'week': weekOfYear.clamp(1, 52),
+        'checkout_price': safePrice,
+        'base_price': (safePrice * 1.10),
+        'emailer_for_promotion': 0,
+        'homepage_featured': 0,
+      };
+
+      final response = await _dio.post('/ml/demand/predict', data: payload);
+      final map = _extractMap(response.data);
+      final outlook = (map['demand_class'] ?? '').toString();
+      if (outlook.isEmpty) return null;
+
+      final action = _toDemandAction(outlook: outlook, stock: stock);
+      final priceBand = _toPriceBand(price: safePrice, outlook: outlook);
+      final stockTarget = _toStockTarget(outlook: outlook, stock: stock);
+      final listingTiming = _toListingTiming(outlook: outlook);
+
+      return SellerDemandSuggestion(
+        productId: productId,
+        productName: productName,
+        demandOutlook: outlook,
+        action: action,
+        priceBand: priceBand,
+        stockTarget: stockTarget,
+        listingTiming: listingTiming,
+        productImageUrl: imageUrl,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   SellerDashboardStats computeStats({
     required List<SellerProduct> products,
     required List<SellerOrder> orders,
@@ -328,6 +396,42 @@ class SellerDashboardRepository {
     if (subType.contains('leaf')) return 'Cabbage';
 
     return product.category.toLowerCase() == 'fruits' ? 'Banana' : 'Tomato';
+  }
+
+  int _stablePositiveInt(String input, {required int modulo, int offset = 0}) {
+    var hash = 0;
+    for (final code in input.codeUnits) {
+      hash = (hash * 31 + code) & 0x7fffffff;
+    }
+    return (hash % modulo) + offset;
+  }
+
+  String _toDemandAction({required String outlook, required double stock}) {
+    final level = outlook.toLowerCase();
+    if (level == 'high' && stock <= 5) return 'Restock now';
+    if (level == 'low' && stock >= 12) return 'Bundle/discount';
+    return 'Keep normal pricing';
+  }
+
+  String _toPriceBand({required double price, required String outlook}) {
+    final level = outlook.toLowerCase();
+    final min = level == 'low' ? price * 0.90 : price * 0.95;
+    final max = level == 'high' ? price * 1.08 : price * 1.03;
+    return 'LKR ${min.toStringAsFixed(0)} - ${max.toStringAsFixed(0)}';
+  }
+
+  String _toStockTarget({required String outlook, required double stock}) {
+    final level = outlook.toLowerCase();
+    if (level == 'high') return '${(stock + 8).round()} units target';
+    if (level == 'low') return '${(stock * 0.7).round().clamp(1, 9999)} units target';
+    return '${stock.round()} units target';
+  }
+
+  String _toListingTiming({required String outlook}) {
+    final level = outlook.toLowerCase();
+    if (level == 'high') return 'Prioritize today';
+    if (level == 'low') return 'Evening promo slot';
+    return 'Normal daily slot';
   }
 
   List<Map<String, dynamic>> _extractList(dynamic data) {

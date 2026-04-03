@@ -5,14 +5,22 @@ import 'package:image_picker/image_picker.dart';
 
 import '../../../../../core/services/backend_image_upload_service.dart';
 import '../../../../../core/ui/app_spacing.dart';
+import '../../domain/seller_models.dart';
 
 class AddProductSheet extends StatefulWidget {
   const AddProductSheet({
     super.key,
     required this.onSubmit,
+    this.onDemandPreview,
   });
 
   final Future<bool> Function(Map<String, dynamic> payload) onSubmit;
+  final Future<SellerDemandSuggestion?> Function({
+    required String productName,
+    required String category,
+    required double price,
+    required double stock,
+  })? onDemandPreview;
 
   @override
   State<AddProductSheet> createState() => _AddProductSheetState();
@@ -38,11 +46,13 @@ class _AddProductSheetState extends State<AddProductSheet> {
   String? _mainImageUploadError;
   bool _uploadingMainImage = false;
   bool _optimizingPrice = false;
+  bool _checkingDemand = false;
   bool _showAiSuggestion = false;
   double _suggestedPrice = 0;
   double _marketMin = 0;
   double _marketMax = 0;
   String _confidence = 'High';
+  SellerDemandSuggestion? _demandSuggestion;
   bool _submitting = false;
 
   @override
@@ -323,6 +333,36 @@ class _AddProductSheetState extends State<AddProductSheet> {
     });
   }
 
+  Future<void> _checkDemandOutlook() async {
+    if (widget.onDemandPreview == null || _checkingDemand || _submitting) return;
+    final price = double.tryParse(_price.text.trim());
+    final stock = double.tryParse(_stock.text.trim());
+    final title = _title.text.trim();
+    if (price == null || price <= 0 || stock == null || stock < 0 || title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter product title, price, and stock first')),
+      );
+      return;
+    }
+
+    setState(() => _checkingDemand = true);
+    try {
+      final categoryLabel = _category == 1 ? 'Fruits' : 'Vegetables';
+      final result = await widget.onDemandPreview!(
+        productName: title,
+        category: categoryLabel,
+        price: price,
+        stock: stock,
+      );
+      if (!mounted) return;
+      setState(() => _demandSuggestion = result);
+    } finally {
+      if (mounted) {
+        setState(() => _checkingDemand = false);
+      }
+    }
+  }
+
   void _acceptSuggestion() {
     _price.text = _suggestedPrice.toStringAsFixed(2);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -523,16 +563,33 @@ class _AddProductSheetState extends State<AddProductSheet> {
                 ),
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _optimizingPrice ? null : _optimizePriceWithMockAi,
-                    icon: _optimizingPrice
-                        ? const SizedBox(
-                            height: 14,
-                            width: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.bolt, color: Color(0xFFF59E0B)),
-                    label: const Text('Optimize Price with AI'),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _optimizingPrice ? null : _optimizePriceWithMockAi,
+                        icon: _optimizingPrice
+                            ? const SizedBox(
+                                height: 14,
+                                width: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.bolt, color: Color(0xFFF59E0B)),
+                        label: const Text('Optimize Price'),
+                      ),
+                      TextButton.icon(
+                        onPressed: _checkingDemand ? null : _checkDemandOutlook,
+                        icon: _checkingDemand
+                            ? const SizedBox(
+                                height: 14,
+                                width: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.insights_outlined),
+                        label: const Text('Demand Outlook'),
+                      ),
+                    ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -596,6 +653,10 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   ),
                   const SizedBox(height: AppSpacing.sm),
                 ],
+                if (_demandSuggestion != null) ...[
+                  _DemandOutlookCard(suggestion: _demandSuggestion!),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 const SizedBox(height: AppSpacing.lg),
                 FilledButton.icon(
                   onPressed: (_submitting || _uploadingMainImage) ? null : _submit,
@@ -613,6 +674,68 @@ class _AddProductSheetState extends State<AddProductSheet> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _DemandOutlookCard extends StatelessWidget {
+  const _DemandOutlookCard({required this.suggestion});
+
+  final SellerDemandSuggestion suggestion;
+
+  @override
+  Widget build(BuildContext context) {
+    final outlook = suggestion.demandOutlook.toLowerCase();
+    final color = outlook == 'high'
+        ? const Color(0xFF166534)
+        : outlook == 'low'
+            ? const Color(0xFFB45309)
+            : const Color(0xFF1E40AF);
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.insights_outlined, size: 18, color: Color(0xFF334155)),
+              const SizedBox(width: 8),
+              const Text(
+                'Demand Outlook',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  suggestion.demandOutlook,
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text('Action: ${suggestion.action}', style: const TextStyle(fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('Price band: ${suggestion.priceBand}', style: const TextStyle(color: Color(0xFF475569))),
+          Text('Stock target: ${suggestion.stockTarget}', style: const TextStyle(color: Color(0xFF475569))),
+          Text('Best timing: ${suggestion.listingTiming}', style: const TextStyle(color: Color(0xFF475569))),
+        ],
       ),
     );
   }

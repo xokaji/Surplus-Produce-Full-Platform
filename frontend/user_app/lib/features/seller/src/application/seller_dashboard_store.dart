@@ -12,11 +12,14 @@ class SellerDashboardStore extends ChangeNotifier {
 
   bool loading = false;
   bool mlLoading = false;
+  bool demandLoading = false;
   String? errorMessage;
   String? mlErrorMessage;
+  String? demandErrorMessage;
   List<SellerProduct> products = const [];
   List<SellerOrder> orders = const [];
   List<SellerMlSuggestion> mlSuggestions = const [];
+  List<SellerDemandSuggestion> demandSuggestions = const [];
   String storeStatusLabel = 'Pending Review';
 
   final Set<String> _updatingOrderIds = <String>{};
@@ -54,11 +57,13 @@ class SellerDashboardStore extends ChangeNotifier {
       orders = await _repository.getMyStoreOrders();
       storeStatusLabel = 'Active';
       unawaited(_refreshMlSuggestionsInBackground());
+      unawaited(_refreshDemandSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Could not load seller dashboard from API.';
       products = const [];
       orders = const [];
       mlSuggestions = const [];
+      demandSuggestions = const [];
       storeStatusLabel = 'Pending Review';
     } finally {
       loading = false;
@@ -71,6 +76,7 @@ class SellerDashboardStore extends ChangeNotifier {
       products = await _repository.getMyProducts();
       errorMessage = null;
       unawaited(_refreshMlSuggestionsInBackground());
+      unawaited(_refreshDemandSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Product refresh failed.';
     }
@@ -115,6 +121,29 @@ class SellerDashboardStore extends ChangeNotifier {
     }
   }
 
+  Future<void> refreshDemandSuggestions() async {
+    if (products.isEmpty) {
+      demandSuggestions = const [];
+      demandErrorMessage = null;
+      return;
+    }
+
+    demandLoading = true;
+    demandErrorMessage = null;
+    notifyListeners();
+
+    try {
+      demandSuggestions = await _repository.buildDemandSuggestions(activeProducts);
+      demandErrorMessage = null;
+    } catch (_) {
+      demandSuggestions = const [];
+      demandErrorMessage = 'Demand outlook unavailable right now.';
+    } finally {
+      demandLoading = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> createProduct(Map<String, dynamic> payload) async {
     loading = true;
     errorMessage = null;
@@ -124,6 +153,7 @@ class SellerDashboardStore extends ChangeNotifier {
       await _repository.createProduct(payload);
       products = await _repository.getMyProducts();
       unawaited(_refreshMlSuggestionsInBackground());
+      unawaited(_refreshDemandSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Adding product failed.';
     } finally {
@@ -145,6 +175,7 @@ class SellerDashboardStore extends ChangeNotifier {
       await _repository.updateProduct(updated);
       errorMessage = null;
       unawaited(_refreshMlSuggestionsInBackground());
+      unawaited(_refreshDemandSuggestionsInBackground());
     } catch (_) {
       products = [...products]..[index] = old;
       errorMessage = 'Saving product failed. Reverted local changes.';
@@ -169,6 +200,7 @@ class SellerDashboardStore extends ChangeNotifier {
       await _repository.deleteProduct(product.id);
       products = await _repository.getMyProducts();
       unawaited(_refreshMlSuggestionsInBackground());
+      unawaited(_refreshDemandSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Deleting product failed.';
     } finally {
@@ -191,6 +223,7 @@ class SellerDashboardStore extends ChangeNotifier {
       }
       products = await _repository.getMyProducts();
       unawaited(_refreshMlSuggestionsInBackground());
+      unawaited(_refreshDemandSuggestionsInBackground());
     } catch (_) {
       errorMessage = 'Cleaning expired products failed.';
     } finally {
@@ -282,5 +315,28 @@ class SellerDashboardStore extends ChangeNotifier {
     } catch (_) {
       // refreshMlSuggestions already updates mlErrorMessage on failure.
     }
+  }
+
+  Future<void> _refreshDemandSuggestionsInBackground() async {
+    try {
+      await refreshDemandSuggestions();
+    } catch (_) {
+      // refreshDemandSuggestions already updates demandErrorMessage on failure.
+    }
+  }
+
+  Future<SellerDemandSuggestion?> previewDemandForDraft({
+    required String productName,
+    required String category,
+    required double price,
+    required double stock,
+  }) {
+    return _repository.predictDemandForDraft(
+      productId: 'draft',
+      productName: productName,
+      category: category,
+      price: price,
+      stock: stock,
+    );
   }
 }

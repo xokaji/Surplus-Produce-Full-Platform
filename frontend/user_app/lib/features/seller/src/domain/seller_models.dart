@@ -195,3 +195,25 @@ class SellerMlSuggestion {
 
   SellerMlSuggestionKind get kindSafe => kind ?? SellerMlSuggestionKind.info;
 }
+
+class SellerDemandSuggestion {
+  const SellerDemandSuggestion({
+    required this.productId,
+    required this.productName,
+    required this.demandOutlook,
+    required this.action,
+    required this.priceBand,
+    required this.stockTarget,
+    required this.listingTiming,
+    this.productImageUrl,
+  });
+
+  final String productId;
+  final String productName;
+  final String demandOutlook;
+  final String action;
+  final String priceBand;
+  final String stockTarget;
+  final String listingTiming;
+  final String? productImageUrl;
+}
