@@ -1,4 +1,4 @@
-// ignore_for_file: use_build_context_synchronously
+﻿// ignore_for_file: use_build_context_synchronously
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -117,19 +117,19 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             children: [
               Text(
                 'Forgot your password?',
-                style: theme.textTheme.headlineSmall?.copyWith(
+                style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: const Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                'Enter your email address and we’ll send you a link to reset it.',
+                'Enter your email and we will send a reset link.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
               AuthTextField(
                 fieldKey: _emailFieldKey,
                 controller: _emailController,
@@ -140,13 +140,13 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                 textInputAction: TextInputAction.done,
                 validator: _validateEmail,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               AuthPrimaryButton(
                 label: 'Send reset link',
                 isLoading: _isLoading,
                 onPressed: _sendResetLink,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
               Center(
                 child: TextButton(
                   onPressed: () {
@@ -166,3 +166,4 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     );
   }
 }
+

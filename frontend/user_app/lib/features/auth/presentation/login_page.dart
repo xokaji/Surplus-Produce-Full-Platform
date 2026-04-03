@@ -189,6 +189,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
+  void _handleGoogleSignIn() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Google sign-in UI is ready. Provider setup will be connected next.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
@@ -206,19 +216,42 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             children: [
               Text(
                 'Welcome back',
-                style: theme.textTheme.headlineSmall?.copyWith(
+                style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: const Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                'Sign in to continue your account journey.',
+                'Sign in to continue.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 18),
+              if (authState.hasError) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFF7ED),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: const Color(0xFFFED7AA)),
+                  ),
+                  child: Text(
+                    _mapAuthError(authState.error),
+                    style: const TextStyle(
+                      color: Color(0xFF9A3412),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               AuthTextField(
                 fieldKey: _emailFieldKey,
                 controller: _emailController,
@@ -229,7 +262,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 textInputAction: TextInputAction.next,
                 validator: _validateEmail,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               AuthTextField(
                 fieldKey: _passwordFieldKey,
                 controller: _passwordController,
@@ -250,7 +283,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 ),
                 validator: _validatePassword,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 4),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
@@ -269,6 +302,29 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 label: 'Login',
                 isLoading: authState.isLoading,
                 onPressed: _handleLogin,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: const [
+                  Expanded(child: Divider(height: 1)),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      'or',
+                      style: TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Divider(height: 1)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              AuthGoogleButton(
+                isLoading: authState.isLoading,
+                onPressed: _handleGoogleSignIn,
               ),
               const SizedBox(height: 10),
               Row(

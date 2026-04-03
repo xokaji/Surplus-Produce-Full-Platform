@@ -38,8 +38,13 @@ class AuthTextField extends StatelessWidget {
       textInputAction: textInputAction,
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(prefixIcon),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        prefixIcon: Icon(prefixIcon, size: 20),
         suffixIcon: suffixIcon,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
       ),
     );
   }

@@ -25,60 +25,40 @@ class AuthLayout extends StatelessWidget {
     return Scaffold(
       body: DecoratedBox(
         decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFF6FAF7), Color(0xFFF1F5F9)],
-          ),
+          color: Color(0xFFF6F8F7),
         ),
         child: SafeArea(
           child: LayoutBuilder(
             builder: (context, constraints) {
               final compact = constraints.maxWidth < 380;
-              final horizontalPadding = compact ? 16.0 : 24.0;
-              final maxContentWidth = constraints.maxWidth > 560
-                  ? 460.0
-                  : 520.0;
+              final horizontalPadding = compact ? 14.0 : 18.0;
+              final maxContentWidth = 420.0;
 
               return Center(
                 child: SingleChildScrollView(
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
-                    24,
+                    18,
                     horizontalPadding,
-                    24,
+                    18,
                   ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: maxContentWidth),
-                    child: TweenAnimationBuilder<double>(
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOutCubic,
-                      tween: Tween(begin: 0, end: 1),
-                      builder: (context, value, child) {
-                        return Opacity(
-                          opacity: value,
-                          child: Transform.translate(
-                            offset: Offset(0, 20 * (1 - value)),
-                            child: child,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
+                          child: _BrandMark(
+                            icon: icon,
+                            logoAssetPath: logoAssetPath,
+                            title: title,
+                            subtitle: subtitle,
+                            theme: theme,
                           ),
-                        );
-                      },
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Center(
-                            child: _BrandMark(
-                              icon: icon,
-                              logoAssetPath: logoAssetPath,
-                              title: title,
-                              subtitle: subtitle,
-                              theme: theme,
-                            ),
-                          ),
-                          const SizedBox(height: 40),
-                          child,
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 18),
+                        child,
+                      ],
                     ),
                   ),
                 ),
@@ -99,16 +79,16 @@ class AuthSurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFDCE7DF)),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFD7E0DA)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x0F0F172A),
-            blurRadius: 22,
-            offset: Offset(0, 8),
+            color: Color(0x120F172A),
+            blurRadius: 16,
+            offset: Offset(0, 6),
           ),
         ],
       ),
@@ -137,24 +117,24 @@ class _BrandMark extends StatelessWidget {
     return Column(
       children: [
         Container(
-          width: 72,
-          height: 72,
+          width: 56,
+          height: 56,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(14),
             gradient: const LinearGradient(
               colors: [Color(0xFF1F7A4D), Color(0xFF165A39)],
             ),
             boxShadow: const [
               BoxShadow(
-                color: Color(0x330F766E),
-                blurRadius: 18,
-                offset: Offset(0, 8),
+                color: Color(0x2A166534),
+                blurRadius: 12,
+                offset: Offset(0, 5),
               ),
             ],
           ),
           child: logoAssetPath != null
               ? ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(14),
                   child: Image.asset(
                     logoAssetPath!,
                     fit: BoxFit.cover,
@@ -162,27 +142,28 @@ class _BrandMark extends StatelessWidget {
                       return Icon(
                         icon ?? Icons.eco_rounded,
                         color: Colors.white,
-                        size: 34,
+                        size: 28,
                       );
                     },
                   ),
                 )
-              : Icon(icon ?? Icons.eco_rounded, color: Colors.white, size: 34),
+              : Icon(icon ?? Icons.eco_rounded, color: Colors.white, size: 28),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Text(
           title,
-          style: theme.textTheme.titleLarge?.copyWith(
+          style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
             color: const Color(0xFF0F172A),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 4),
         Text(
           subtitle,
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: const Color(0xFF64748B),
+            fontSize: 13,
           ),
         ),
       ],

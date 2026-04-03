@@ -186,6 +186,16 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
+  void _handleGoogleSignUp() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Google sign-up UI is ready. Provider setup will be connected next.',
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -201,19 +211,19 @@ class _RegisterPageState extends State<RegisterPage> {
             children: [
               Text(
                 'Create account',
-                style: theme.textTheme.headlineSmall?.copyWith(
+                style: theme.textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.w700,
                   color: const Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
-                'Register in seconds and start selling or buying smarter.',
+                'Set up your account in a minute.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: 32),
+              const SizedBox(height: 18),
               AuthTextField(
                 fieldKey: _nameFieldKey,
                 controller: _nameController,
@@ -223,7 +233,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 textInputAction: TextInputAction.next,
                 validator: _validateName,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               AuthTextField(
                 fieldKey: _phoneFieldKey,
                 controller: _phoneController,
@@ -234,7 +244,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 textInputAction: TextInputAction.next,
                 validator: _validatePhone,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               AuthTextField(
                 fieldKey: _emailFieldKey,
                 controller: _emailController,
@@ -245,7 +255,7 @@ class _RegisterPageState extends State<RegisterPage> {
                 textInputAction: TextInputAction.next,
                 validator: _validateEmail,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               AuthTextField(
                 fieldKey: _passwordFieldKey,
                 controller: _passwordController,
@@ -266,11 +276,34 @@ class _RegisterPageState extends State<RegisterPage> {
                 ),
                 validator: _validatePassword,
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
               AuthPrimaryButton(
                 label: 'Register',
                 isLoading: _isLoading,
                 onPressed: _register,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: const [
+                  Expanded(child: Divider(height: 1)),
+                  Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      'or',
+                      style: TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Expanded(child: Divider(height: 1)),
+                ],
+              ),
+              const SizedBox(height: 10),
+              AuthGoogleButton(
+                isLoading: _isLoading,
+                onPressed: _handleGoogleSignUp,
               ),
               const SizedBox(height: 10),
               Row(
