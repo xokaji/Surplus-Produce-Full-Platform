@@ -13,35 +13,50 @@ class AuthSessionService {
   }) async {
     if (!context.mounted) return;
 
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => const PopScope(
-        canPop: false,
-        child: AlertDialog(
-          content: Row(
-            mainAxisSize: MainAxisSize.min,
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          backgroundColor: const Color(0xFF1F7A4D),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 3),
+          margin: EdgeInsets.fromLTRB(
+            20,
+            0,
+            20,
+            MediaQuery.of(context).size.height * 0.42,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          content: const Row(
             children: [
               SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
               ),
-              SizedBox(width: 12),
-              Text('Logging out...'),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Signing you out securely...',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ),
             ],
           ),
         ),
-      ),
-    );
+      );
 
     await Future.wait([
       _finishLogout(mode),
-      Future<void>.delayed(const Duration(seconds: 5)),
+      Future<void>.delayed(const Duration(seconds: 3)),
     ]);
 
     if (!context.mounted) return;
-    Navigator.of(context, rootNavigator: true).pop();
     context.go('/login?from=logout');
   }
 
@@ -57,4 +72,3 @@ class AuthSessionService {
     } catch (_) {}
   }
 }
-
