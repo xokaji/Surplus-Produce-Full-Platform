@@ -34,7 +34,10 @@ class AuthSessionService {
                 color: Colors.transparent,
                 child: Container(
                   width: 280,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 16,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -90,9 +93,7 @@ class AuthSessionService {
     } catch (_) {}
 
     try {
-      await FirebaseAuth.instance.signOut().timeout(
-        const Duration(seconds: 3),
-      );
+      await FirebaseAuth.instance.signOut().timeout(const Duration(seconds: 3));
     } catch (_) {}
   }
 }
