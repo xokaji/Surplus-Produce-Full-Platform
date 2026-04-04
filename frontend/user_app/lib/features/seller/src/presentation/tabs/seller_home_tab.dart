@@ -17,7 +17,7 @@ class SellerHomeTab extends StatelessWidget {
         animation: store,
         builder: (context, _) {
           final stats = store.stats;
-          final recentOrders = store.recentOrders.take(4).toList();
+          final recentOrders = store.recentOrders.take(3).toList();
           final spoilageSuggestions = store.mlSuggestions
               .where((s) => s.kindSafe == SellerMlSuggestionKind.spoilage)
               .take(3)

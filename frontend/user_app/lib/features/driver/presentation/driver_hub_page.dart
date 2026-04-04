@@ -1458,18 +1458,16 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           ],
         ),
         Positioned(
-          right: 6,
-          bottom: 8,
-          child: Material(
-            color: const Color(0xFF1F7A4D),
-            elevation: 6,
-            borderRadius: BorderRadius.circular(999),
-            child: IconButton(
-              tooltip: 'Refresh orders',
-              onPressed: () =>
-                  ref.read(driverControllerProvider.notifier).refreshOrders(),
-              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
-            ),
+          right: AppSpacing.lg,
+          bottom: AppSpacing.lg,
+          child: FloatingActionButton(
+            heroTag: 'driver-orders-refresh',
+            tooltip: 'Refresh orders',
+            onPressed: () =>
+                ref.read(driverControllerProvider.notifier).refreshOrders(),
+            backgroundColor: const Color(0xFF0F766E),
+            foregroundColor: Colors.white,
+            child: const Icon(Icons.autorenew_rounded),
           ),
         ),
       ],
