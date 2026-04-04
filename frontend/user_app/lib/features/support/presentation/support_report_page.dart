@@ -28,10 +28,22 @@ class _SupportReportPageState extends State<SupportReportPage> {
 
   static const List<_CategoryOption> _categories = [
     _CategoryOption(value: 0, label: 'Bug', icon: Icons.bug_report_outlined),
-    _CategoryOption(value: 1, label: 'Order Issue', icon: Icons.receipt_long_outlined),
+    _CategoryOption(
+      value: 1,
+      label: 'Order Issue',
+      icon: Icons.receipt_long_outlined,
+    ),
     _CategoryOption(value: 2, label: 'Payment', icon: Icons.payments_outlined),
-    _CategoryOption(value: 3, label: 'Abuse Report', icon: Icons.report_problem_outlined),
-    _CategoryOption(value: 4, label: 'Account', icon: Icons.manage_accounts_outlined),
+    _CategoryOption(
+      value: 3,
+      label: 'Abuse Report',
+      icon: Icons.report_problem_outlined,
+    ),
+    _CategoryOption(
+      value: 4,
+      label: 'Account',
+      icon: Icons.manage_accounts_outlined,
+    ),
     _CategoryOption(value: 5, label: 'Feature', icon: Icons.lightbulb_outline),
   ];
 
@@ -91,9 +103,9 @@ class _SupportReportPageState extends State<SupportReportPage> {
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Failed to submit ticket: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Failed to submit ticket: $e')));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -118,49 +130,100 @@ class _SupportReportPageState extends State<SupportReportPage> {
           child: ListView(
             padding: pagePadding(context),
             children: [
-              PremiumSurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const PremiumSectionTitle(
-                      title: 'Need help?',
-                      subtitle: 'Send issues or feedback directly to admin support.',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _infoPill(Icons.access_time, 'Typical response: within 24h'),
-                        _infoPill(Icons.assignment_turned_in_outlined, 'Track status in My Tickets'),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    SegmentedButton<_SupportView>(
-                      segments: const [
-                        ButtonSegment(
-                          value: _SupportView.create,
-                          icon: Icon(Icons.add_circle_outline),
-                          label: Text('New Ticket'),
-                        ),
-                        ButtonSegment(
-                          value: _SupportView.history,
-                          icon: Icon(Icons.history),
-                          label: Text('My Tickets'),
-                        ),
-                      ],
-                      selected: {currentView},
-                      onSelectionChanged: (value) {
-                        final nextView = value.isEmpty ? _SupportView.create : value.first;
-                        setState(() => _view = nextView);
-                      },
-                    ),
-                  ],
-                ),
-              ),
+              _buildSupportHeaderCard(currentView),
               const SizedBox(height: AppSpacing.md),
               if (currentView == _SupportView.create) _buildCreateView(),
               if (currentView == _SupportView.history) _buildHistoryView(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSupportHeaderCard(_SupportView currentView) {
+    return PremiumSurfaceCard(
+      child: Container(
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: const LinearGradient(
+            colors: [Color(0xFFE6F4EA), Color(0xFFEFF6FF)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.support_agent_rounded,
+                      color: Color(0xFF166534),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Need help?',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Raise issues or feedback and get direct support from the admin team.',
+                          style: TextStyle(
+                            color: Color(0xFF475569),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              SegmentedButton<_SupportView>(
+                segments: const [
+                  ButtonSegment(
+                    value: _SupportView.create,
+                    icon: Icon(Icons.add_circle_outline),
+                    label: Text('New Ticket'),
+                  ),
+                  ButtonSegment(
+                    value: _SupportView.history,
+                    icon: Icon(Icons.history),
+                    label: Text('My Tickets'),
+                  ),
+                ],
+                selected: {currentView},
+                onSelectionChanged: (value) {
+                  final nextView = value.isEmpty
+                      ? _SupportView.create
+                      : value.first;
+                  setState(() => _view = nextView);
+                },
+              ),
             ],
           ),
         ),
@@ -191,23 +254,35 @@ class _SupportReportPageState extends State<SupportReportPage> {
             const SizedBox(height: AppSpacing.md),
             Text(
               'Category',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: AppSpacing.xs),
             _selectField(
               label: selectedCategory.label,
-              leading: Icon(selectedCategory.icon, size: 18, color: const Color(0xFF0F766E)),
+              leading: Icon(
+                selectedCategory.icon,
+                size: 18,
+                color: const Color(0xFF0F766E),
+              ),
               onTap: _pickCategory,
             ),
             const SizedBox(height: AppSpacing.md),
             Text(
               'Priority',
-              style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+              style: Theme.of(
+                context,
+              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: AppSpacing.xs),
             _selectField(
               label: selectedPriority.label,
-              leading: Icon(Icons.flag_outlined, size: 18, color: selectedPriority.color),
+              leading: Icon(
+                Icons.flag_outlined,
+                size: 18,
+                color: selectedPriority.color,
+              ),
               trailing: Container(
                 width: 10,
                 height: 10,
@@ -239,7 +314,8 @@ class _SupportReportPageState extends State<SupportReportPage> {
               maxLines: 6,
               decoration: const InputDecoration(
                 labelText: 'Description',
-                hintText: 'Explain what happened, when it happened, and expected result.',
+                hintText:
+                    'Explain what happened, when it happened, and expected result.',
                 border: OutlineInputBorder(),
                 alignLabelWithHint: true,
               ),
@@ -292,11 +368,11 @@ class _SupportReportPageState extends State<SupportReportPage> {
                 ),
               ),
             ),
-            if (trailing != null) ...[
-              trailing,
-              const SizedBox(width: 8),
-            ],
-            const Icon(Icons.keyboard_arrow_down_rounded, color: Color(0xFF64748B)),
+            if (trailing != null) ...[trailing, const SizedBox(width: 8)],
+            const Icon(
+              Icons.keyboard_arrow_down_rounded,
+              color: Color(0xFF64748B),
+            ),
           ],
         ),
       ),
@@ -314,9 +390,14 @@ class _SupportReportPageState extends State<SupportReportPage> {
             children: _categories.map((option) {
               final isSelected = option.value == _category;
               return ListTile(
-                leading: Icon(option.icon, color: isSelected ? const Color(0xFF0F766E) : null),
+                leading: Icon(
+                  option.icon,
+                  color: isSelected ? const Color(0xFF0F766E) : null,
+                ),
                 title: Text(option.label),
-                trailing: isSelected ? const Icon(Icons.check_circle, color: Color(0xFF0F766E)) : null,
+                trailing: isSelected
+                    ? const Icon(Icons.check_circle, color: Color(0xFF0F766E))
+                    : null,
                 onTap: () => Navigator.of(context).pop(option.value),
               );
             }).toList(),
@@ -342,7 +423,9 @@ class _SupportReportPageState extends State<SupportReportPage> {
               return ListTile(
                 leading: Icon(Icons.flag_outlined, color: option.color),
                 title: Text(option.label),
-                trailing: isSelected ? Icon(Icons.check_circle, color: option.color) : null,
+                trailing: isSelected
+                    ? Icon(Icons.check_circle, color: option.color)
+                    : null,
                 onTap: () => Navigator.of(context).pop(option.value),
               );
             }).toList(),
@@ -363,11 +446,6 @@ class _SupportReportPageState extends State<SupportReportPage> {
           PremiumSectionTitle(
             title: 'My Tickets',
             subtitle: '${_tickets.length} ticket(s)',
-            trailing: IconButton(
-              onPressed: _loadingTickets ? null : _loadTickets,
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Refresh',
-            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           if (_loadingTickets)
@@ -391,6 +469,15 @@ class _SupportReportPageState extends State<SupportReportPage> {
             )
           else
             ..._tickets.map(_ticketCard),
+          const SizedBox(height: AppSpacing.xs),
+          Align(
+            alignment: Alignment.bottomRight,
+            child: IconButton.filledTonal(
+              onPressed: _loadingTickets ? null : _loadTickets,
+              icon: const Icon(Icons.refresh),
+              tooltip: 'Refresh tickets',
+            ),
+          ),
         ],
       ),
     );
@@ -438,17 +525,19 @@ class _SupportReportPageState extends State<SupportReportPage> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _metaChip(Icons.label_outline, category.label, const Color(0xFF475569)),
+              _metaChip(
+                Icons.label_outline,
+                category.label,
+                const Color(0xFF475569),
+              ),
               _metaChip(Icons.priority_high, priority.label, priority.color),
-              if (createdAt.isNotEmpty) _metaChip(Icons.schedule, createdAt, const Color(0xFF64748B)),
+              if (createdAt.isNotEmpty)
+                _metaChip(Icons.schedule, createdAt, const Color(0xFF64748B)),
             ],
           ),
           if (description.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text(
-              description,
-              style: const TextStyle(color: Color(0xFF334155)),
-            ),
+            Text(description, style: const TextStyle(color: Color(0xFF334155))),
           ],
           if (adminReply.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -506,31 +595,10 @@ class _SupportReportPageState extends State<SupportReportPage> {
           const SizedBox(width: 4),
           Text(
             text,
-            style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoPill(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: const Color(0xFF334155)),
-          const SizedBox(width: 6),
-          Text(
-            text,
-            style: const TextStyle(
-              color: Color(0xFF334155),
-              fontWeight: FontWeight.w600,
+            style: TextStyle(
+              color: color,
               fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ],
@@ -562,40 +630,60 @@ class _SupportReportPageState extends State<SupportReportPage> {
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
     final local = parsed.toLocal();
-    final date = '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
-    final time = '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    final date =
+        '${local.year.toString().padLeft(4, '0')}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')}';
+    final time =
+        '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     return '$date $time';
   }
 
   _StatusMeta _readStatus(Map<String, dynamic> map) {
     final raw = map['status'] ?? map['Status'];
     final asInt = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
-    if (asInt == 0) return const _StatusMeta(label: 'Open', color: Color(0xFFF59E0B));
-    if (asInt == 1) return const _StatusMeta(label: 'In Review', color: Color(0xFF2563EB));
-    if (asInt == 2) return const _StatusMeta(label: 'Waiting User', color: Color(0xFF7C3AED));
-    if (asInt == 3) return const _StatusMeta(label: 'Resolved', color: Color(0xFF059669));
-    if (asInt == 4) return const _StatusMeta(label: 'Closed', color: Color(0xFF475569));
+    if (asInt == 0)
+      return const _StatusMeta(label: 'Open', color: Color(0xFFF59E0B));
+    if (asInt == 1)
+      return const _StatusMeta(label: 'In Review', color: Color(0xFF2563EB));
+    if (asInt == 2)
+      return const _StatusMeta(label: 'Waiting User', color: Color(0xFF7C3AED));
+    if (asInt == 3)
+      return const _StatusMeta(label: 'Resolved', color: Color(0xFF059669));
+    if (asInt == 4)
+      return const _StatusMeta(label: 'Closed', color: Color(0xFF475569));
     final text = '${raw ?? ''}'.trim();
-    if (text.toLowerCase() == 'open') return const _StatusMeta(label: 'Open', color: Color(0xFFF59E0B));
-    if (text.toLowerCase() == 'inreview') return const _StatusMeta(label: 'In Review', color: Color(0xFF2563EB));
-    if (text.toLowerCase() == 'waitinguser') return const _StatusMeta(label: 'Waiting User', color: Color(0xFF7C3AED));
-    if (text.toLowerCase() == 'resolved') return const _StatusMeta(label: 'Resolved', color: Color(0xFF059669));
-    if (text.toLowerCase() == 'closed') return const _StatusMeta(label: 'Closed', color: Color(0xFF475569));
+    if (text.toLowerCase() == 'open')
+      return const _StatusMeta(label: 'Open', color: Color(0xFFF59E0B));
+    if (text.toLowerCase() == 'inreview')
+      return const _StatusMeta(label: 'In Review', color: Color(0xFF2563EB));
+    if (text.toLowerCase() == 'waitinguser')
+      return const _StatusMeta(label: 'Waiting User', color: Color(0xFF7C3AED));
+    if (text.toLowerCase() == 'resolved')
+      return const _StatusMeta(label: 'Resolved', color: Color(0xFF059669));
+    if (text.toLowerCase() == 'closed')
+      return const _StatusMeta(label: 'Closed', color: Color(0xFF475569));
     return const _StatusMeta(label: 'Unknown', color: Color(0xFF475569));
   }
 
   _PriorityMeta _readPriority(Map<String, dynamic> map) {
     final raw = map['priority'] ?? map['Priority'];
     final asInt = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
-    if (asInt == 0) return const _PriorityMeta(label: 'Low', color: Color(0xFF0EA5E9));
-    if (asInt == 1) return const _PriorityMeta(label: 'Medium', color: Color(0xFF2563EB));
-    if (asInt == 2) return const _PriorityMeta(label: 'High', color: Color(0xFFF59E0B));
-    if (asInt == 3) return const _PriorityMeta(label: 'Urgent', color: Color(0xFFDC2626));
+    if (asInt == 0)
+      return const _PriorityMeta(label: 'Low', color: Color(0xFF0EA5E9));
+    if (asInt == 1)
+      return const _PriorityMeta(label: 'Medium', color: Color(0xFF2563EB));
+    if (asInt == 2)
+      return const _PriorityMeta(label: 'High', color: Color(0xFFF59E0B));
+    if (asInt == 3)
+      return const _PriorityMeta(label: 'Urgent', color: Color(0xFFDC2626));
     final text = '${raw ?? ''}'.trim().toLowerCase();
-    if (text == 'low') return const _PriorityMeta(label: 'Low', color: Color(0xFF0EA5E9));
-    if (text == 'medium') return const _PriorityMeta(label: 'Medium', color: Color(0xFF2563EB));
-    if (text == 'high') return const _PriorityMeta(label: 'High', color: Color(0xFFF59E0B));
-    if (text == 'urgent') return const _PriorityMeta(label: 'Urgent', color: Color(0xFFDC2626));
+    if (text == 'low')
+      return const _PriorityMeta(label: 'Low', color: Color(0xFF0EA5E9));
+    if (text == 'medium')
+      return const _PriorityMeta(label: 'Medium', color: Color(0xFF2563EB));
+    if (text == 'high')
+      return const _PriorityMeta(label: 'High', color: Color(0xFFF59E0B));
+    if (text == 'urgent')
+      return const _PriorityMeta(label: 'Urgent', color: Color(0xFFDC2626));
     return const _PriorityMeta(label: 'Unknown', color: Color(0xFF475569));
   }
 
@@ -613,7 +701,8 @@ class _SupportReportPageState extends State<SupportReportPage> {
     if (text == 'bug') return const _CategoryMeta(label: 'Bug');
     if (text == 'orderissue') return const _CategoryMeta(label: 'Order Issue');
     if (text == 'paymentissue') return const _CategoryMeta(label: 'Payment');
-    if (text == 'abusereport') return const _CategoryMeta(label: 'Abuse Report');
+    if (text == 'abusereport')
+      return const _CategoryMeta(label: 'Abuse Report');
     if (text == 'accountissue') return const _CategoryMeta(label: 'Account');
     if (text == 'featurerequest') return const _CategoryMeta(label: 'Feature');
     return const _CategoryMeta(label: 'General');
