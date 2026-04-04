@@ -83,6 +83,15 @@ class _SellerPendingApprovalPageState extends State<SellerPendingApprovalPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: IconButton.filledTonal(
+                  onPressed: () => context.go('/dashboard/buyer'),
+                  icon: const Icon(Icons.arrow_back_outlined),
+                  tooltip: 'Back to buyer home',
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
               const PremiumSectionTitle(
                 title: 'Store Submitted',
                 subtitle: 'Wait until approved by admin panel',
@@ -99,9 +108,7 @@ class _SellerPendingApprovalPageState extends State<SellerPendingApprovalPage> {
                         Expanded(
                           child: Text(
                             'Your seller store is under review.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
+                            style: Theme.of(context).textTheme.titleMedium
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                         ),
