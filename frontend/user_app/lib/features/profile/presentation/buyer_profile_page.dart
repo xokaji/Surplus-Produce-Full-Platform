@@ -123,9 +123,9 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
           message = 'Failed to load buyer profile ($status).';
         }
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -234,9 +234,9 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Profile image upload failed: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Profile image upload failed: $e')),
+      );
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
     }
@@ -263,191 +263,254 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     }
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF4F7F5),
       appBar: AppBar(
-        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        leading: AppBackButton(
+          onFallback: () => context.go('/dashboard/buyer'),
+        ),
         title: const Text('Buyer Detailed Profile'),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 30,
-                      backgroundColor: const Color(0xFFDDEEE2),
-                      backgroundImage: _photoUrlController.text.trim().isEmpty
-                          ? null
-                          : NetworkImage(_photoUrlController.text.trim()),
-                      child: _photoUrlController.text.trim().isEmpty
-                          ? Text(
-                              _initials(_nameController.text, fallback: 'B'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF1F7A4D),
-                              ),
-                            )
-                          : null,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                _surfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          Text(
-                            _nameController.text.trim().isEmpty
-                                ? 'Buyer'
-                                : _nameController.text.trim(),
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
+                          CircleAvatar(
+                            radius: 34,
+                            backgroundColor: const Color(0xFFDDEEE2),
+                            backgroundImage:
+                                _photoUrlController.text.trim().isEmpty
+                                ? null
+                                : NetworkImage(_photoUrlController.text.trim()),
+                            child: _photoUrlController.text.trim().isEmpty
+                                ? Text(
+                                    _initials(
+                                      _nameController.text,
+                                      fallback: 'B',
+                                    ),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF1F7A4D),
+                                    ),
+                                  )
+                                : null,
                           ),
-                          Text(
-                            _memberSince == null
-                                ? 'Member since -'
-                                : 'Member since ${_memberSince!.year}',
-                            style: TextStyle(color: Colors.grey.shade700),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _nameController.text.trim().isEmpty
+                                      ? 'Buyer'
+                                      : _nameController.text.trim(),
+                                  style: const TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _memberSince == null
+                                      ? 'Member since -'
+                                      : 'Member since ${_memberSince!.year}',
+                                  style: const TextStyle(
+                                    color: Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
-                    onPressed: (_uploadingPhoto || _isSaving)
-                        ? null
-                        : _pickAndUploadProfilePhoto,
-                    icon: _uploadingPhoto
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_a_photo_outlined),
-                    label: Text(
-                      _uploadingPhoto ? 'Uploading...' : 'Upload Profile Photo',
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                _field(_nameController, 'Full Name', Icons.person_outline),
-                const SizedBox(height: 12),
-                _field(
-                  _phoneController,
-                  'Phone',
-                  Icons.phone_outlined,
-                  validator: (value) {
-                    final text = (value ?? '').trim();
-                    if (text.isEmpty) return 'Phone is required';
-                    if (!_slPhoneRegex.hasMatch(text)) {
-                      return 'Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                _field(
-                  _addressLine1Controller,
-                  'Address Line 1',
-                  Icons.home_outlined,
-                  validator: (value) {
-                    final text = (value ?? '').trim();
-                    if (text.isEmpty) return 'Address is required';
-                    if (text.length < 5) return 'Address is too short';
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  initialValue: _cityController.text.trim().isEmpty
-                      ? null
-                      : _cityController.text.trim(),
-                  decoration: InputDecoration(
-                    labelText: 'District',
-                    prefixIcon: const Icon(Icons.location_city_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  items: _districts
-                      .map(
-                        (d) => DropdownMenuItem<String>(
-                          value: d,
-                          child: Text(d),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.tonalIcon(
+                          onPressed: (_uploadingPhoto || _isSaving)
+                              ? null
+                              : _pickAndUploadProfilePhoto,
+                          icon: _uploadingPhoto
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.add_a_photo_outlined),
+                          label: Text(
+                            _uploadingPhoto
+                                ? 'Uploading...'
+                                : 'Upload Profile Photo',
+                          ),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    _cityController.text = (value ?? '').trim();
-                  },
-                  validator: (value) =>
-                      (value == null || value.trim().isEmpty)
-                      ? 'Select a district'
-                      : null,
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  initialValue: 'Sri Lanka',
-                  readOnly: true,
-                  decoration: InputDecoration(
-                    labelText: 'Country',
-                    prefixIcon: const Icon(Icons.public_outlined),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 12),
-                _field(
-                  _postalCodeController,
-                  'Postal Code',
-                  Icons.local_post_office_outlined,
-                  validator: (value) {
-                    final text = (value ?? '').trim();
-                    if (text.isEmpty) return 'Postal code is required';
-                    if (!_postalRegex.hasMatch(text)) {
-                      return 'Postal code must be 5 digits';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: (_isSaving || _uploadingPhoto) ? null : _saveProfile,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1F7A4D),
-                      foregroundColor: Colors.white,
-                    ),
-                    child: _isSaving
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text('Update Profile'),
+                const SizedBox(height: 14),
+                _surfaceCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Personal Information',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _field(
+                        _nameController,
+                        'Full Name',
+                        Icons.person_outline,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _emailController,
+                        readOnly: true,
+                        decoration: InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: const Icon(Icons.mail_outline),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _field(
+                        _phoneController,
+                        'Phone',
+                        Icons.phone_outlined,
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty) return 'Phone is required';
+                          if (!_slPhoneRegex.hasMatch(text)) {
+                            return 'Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      _field(
+                        _addressLine1Controller,
+                        'Address Line 1',
+                        Icons.home_outlined,
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty) return 'Address is required';
+                          if (text.length < 5) return 'Address is too short';
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _cityController.text.trim().isEmpty
+                            ? null
+                            : _cityController.text.trim(),
+                        decoration: InputDecoration(
+                          labelText: 'District',
+                          prefixIcon: const Icon(Icons.location_city_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        items: _districts
+                            .map(
+                              (d) => DropdownMenuItem<String>(
+                                value: d,
+                                child: Text(d),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (value) {
+                          _cityController.text = (value ?? '').trim();
+                        },
+                        validator: (value) =>
+                            (value == null || value.trim().isEmpty)
+                            ? 'Select a district'
+                            : null,
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        initialValue: 'Sri Lanka',
+                        readOnly: true,
+                        decoration: InputDecoration(
+                          labelText: 'Country',
+                          prefixIcon: const Icon(Icons.public_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _field(
+                        _postalCodeController,
+                        'Postal Code',
+                        Icons.local_post_office_outlined,
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (text.isEmpty) return 'Postal code is required';
+                          if (!_postalRegex.hasMatch(text)) {
+                            return 'Postal code must be 5 digits';
+                          }
+                          return null;
+                        },
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => context.push('/support/report'),
-                    icon: const Icon(Icons.support_agent_outlined),
-                    label: const Text('Report to Admin Support'),
+                const SizedBox(height: 14),
+                _surfaceCard(
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        height: 50,
+                        child: ElevatedButton(
+                          onPressed: (_isSaving || _uploadingPhoto)
+                              ? null
+                              : _saveProfile,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F7A4D),
+                            foregroundColor: Colors.white,
+                          ),
+                          child: _isSaving
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Text('Update Profile'),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () => context.push('/support/report'),
+                          icon: const Icon(Icons.support_agent_outlined),
+                          label: const Text('Report to Support Team'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -488,12 +551,35 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
           },
     );
   }
+
+  Widget _surfaceCard({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x140F172A),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
 }
 
 String _initials(String name, {required String fallback}) {
   final trimmed = name.trim();
   if (trimmed.isEmpty) return fallback;
-  final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final parts = trimmed
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
   if (parts.isEmpty) return fallback;
   if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
