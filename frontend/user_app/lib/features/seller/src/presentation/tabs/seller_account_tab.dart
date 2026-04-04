@@ -168,7 +168,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
           await widget.store.load();
         },
         child: ListView(
-          padding: pagePadding(context).copyWith(top: 0),
+          padding: pagePadding(context).copyWith(top: 0, bottom: 8),
           children: [
             const DashboardModeSwitcher(currentMode: DashboardMode.seller),
             PremiumSurfaceCard(

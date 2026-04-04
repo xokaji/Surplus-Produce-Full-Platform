@@ -142,7 +142,7 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
             final segmentWidth = width / options.length;
 
             return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,

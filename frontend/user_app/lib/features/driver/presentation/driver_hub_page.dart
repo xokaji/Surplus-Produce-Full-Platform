@@ -1403,15 +1403,15 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   Widget _buildProfileTab(BuildContext context, DriverState data) {
     final profile = data.profile!;
     return ListView(
-      padding: pagePadding(context),
+      padding: pagePadding(context).copyWith(top: 6, bottom: 8),
       children: [
         const DashboardModeSwitcher(currentMode: DashboardMode.driver),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         const PremiumSectionTitle(
           title: 'Driver Profile',
           subtitle: 'Identity, status and delivery performance',
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         PremiumSurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

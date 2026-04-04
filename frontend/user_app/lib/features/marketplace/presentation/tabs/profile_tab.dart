@@ -186,10 +186,10 @@ class _ProfileTabState extends State<ProfileTab> {
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: pagePadding(context),
+          padding: pagePadding(context).copyWith(top: 6, bottom: 8),
           children: [
             const DashboardModeSwitcher(currentMode: DashboardMode.buyer),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.sm),
             const PremiumSectionTitle(
               title: 'Buyer Profile',
               subtitle: 'Your account identity and marketplace activity',
