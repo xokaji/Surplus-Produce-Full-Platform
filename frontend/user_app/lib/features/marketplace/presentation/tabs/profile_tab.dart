@@ -298,23 +298,86 @@ class _ProfileTabState extends State<ProfileTab> {
               ),
             ],
             const SizedBox(height: AppSpacing.md),
-            OutlinedButton.icon(
-              onPressed: () => context.push('/profile/buyer'),
-              icon: const Icon(Icons.person_outline),
-              label: const Text('Open Detailed Profile'),
+            _actionTile(
+              icon: Icons.person_outline,
+              title: 'Open Detailed Profile',
+              subtitle: 'View and edit your complete account details',
+              onTap: () => context.push('/profile/buyer'),
             ),
             const SizedBox(height: AppSpacing.xs),
-            OutlinedButton.icon(
-              onPressed: () => context.push('/support/report'),
-              icon: const Icon(Icons.support_agent_outlined),
-              label: const Text('Report to Admin Support'),
+            _actionTile(
+              icon: Icons.support_agent_outlined,
+              title: 'Report to Support Team',
+              subtitle: 'Get help for account, order, or payment issues',
+              onTap: () => context.push('/support/report'),
             ),
             const SizedBox(height: AppSpacing.xs),
             OutlinedButton.icon(
               onPressed: _logout,
-              icon: const Icon(Icons.logout),
+              icon: const Icon(Icons.logout, color: Color(0xFFB91C1C)),
               label: const Text('Logout'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFB91C1C),
+                side: const BorderSide(color: Color(0xFFFCA5A5)),
+                minimumSize: const Size.fromHeight(44),
+              ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Ink(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: const Color(0xFFE2E8F0)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF6EE),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: const Color(0xFF1F7A4D)),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF0F172A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
           ],
         ),
       ),
