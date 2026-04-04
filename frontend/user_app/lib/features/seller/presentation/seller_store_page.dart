@@ -126,6 +126,90 @@ class _SellerStorePageState extends State<SellerStorePage> {
     context.go('/dashboard/buyer');
   }
 
+  Widget _stepPill({
+    required int step,
+    required String label,
+    required bool active,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFDCE7DF) : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: active ? const Color(0xFF94A3B8) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? const Color(0xFF1F7A4D) : const Color(0xFFCBD5E1),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '$step',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: active ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionCard({
+    required String title,
+    String? subtitle,
+    required List<Widget> children,
+  }) {
+    return PremiumSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF64748B),
+                  ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          ...children,
+        ],
+      ),
+    );
+  }
+
   String? _required(String? value, String field) {
     if (value == null || value.trim().isEmpty) {
       return 'Enter $field';
@@ -313,67 +397,101 @@ class _SellerStorePageState extends State<SellerStorePage> {
                   color: const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              _buildField(
-                controller: _storeNameController,
-                label: 'Store Name',
-                icon: Icons.store_mall_directory_outlined,
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  _stepPill(step: 1, label: 'Store Info', active: true),
+                  const SizedBox(width: AppSpacing.sm),
+                  _stepPill(step: 2, label: 'Address & Compliance', active: false),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _storeDescriptionController,
-                label: 'Store Description',
-                icon: Icons.description_outlined,
-                maxLines: 3,
+              _sectionCard(
+                title: 'Basic Details',
+                subtitle: 'Start with the identity of your store.',
+                children: [
+                  _buildField(
+                    controller: _storeNameController,
+                    label: 'Store Name',
+                    icon: Icons.store_mall_directory_outlined,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildField(
+                    controller: _storeDescriptionController,
+                    label: 'Store Description',
+                    icon: Icons.description_outlined,
+                    maxLines: 3,
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildImageUploadTile(
-                label: 'Store Logo',
-                imageUrl: _storeLogoUrl,
-                loading: _uploadingStoreLogo,
-                onTap: () => _pickAndUploadStoreImage(logo: true),
-                onRemove: _storeLogoUrl == null
-                    ? null
-                    : () => setState(() => _storeLogoUrl = null),
+              _sectionCard(
+                title: 'Branding',
+                subtitle: 'Upload clean and clear images for better trust.',
+                children: [
+                  _buildImageUploadTile(
+                    label: 'Store Logo',
+                    imageUrl: _storeLogoUrl,
+                    loading: _uploadingStoreLogo,
+                    onTap: () => _pickAndUploadStoreImage(logo: true),
+                    onRemove: _storeLogoUrl == null
+                        ? null
+                        : () => setState(() => _storeLogoUrl = null),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildImageUploadTile(
+                    label: 'Store Banner',
+                    imageUrl: _storeBannerImageUrl,
+                    loading: _uploadingStoreBanner,
+                    onTap: () => _pickAndUploadStoreImage(logo: false),
+                    onRemove: _storeBannerImageUrl == null
+                        ? null
+                        : () => setState(() => _storeBannerImageUrl = null),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildImageUploadTile(
-                label: 'Store Banner',
-                imageUrl: _storeBannerImageUrl,
-                loading: _uploadingStoreBanner,
-                onTap: () => _pickAndUploadStoreImage(logo: false),
-                onRemove: _storeBannerImageUrl == null
-                    ? null
-                    : () => setState(() => _storeBannerImageUrl = null),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              DropdownButtonFormField<SellerBusinessType>(
-                initialValue: _selectedBusinessType,
-                decoration: const InputDecoration(
-                  labelText: 'Business Type',
-                  prefixIcon: Icon(Icons.business_center_outlined),
-                ),
-                items: SellerBusinessType.values
-                    .map(
-                      (type) => DropdownMenuItem<SellerBusinessType>(
-                        value: type,
-                        child: Text(type.label),
+              _sectionCard(
+                title: 'Business Setup',
+                subtitle: 'Choose your store model and contact.',
+                children: [
+                  Text(
+                    'Business Type',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: SellerBusinessType.values.map((type) {
+                      final selected = _selectedBusinessType == type;
+                      return ChoiceChip(
+                        label: Text(type.label),
+                        selected: selected,
+                        onSelected: (_) => setState(() => _selectedBusinessType = type),
+                      );
+                    }).toList(),
+                  ),
+                  if (_selectedBusinessType == null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      'Select business type to continue.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: const Color(0xFFDC2626),
                       ),
-                    )
-                    .toList(),
-                validator: (value) =>
-                    value == null ? 'Select business type' : null,
-                onChanged: (value) {
-                  setState(() => _selectedBusinessType = value);
-                },
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _phoneNumberController,
-                label: 'Phone Number',
-                icon: Icons.phone_outlined,
-                keyboardType: TextInputType.phone,
-                validator: _phone,
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.md),
+                  _buildField(
+                    controller: _phoneNumberController,
+                    label: 'Phone Number',
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                    validator: _phone,
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.lg),
               PremiumPrimaryButton(
@@ -686,6 +804,90 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
     context.go('/dashboard/buyer');
   }
 
+  Widget _stepPill({
+    required int step,
+    required String label,
+    required bool active,
+  }) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFFDCE7DF) : const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: active ? const Color(0xFF94A3B8) : const Color(0xFFE2E8F0),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 22,
+              height: 22,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: active ? const Color(0xFF1F7A4D) : const Color(0xFFCBD5E1),
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '$step',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: active ? const Color(0xFF0F172A) : const Color(0xFF64748B),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionCard({
+    required String title,
+    String? subtitle,
+    required List<Widget> children,
+  }) {
+    return PremiumSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              subtitle,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: const Color(0xFF64748B),
+                  ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          ...children,
+        ],
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _streetAddressController.dispose();
@@ -756,136 +958,167 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
                   color: const Color(0xFF64748B),
                 ),
               ),
-              const SizedBox(height: AppSpacing.lg),
-              _buildField(
-                controller: _streetAddressController,
-                label: 'Street Address',
-                icon: Icons.home_work_outlined,
-              ),
               const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
-                  Expanded(
-                    child: _buildField(
-                      controller: _cityController,
-                      label: 'City',
-                      icon: Icons.location_city_outlined,
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: _buildField(
-                      controller: _districtController,
-                      label: 'District',
-                      icon: Icons.map_outlined,
-                    ),
-                  ),
+                  _stepPill(step: 1, label: 'Store Info', active: false),
+                  const SizedBox(width: AppSpacing.sm),
+                  _stepPill(step: 2, label: 'Address & Compliance', active: true),
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _countryController,
-                label: 'Country',
-                icon: Icons.public_outlined,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _googleMapsPinController,
-                label: 'Google Maps Pin',
-                icon: Icons.pin_drop_outlined,
-                keyboardType: TextInputType.text,
-                validator: _optionalStoreLocation,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
+              _sectionCard(
+                title: 'Address Details',
+                subtitle: 'This helps buyers and delivery drivers find your store.',
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Pick location on map (long-press) or use GPS to auto-fill coordinates.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: const Color(0xFF64748B),
-                      ),
-                    ),
+                  _buildField(
+                    controller: _streetAddressController,
+                    label: 'Street Address',
+                    icon: Icons.home_work_outlined,
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    onPressed: _useDeviceLocation,
-                    icon: const Icon(Icons.my_location),
-                    tooltip: 'Use my location',
-                    style: IconButton.styleFrom(
-                      backgroundColor: const Color(0xFFDCE7DF),
-                      foregroundColor: const Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: SizedBox(
-                  height: 190,
-                  child: FlutterMap(
-                                mapController: _storeMapController,
-                    options: MapOptions(
-                      initialCenter: fallbackCenter,
-                      initialZoom: 12.5,
-                      onLongPress: (tapPosition, point) {
-                        _setPickedLocation(point);
-                      },
-                    ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
                     children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.suru.user_app',
+                      Expanded(
+                        child: _buildField(
+                          controller: _cityController,
+                          label: 'City',
+                          icon: Icons.location_city_outlined,
+                        ),
                       ),
-                      MarkerLayer(markers: markers),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: _buildField(
+                          controller: _districtController,
+                          label: 'District',
+                          icon: Icons.map_outlined,
+                        ),
+                      ),
                     ],
                   ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              if (selected != null)
-                Text(
-                  'Selected: ${_formatLatLng(selected)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF0F172A),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildField(
+                    controller: _countryController,
+                    label: 'Country',
+                    icon: Icons.public_outlined,
                   ),
-                )
-              else
-                Text(
-                  'No location selected yet.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: const Color(0xFF64748B),
-                  ),
-                ),
-              const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _nicNumberController,
-                label: 'NIC Number',
-                icon: Icons.badge_outlined,
-                validator: _requiresNic
-                    ? (value) => _required(value, 'NIC number')
-                    : null,
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
-              _buildField(
-                controller: _businessRegistrationController,
-                label: 'Business Registration',
-                icon: Icons.approval_outlined,
-                validator: _requiresBusinessRegistration
-                    ? (value) => _required(value, 'business registration')
-                    : null,
+              _sectionCard(
+                title: 'Store Location Pin',
+                subtitle: 'Long-press on map or use GPS to auto-fill coordinates.',
+                children: [
+                  _buildField(
+                    controller: _googleMapsPinController,
+                    label: 'Google Maps Pin',
+                    icon: Icons.pin_drop_outlined,
+                    keyboardType: TextInputType.text,
+                    validator: _optionalStoreLocation,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Coordinates format: 6.927100,79.861200',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonalIcon(
+                        onPressed: _useDeviceLocation,
+                        icon: const Icon(Icons.my_location),
+                        label: const Text('Use GPS'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: SizedBox(
+                      height: 190,
+                      child: FlutterMap(
+                        mapController: _storeMapController,
+                        options: MapOptions(
+                          initialCenter: fallbackCenter,
+                          initialZoom: 12.5,
+                          onLongPress: (tapPosition, point) {
+                            _setPickedLocation(point);
+                          },
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.suru.user_app',
+                          ),
+                          MarkerLayer(markers: markers),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    selected != null
+                        ? 'Selected: ${_formatLatLng(selected)}'
+                        : 'No location selected yet.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: selected != null
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFF64748B),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: AppSpacing.sm),
-              CheckboxListTile(
-                value: _foodSafetyAgreementAccepted,
-                onChanged: (checked) {
-                  setState(() => _foodSafetyAgreementAccepted = checked == true);
-                },
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: const Text('I accept the food safety agreement'),
+              const SizedBox(height: AppSpacing.md),
+              _sectionCard(
+                title: 'Compliance',
+                subtitle: _requiresNic
+                    ? 'NIC is required for Home Farmer.'
+                    : _requiresBusinessRegistration
+                        ? 'Business registration is required for Grocery Reseller.'
+                        : 'Provide compliance details if applicable.',
+                children: [
+                  _buildField(
+                    controller: _nicNumberController,
+                    label: _requiresNic ? 'NIC Number *' : 'NIC Number',
+                    icon: Icons.badge_outlined,
+                    validator: _requiresNic
+                        ? (value) => _required(value, 'NIC number')
+                        : null,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildField(
+                    controller: _businessRegistrationController,
+                    label: _requiresBusinessRegistration
+                        ? 'Business Registration *'
+                        : 'Business Registration',
+                    icon: Icons.approval_outlined,
+                    validator: _requiresBusinessRegistration
+                        ? (value) => _required(value, 'business registration')
+                        : null,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8FAFC),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: CheckboxListTile(
+                      value: _foodSafetyAgreementAccepted,
+                      onChanged: (checked) {
+                        setState(() => _foodSafetyAgreementAccepted = checked == true);
+                      },
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('I accept the food safety agreement'),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
               Row(
