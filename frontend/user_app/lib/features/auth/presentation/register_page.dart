@@ -21,14 +21,58 @@ class _RegisterPageState extends State<RegisterPage> {
   static final RegExp _phoneRegex = RegExp(r'^(?:\+94|0)\d{9}$');
 
   final _formKey = GlobalKey<FormState>();
+  final _nameFieldKey = GlobalKey<FormFieldState<String>>();
+  final _phoneFieldKey = GlobalKey<FormFieldState<String>>();
+  final _emailFieldKey = GlobalKey<FormFieldState<String>>();
+  final _passwordFieldKey = GlobalKey<FormFieldState<String>>();
+
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
+  final _nameFocusNode = FocusNode();
+  final _phoneFocusNode = FocusNode();
+  final _emailFocusNode = FocusNode();
+  final _passwordFocusNode = FocusNode();
+
+  bool _nameTouched = false;
+  bool _phoneTouched = false;
+  bool _emailTouched = false;
+  bool _passwordTouched = false;
+
   final _authRepository = AuthRepository();
   bool _isLoading = false;
   bool _obscurePassword = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameFocusNode.addListener(() {
+      if (!_nameFocusNode.hasFocus) {
+        _nameTouched = true;
+        _nameFieldKey.currentState?.validate();
+      }
+    });
+    _phoneFocusNode.addListener(() {
+      if (!_phoneFocusNode.hasFocus) {
+        _phoneTouched = true;
+        _phoneFieldKey.currentState?.validate();
+      }
+    });
+    _emailFocusNode.addListener(() {
+      if (!_emailFocusNode.hasFocus) {
+        _emailTouched = true;
+        _emailFieldKey.currentState?.validate();
+      }
+    });
+    _passwordFocusNode.addListener(() {
+      if (!_passwordFocusNode.hasFocus) {
+        _passwordTouched = true;
+        _passwordFieldKey.currentState?.validate();
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -36,77 +80,46 @@ class _RegisterPageState extends State<RegisterPage> {
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _nameFocusNode.dispose();
+    _phoneFocusNode.dispose();
+    _emailFocusNode.dispose();
+    _passwordFocusNode.dispose();
     super.dispose();
   }
 
-  void _showValidationToast(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          backgroundColor: const Color(0xFFF59E0B),
-          content: Row(
-            children: [
-              const Icon(Icons.warning_amber_rounded, color: Colors.white, size: 18),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  message,
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+  String? _nameValidator(String? value) {
+    if (!_nameTouched) return null;
+    final name = (value ?? '').trim();
+    if (name.isEmpty) return 'Enter your full name';
+    if (name.length < 2) return 'Name must be at least 2 characters';
+    if (name.length > 60) return 'Name must be 60 characters or less';
+    return null;
   }
 
-  bool _validateInputs() {
-    final name = _nameController.text.trim();
-    final phone = _phoneController.text.trim();
-    final email = _emailController.text.trim();
-    final password = _passwordController.text;
-    if (name.isEmpty) {
-      _showValidationToast('Enter your full name');
-      return false;
-    }
-    if (name.length < 2) {
-      _showValidationToast('Name must be at least 2 characters');
-      return false;
-    }
-    if (name.length > 60) {
-      _showValidationToast('Name must be 60 characters or less');
-      return false;
-    }
-    if (phone.isEmpty) {
-      _showValidationToast('Enter your phone number');
-      return false;
-    }
+  String? _phoneValidator(String? value) {
+    if (!_phoneTouched) return null;
+    final phone = (value ?? '').trim();
+    if (phone.isEmpty) return 'Enter your phone number';
     if (!_phoneRegex.hasMatch(phone)) {
-      _showValidationToast('Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX');
-      return false;
+      return 'Use Sri Lankan format';
     }
-    if (email.isEmpty) {
-      _showValidationToast('Enter your email address');
-      return false;
-    }
-    if (!_emailRegex.hasMatch(email)) {
-      _showValidationToast('Enter a valid email address');
-      return false;
-    }
-    if (password.isEmpty) {
-      _showValidationToast('Enter your password');
-      return false;
-    }
-    if (password.length < 8) {
-      _showValidationToast('Password must be at least 8 characters');
-      return false;
-    }
-    return true;
+    return null;
+  }
+
+  String? _emailValidator(String? value) {
+    if (!_emailTouched) return null;
+    final email = (value ?? '').trim();
+    if (email.isEmpty) return 'Enter your email address';
+    if (!_emailRegex.hasMatch(email)) return 'Enter a valid email address';
+    return null;
+  }
+
+  String? _passwordValidator(String? value) {
+    if (!_passwordTouched) return null;
+    final password = value ?? '';
+    if (password.isEmpty) return 'Enter your password';
+    if (password.length < 8) return 'Password must be at least 8 characters';
+    return null;
   }
 
   String _mapRegisterError(Object error) {
@@ -134,7 +147,12 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> _register() async {
-    if (!_validateInputs()) return;
+    _nameTouched = true;
+    _phoneTouched = true;
+    _emailTouched = true;
+    _passwordTouched = true;
+    final isValid = _formKey.currentState?.validate() ?? false;
+    if (!isValid) return;
 
     setState(() => _isLoading = true);
 
@@ -157,11 +175,17 @@ class _RegisterPageState extends State<RegisterPage> {
           SnackBar(
             backgroundColor: const Color(0xFFDC2626),
             behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             content: Row(
               children: [
-                const Icon(Icons.error_outline_rounded, color: Colors.white, size: 18),
+                const Icon(
+                  Icons.error_outline_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -233,34 +257,46 @@ class _RegisterPageState extends State<RegisterPage> {
               ),
               const SizedBox(height: 18),
               AuthTextField(
+                fieldKey: _nameFieldKey,
                 controller: _nameController,
+                focusNode: _nameFocusNode,
                 label: 'Full name',
                 prefixIcon: Icons.badge_outlined,
                 textInputAction: TextInputAction.next,
+                validator: _nameValidator,
               ),
               const SizedBox(height: 20),
               AuthTextField(
+                fieldKey: _phoneFieldKey,
                 controller: _phoneController,
+                focusNode: _phoneFocusNode,
                 label: 'Phone number',
                 prefixIcon: Icons.phone_outlined,
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
+                validator: _phoneValidator,
               ),
               const SizedBox(height: 20),
               AuthTextField(
+                fieldKey: _emailFieldKey,
                 controller: _emailController,
+                focusNode: _emailFocusNode,
                 label: 'Email address',
                 prefixIcon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
+                validator: _emailValidator,
               ),
               const SizedBox(height: 20),
               AuthTextField(
+                fieldKey: _passwordFieldKey,
                 controller: _passwordController,
+                focusNode: _passwordFocusNode,
                 label: 'Password',
                 prefixIcon: Icons.key_rounded,
                 obscureText: _obscurePassword,
                 textInputAction: TextInputAction.done,
+                validator: _passwordValidator,
                 suffixIcon: IconButton(
                   onPressed: () {
                     setState(() => _obscurePassword = !_obscurePassword);
@@ -269,8 +305,8 @@ class _RegisterPageState extends State<RegisterPage> {
                     _obscurePassword
                         ? Icons.visibility_off_rounded
                         : Icons.visibility_rounded,
-                    ),
                   ),
+                ),
               ),
               const SizedBox(height: 14),
               AuthPrimaryButton(
