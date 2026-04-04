@@ -949,320 +949,310 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   }
 
   Widget _buildOrdersTab(BuildContext context, DriverState data) {
-    return ListView(
-      padding: pagePadding(context),
+    return Stack(
       children: [
-        const SizedBox(height: AppSpacing.xs),
-        if (data.requests.isNotEmpty) ...[
-          ...data.requests.map((request) {
-            final secondsLeft = request.expiresAt
-                .difference(DateTime.now())
-                .inSeconds
-                .clamp(0, 999);
+        ListView(
+          padding: pagePadding(context),
+          children: [
+            const SizedBox(height: AppSpacing.xs),
+            if (data.requests.isNotEmpty) ...[
+              ...data.requests.map((request) {
+                final secondsLeft = request.expiresAt
+                    .difference(DateTime.now())
+                    .inSeconds
+                    .clamp(0, 999);
 
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: PremiumSurfaceCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: PremiumSurfaceCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            request.sellerStoreName,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                request.sellerStoreName,
+                                style: const TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                '${secondsLeft}s',
+                                style: const TextStyle(
+                                  color: Color(0xFF0EA5E9),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text('Order: ${request.orderId}'),
+                        Text('Total: LKR ${request.totalAmount.toStringAsFixed(2)}'),
+                        if (request.contactPhone != null)
+                          Text('Phone: ${request.contactPhone}'),
+                        Text(
+                          'Address: ${request.deliveryStreet ?? '-'}, ${request.deliveryCity ?? '-'}, ${request.deliveryDistrict ?? '-'}',
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        PremiumPrimaryButton(
+                          label: 'Accept Delivery',
+                          leading: const Icon(Icons.check_circle_outline),
+                          onPressed: () => _acceptRequest(request.id),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (data.orders.isEmpty)
+              const PremiumSurfaceCard(
+                child: Text(
+                  'No assigned orders yet. New assignments will appear here.',
+                ),
+              )
+            else
+              ...data.orders.map((order) {
+                final canPickUp =
+                    order.deliveryStatus == DriverDeliveryStatus.assigned;
+                final statusColor = _statusColor(order.deliveryStatus);
+                final address = [
+                  order.deliveryDistrict,
+                  order.deliveryStreet,
+                ].where((e) => (e ?? '').trim().isNotEmpty).join(' - ');
+
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x120F172A),
+                          blurRadius: 10,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          decoration: BoxDecoration(
+                            color: statusColor.withValues(alpha: 0.08),
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(16),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                _statusIconForDriver(order.deliveryStatus),
+                                size: 18,
+                                color: statusColor,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _shortOrderCode(order.id),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              _StatusChip(
+                                label: order.deliveryStatus.label,
+                                color: statusColor,
+                              ),
+                              const Spacer(),
+                              Text(
+                                'LKR ${order.totalAmount.toStringAsFixed(0)}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFF0EA5E9,
-                            ).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${secondsLeft}s',
-                            style: const TextStyle(
-                              color: Color(0xFF0EA5E9),
-                              fontWeight: FontWeight.w700,
-                            ),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.storefront_outlined,
+                                    size: 16,
+                                    color: Color(0xFF475569),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      order.sellerStoreName,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                  Text(
+                                    _timeAgo(order.createdAt),
+                                    style: const TextStyle(
+                                      color: Color(0xFF64748B),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  _MetaChip(
+                                    icon: Icons.payments_outlined,
+                                    label: 'Paid',
+                                    color: const Color(0xFF16A34A),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  _MetaChip(
+                                    icon: Icons.local_shipping_outlined,
+                                    label: 'Delivery',
+                                    color: const Color(0xFF0EA5E9),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.phone_outlined,
+                                    size: 16,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      order.contactPhone ?? '-',
+                                      style: const TextStyle(
+                                        color: Color(0xFF334155),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_outlined,
+                                    size: 16,
+                                    color: Color(0xFF64748B),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      address.isEmpty ? '-' : address,
+                                      style: const TextStyle(
+                                        color: Color(0xFF334155),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.shopping_cart_outlined,
+                                    size: 16,
+                                    color: Color(0xFF475569),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 6,
+                                      children: const [_ItemPill(label: 'Item x1')],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: FilledButton.tonal(
+                                      onPressed: canPickUp
+                                          ? () => _setOrderStatus(
+                                              order.id,
+                                              DriverDeliveryStatus.pickedUp,
+                                            )
+                                          : null,
+                                      child: const Text('Accept'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: canPickUp
+                                          ? () => _setOrderStatus(
+                                              order.id,
+                                              DriverDeliveryStatus.cancelled,
+                                            )
+                                          : null,
+                                      child: const Text('Reject'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: () => _showDriverOrderDetails(order),
+                                      child: const Text('View'),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    Text('Order: ${request.orderId}'),
-                    Text(
-                      'Total: LKR ${request.totalAmount.toStringAsFixed(2)}',
-                    ),
-                    if (request.contactPhone != null)
-                      Text('Phone: ${request.contactPhone}'),
-                    Text(
-                      'Address: ${request.deliveryStreet ?? '-'}, ${request.deliveryCity ?? '-'}, ${request.deliveryDistrict ?? '-'}',
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    PremiumPrimaryButton(
-                      label: 'Accept Delivery',
-                      leading: const Icon(Icons.check_circle_outline),
-                      onPressed: () => _acceptRequest(request.id),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        Row(
-          children: [
-            const Spacer(),
-            OutlinedButton(
-              onPressed: () =>
-                  ref.read(driverControllerProvider.notifier).refreshOrders(),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF0F172A),
-                side: const BorderSide(color: Color(0xFFD0D8D4)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Refresh Orders'),
-                  SizedBox(width: 6),
-                  Icon(Icons.refresh_rounded, size: 18),
-                ],
-              ),
-            ),
+                  ),
+                );
+              }),
+            const SizedBox(height: 84),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        if (data.orders.isEmpty)
-          const PremiumSurfaceCard(
-            child: Text(
-              'No assigned orders yet. New assignments will appear here.',
+        Positioned(
+          right: 6,
+          bottom: 8,
+          child: Material(
+            color: const Color(0xFF1F7A4D),
+            elevation: 6,
+            borderRadius: BorderRadius.circular(999),
+            child: IconButton(
+              tooltip: 'Refresh orders',
+              onPressed: () =>
+                  ref.read(driverControllerProvider.notifier).refreshOrders(),
+              icon: const Icon(Icons.refresh_rounded, color: Colors.white),
             ),
-          )
-        else
-          ...data.orders.map((order) {
-            final canPickUp =
-                order.deliveryStatus == DriverDeliveryStatus.assigned;
-            final statusColor = _statusColor(order.deliveryStatus);
-            final address = [
-              order.deliveryDistrict,
-              order.deliveryStreet,
-            ].where((e) => (e ?? '').trim().isNotEmpty).join(' - ');
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x120F172A),
-                      blurRadius: 10,
-                      offset: Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                      decoration: BoxDecoration(
-                        color: statusColor.withValues(alpha: 0.08),
-                        borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(16),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _statusIconForDriver(order.deliveryStatus),
-                            size: 18,
-                            color: statusColor,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _shortOrderCode(order.id),
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _StatusChip(
-                            label: order.deliveryStatus.label,
-                            color: statusColor,
-                          ),
-                          const Spacer(),
-                          Text(
-                            'LKR ${order.totalAmount.toStringAsFixed(0)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0F172A),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.storefront_outlined,
-                                size: 16,
-                                color: Color(0xFF475569),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  order.sellerStoreName,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                _timeAgo(order.createdAt),
-                                style: const TextStyle(
-                                  color: Color(0xFF64748B),
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              _MetaChip(
-                                icon: Icons.payments_outlined,
-                                label: 'Paid',
-                                color: const Color(0xFF16A34A),
-                              ),
-                              const SizedBox(width: 6),
-                              _MetaChip(
-                                icon: Icons.local_shipping_outlined,
-                                label: 'Delivery',
-                                color: const Color(0xFF0EA5E9),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.phone_outlined,
-                                size: 16,
-                                color: Color(0xFF64748B),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  order.contactPhone ?? '-',
-                                  style: const TextStyle(
-                                    color: Color(0xFF334155),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.location_on_outlined,
-                                size: 16,
-                                color: Color(0xFF64748B),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  address.isEmpty ? '-' : address,
-                                  style: const TextStyle(
-                                    color: Color(0xFF334155),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.shopping_cart_outlined,
-                                size: 16,
-                                color: Color(0xFF475569),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
-                                  children: const [_ItemPill(label: 'Item x1')],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: FilledButton.tonal(
-                                  onPressed: canPickUp
-                                      ? () => _setOrderStatus(
-                                          order.id,
-                                          DriverDeliveryStatus.pickedUp,
-                                        )
-                                      : null,
-                                  child: const Text('Accept'),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: canPickUp
-                                      ? () => _setOrderStatus(
-                                          order.id,
-                                          DriverDeliveryStatus.cancelled,
-                                        )
-                                      : null,
-                                  child: const Text('Reject'),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: OutlinedButton(
-                                  onPressed: () =>
-                                      _showDriverOrderDetails(order),
-                                  child: const Text('View'),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
+          ),
+        ),
       ],
     );
   }
