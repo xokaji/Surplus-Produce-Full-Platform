@@ -86,7 +86,10 @@ class SellerHomeTab extends StatelessWidget {
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: const Color(0xFFDDF3E5),
                           borderRadius: BorderRadius.circular(999),
@@ -154,7 +157,8 @@ class SellerHomeTab extends StatelessWidget {
                               title: order.buyerName,
                               subtitle:
                                   '${order.id.substring(0, order.id.length > 8 ? 8 : order.id.length)} • ${order.status.label}',
-                              trailing: 'LKR ${order.totalAmount.toStringAsFixed(0)}',
+                              trailing:
+                                  'LKR ${order.totalAmount.toStringAsFixed(0)}',
                             ),
                           ),
                         ),
@@ -195,7 +199,9 @@ class SellerHomeTab extends StatelessWidget {
                           ),
                         )
                       else if (store.mlSuggestions.isEmpty)
-                        const Text('No suggestions yet. Refresh after product updates.')
+                        const Text(
+                          'No suggestions yet. Refresh after product updates.',
+                        )
                       else ...[
                         _DetectionHeader(
                           title: 'Spoilage Detection',
@@ -246,10 +252,7 @@ class SellerHomeTab extends StatelessWidget {
 }
 
 class _AiRefreshButton extends StatelessWidget {
-  const _AiRefreshButton({
-    required this.loading,
-    required this.onPressed,
-  });
+  const _AiRefreshButton({required this.loading, required this.onPressed});
 
   final bool loading;
   final VoidCallback onPressed;
@@ -356,7 +359,9 @@ class _CompactMlCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isUrgent = suggestion.priority <= 1;
-    final badgeColor = isUrgent ? const Color(0xFFB91C1C) : const Color(0xFF1E40AF);
+    final badgeColor = isUrgent
+        ? const Color(0xFFB91C1C)
+        : const Color(0xFF1E40AF);
 
     return Container(
       padding: const EdgeInsets.all(9),
@@ -374,7 +379,9 @@ class _CompactMlCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  suggestion.includeProductName ? suggestion.productName : suggestion.title,
+                  suggestion.includeProductName
+                      ? suggestion.productName
+                      : suggestion.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -384,7 +391,9 @@ class _CompactMlCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  suggestion.includeProductName ? suggestion.title : suggestion.message,
+                  suggestion.includeProductName
+                      ? suggestion.title
+                      : suggestion.message,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -399,7 +408,10 @@ class _CompactMlCard extends StatelessWidget {
                   runSpacing: 4,
                   children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: badgeColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(999),
@@ -414,7 +426,10 @@ class _CompactMlCard extends StatelessWidget {
                       ),
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
                         color: const Color(0xFFE2E8F0),
                         borderRadius: BorderRadius.circular(999),
@@ -484,7 +499,11 @@ class _StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final width = (MediaQuery.of(context).size.width - pagePadding(context).horizontal - AppSpacing.sm) / 2;
+    final width =
+        (MediaQuery.of(context).size.width -
+            pagePadding(context).horizontal -
+            AppSpacing.sm) /
+        2;
     return SizedBox(
       width: width,
       child: PremiumSurfaceCard(
@@ -504,12 +523,21 @@ class _StatTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                  Text(
+                    label,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF64748B),
+                    ),
+                  ),
                   Text(
                     value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
                   ),
                 ],
               ),
@@ -566,10 +594,7 @@ class _InfoRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          Text(
-            trailing,
-            style: const TextStyle(fontWeight: FontWeight.w700),
-          ),
+          Text(trailing, style: const TextStyle(fontWeight: FontWeight.w700)),
         ],
       ),
     );
