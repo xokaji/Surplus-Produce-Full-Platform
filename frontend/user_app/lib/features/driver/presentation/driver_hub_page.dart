@@ -1407,11 +1407,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       children: [
         const DashboardModeSwitcher(currentMode: DashboardMode.driver),
         const SizedBox(height: AppSpacing.sm),
-        const PremiumSectionTitle(
-          title: 'Driver Profile',
-          subtitle: 'Identity, status and delivery performance',
-        ),
-        const SizedBox(height: AppSpacing.sm),
         PremiumSurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1446,7 +1441,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Driver ${profile.id.substring(0, profile.id.length > 6 ? 6 : profile.id.length)}',
+                          profile.applicantName.trim().isEmpty
+                              ? 'Driver ${profile.id.substring(0, profile.id.length > 6 ? 6 : profile.id.length)}'
+                              : profile.applicantName.trim(),
                           style: const TextStyle(
                             fontWeight: FontWeight.w800,
                             fontSize: 18,
@@ -1466,21 +1463,28 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               ),
               const SizedBox(height: 12),
               _profileLine(
-                Icons.two_wheeler_outlined,
-                profile.vehicleType.label,
+                icon: Icons.two_wheeler_outlined,
+                label: 'Vehicle Type',
+                value: profile.vehicleType.label,
               ),
               const SizedBox(height: 8),
               _profileLine(
-                Icons.calendar_today_outlined,
-                '${profile.vehicleYear}',
+                icon: Icons.calendar_today_outlined,
+                label: 'Vehicle Year',
+                value: '${profile.vehicleYear}',
               ),
               const SizedBox(height: 8),
               _profileLine(
-                Icons.directions_car_outlined,
-                profile.vehicleRegistrationNumber,
+                icon: Icons.directions_car_outlined,
+                label: 'Registration Number',
+                value: profile.vehicleRegistrationNumber,
               ),
               const SizedBox(height: 8),
-              _profileLine(Icons.badge_outlined, profile.licenseNumber),
+              _profileLine(
+                icon: Icons.badge_outlined,
+                label: 'License Number',
+                value: profile.licenseNumber,
+              ),
             ],
           ),
         ),
@@ -1490,7 +1494,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           runSpacing: 10,
           children: [
             _driverMetricCard(
-              'Completed',
+              'Completed Deliveries',
               '${profile.completedDeliveriesCount}',
               Icons.task_alt_outlined,
             ),
@@ -1500,7 +1504,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               Icons.star_outline,
             ),
             _driverMetricCard(
-              'Radius',
+              'Service Radius',
               '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
               Icons.radar_outlined,
             ),
@@ -1510,13 +1514,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               Icons.wifi_tethering_outlined,
             ),
             _driverMetricCard(
-              'Joined',
+              'Member Since',
               '${profile.createdAt.year}',
               Icons.calendar_today_outlined,
             ),
             _driverMetricCard(
               'Location',
-              '${profile.currentLatitude.toStringAsFixed(2)}, ${profile.currentLongitude.toStringAsFixed(2)}',
+              '${profile.currentLatitude.toStringAsFixed(4)}, ${profile.currentLongitude.toStringAsFixed(4)}',
               Icons.my_location_outlined,
             ),
           ],
@@ -1640,12 +1644,39 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     );
   }
 
-  Widget _profileLine(IconData icon, String text) {
+  Widget _profileLine({
+    required IconData icon,
+    required String label,
+    required String value,
+  }) {
     return Row(
       children: [
         Icon(icon, size: 16, color: const Color(0xFF64748B)),
         const SizedBox(width: 8),
-        Expanded(child: Text(text)),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: '$label: ',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                TextSpan(
+                  text: value,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }

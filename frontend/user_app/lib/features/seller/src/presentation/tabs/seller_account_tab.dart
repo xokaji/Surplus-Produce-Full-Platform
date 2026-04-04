@@ -114,6 +114,21 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
     return null;
   }
 
+  String _ratingSummary() {
+    final rating = _rating();
+    final reviews = _reviewCount() ?? 0;
+    if (rating == null || rating <= 0 || reviews <= 0) {
+      return 'No ratings yet';
+    }
+    return 'Rating: ${rating.toStringAsFixed(1)} ($reviews reviews)';
+  }
+
+  String _salesSummary() {
+    final sales = _totalSales() ?? 0;
+    if (sales <= 0) return 'No sales yet';
+    return 'Total Sales: $sales';
+  }
+
   bool _isVerified() {
     return SellerRepository.extractIsApproved(_storeProfile);
   }
@@ -214,9 +229,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
                                   ),
                                   const SizedBox(height: 4),
                                   Text(
-                                    _rating() == null
-                                        ? 'Rating: -'
-                                        : 'Rating: ${_rating()!.toStringAsFixed(1)} (${_reviewCount() ?? 0} reviews)',
+                                    _ratingSummary(),
                                     style: TextStyle(
                                       color: Colors.grey.shade700,
                                     ),
@@ -229,9 +242,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
                         const SizedBox(height: 12),
                         _line(
                           Icons.sell_outlined,
-                          _totalSales() == null
-                              ? 'Total Sales: -'
-                              : 'Total Sales: ${_totalSales()}',
+                          _salesSummary(),
                         ),
                         const SizedBox(height: 8),
                         _line(

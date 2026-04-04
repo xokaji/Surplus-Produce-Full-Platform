@@ -189,11 +189,6 @@ class _ProfileTabState extends State<ProfileTab> {
           padding: pagePadding(context).copyWith(top: 6, bottom: 8),
           children: [
             const DashboardModeSwitcher(currentMode: DashboardMode.buyer),
-            const SizedBox(height: AppSpacing.sm),
-            const PremiumSectionTitle(
-              title: 'Buyer Profile',
-              subtitle: 'Your account identity and marketplace activity',
-            ),
             const SizedBox(height: AppSpacing.md),
             PremiumSurfaceCard(
               child: Column(
