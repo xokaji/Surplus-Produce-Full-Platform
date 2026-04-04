@@ -149,9 +149,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
           (o) =>
               o.createdAt.year == now.year &&
               o.createdAt.month == now.month &&
-              (o.status == SellerOrderStatus.delivered ||
-                  o.status == SellerOrderStatus.pickedUp ||
-                  o.status == SellerOrderStatus.completed),
+              o.status == SellerOrderStatus.completed,
         )
         .fold<double>(0, (sum, o) => sum + o.totalAmount);
   }

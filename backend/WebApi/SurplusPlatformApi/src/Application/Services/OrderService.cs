@@ -11,7 +11,7 @@ namespace SurplusPlatformApi.src.Application.Services
 {
     public class OrderService : IOrderService
     {
-        private const int DeliveryRequestTtlSeconds = 30;
+        private const int DeliveryRequestTtlSeconds = 60;
 
         private readonly AppDbContext _context;
         private readonly IUserRepository _userRepository;
@@ -92,7 +92,6 @@ namespace SurplusPlatformApi.src.Application.Services
             {
                 if (string.IsNullOrWhiteSpace(request.DeliveryStreet) ||
                     string.IsNullOrWhiteSpace(request.DeliveryCity) ||
-                    string.IsNullOrWhiteSpace(request.DeliveryDistrict) ||
                     string.IsNullOrWhiteSpace(request.ContactPhone) ||
                     !request.DeliveryLat.HasValue ||
                     !request.DeliveryLng.HasValue)
@@ -220,6 +219,63 @@ namespace SurplusPlatformApi.src.Application.Services
 
             var orders = await _orderRepository.GetBySellerStoreIdAsync(store.Id);
             return orders.Select(MapToDto).ToList();
+        }
+
+        public async Task<OrderResponseDto> RetryDriverSearchAsync(Guid orderId, string firebaseUid)
+        {
+            var buyer = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+
+            var order = await _orderRepository.GetByIdAsync(orderId)
+                ?? throw new KeyNotFoundException("Order not found");
+
+            if (order.BuyerUserId != buyer.Id)
+                throw new UnauthorizedAccessException("You can only update your own order.");
+
+            if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                throw new InvalidOperationException("Only delivery orders support driver search.");
+
+            if (order.DeliveryStatus != DeliveryStatus.DriverNotAvailable)
+                throw new InvalidOperationException("Retry is available only after no drivers accepted in time.");
+
+            if (!GeoUtils.TryParseLatLng(order.SellerStore?.GoogleMapsPin, out var pickupLat, out var pickupLng))
+                throw new InvalidOperationException("Seller store location is required to retry driver search.");
+
+            order.PickupLat = pickupLat;
+            order.PickupLng = pickupLng;
+            order.Status = OrderStatus.SellerConfirmed;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _orderRepository.UpdateAsync(order);
+
+            await BroadcastDeliveryRequestsAsync(order.Id);
+
+            var refreshed = await _orderRepository.GetByIdAsync(order.Id)
+                ?? throw new KeyNotFoundException("Order not found");
+            return MapToDto(refreshed);
+        }
+
+        public async Task<OrderResponseDto> ConfirmDeliveryReceivedAsync(Guid orderId, string firebaseUid)
+        {
+            var buyer = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+
+            var order = await _orderRepository.GetByIdAsync(orderId)
+                ?? throw new KeyNotFoundException("Order not found");
+
+            if (order.BuyerUserId != buyer.Id)
+                throw new UnauthorizedAccessException("You can only update your own order.");
+
+            if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                throw new InvalidOperationException("Only delivery orders can be confirmed by buyer.");
+
+            if (order.DeliveryStatus != DeliveryStatus.Delivered || order.Status != OrderStatus.Delivered)
+                throw new InvalidOperationException("Order can be confirmed only after it is marked delivered.");
+
+            order.Status = OrderStatus.Completed;
+            order.UpdatedAt = DateTime.UtcNow;
+            await _orderRepository.UpdateAsync(order);
+
+            return MapToDto(order);
         }
 
         public async Task<OrderResponseDto> AcceptOrderAsync(Guid orderId, string firebaseUid)

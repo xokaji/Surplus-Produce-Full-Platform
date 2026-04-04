@@ -1104,12 +1104,39 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       children: [
                         Row(
                           children: [
+                            Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFECFEFF),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.delivery_dining_outlined,
+                                color: Color(0xFF0369A1),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
-                              child: Text(
-                                request.sellerStoreName,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    request.sellerStoreName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF0F172A),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Order ${_shortOrderCode(request.orderId)}',
+                                    style: const TextStyle(
+                                      color: Color(0xFF64748B),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                             Container(
@@ -1119,25 +1146,59 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                               ),
                               decoration: BoxDecoration(
                                 color: const Color(
-                                  0xFF0EA5E9,
+                                  0xFF2563EB,
                                 ).withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Text(
-                                '${secondsLeft}s',
-                                style: const TextStyle(
-                                  color: Color(0xFF0EA5E9),
+                              child: const Text(
+                                'New',
+                                style: TextStyle(
+                                  color: Color(0xFF2563EB),
                                   fontWeight: FontWeight.w700,
+                                  fontSize: 12,
                                 ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text('Order: ${request.orderId}'),
-                        Text(
-                          'Total: LKR ${request.totalAmount.toStringAsFixed(2)}',
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF8FAFC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.timer_outlined,
+                                size: 16,
+                                color: Color(0xFF2563EB),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Respond within ${secondsLeft}s',
+                                style: const TextStyle(
+                                  color: Color(0xFF1E3A8A),
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                'LKR ${request.totalAmount.toStringAsFixed(0)}',
+                                style: const TextStyle(
+                                  color: Color(0xFF0F172A),
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(height: 8),
                         if (request.contactPhone != null)
                           Text('Phone: ${request.contactPhone}'),
                         Text(
@@ -1165,6 +1226,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             else
               ...data.orders.map((order) {
                 final canPickUp =
+                    order.deliveryStatus == DriverDeliveryStatus.assigned;
+                final canDeliver =
+                    order.deliveryStatus == DriverDeliveryStatus.pickedUp;
+                final canCancel =
                     order.deliveryStatus == DriverDeliveryStatus.assigned;
                 final statusColor = _statusColor(order.deliveryStatus);
                 final address = [
@@ -1344,20 +1409,31 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                               order.id,
                                               DriverDeliveryStatus.pickedUp,
                                             )
+                                          : canDeliver
+                                          ? () => _setOrderStatus(
+                                              order.id,
+                                              DriverDeliveryStatus.delivered,
+                                            )
                                           : null,
-                                      child: const Text('Accept'),
+                                      child: Text(
+                                        canPickUp
+                                            ? 'Picked Up'
+                                            : canDeliver
+                                            ? 'Delivered'
+                                            : 'Update',
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: OutlinedButton(
-                                      onPressed: canPickUp
+                                      onPressed: canCancel
                                           ? () => _setOrderStatus(
                                               order.id,
                                               DriverDeliveryStatus.cancelled,
                                             )
                                           : null,
-                                      child: const Text('Reject'),
+                                      child: const Text('Unable'),
                                     ),
                                   ),
                                   const SizedBox(width: 8),

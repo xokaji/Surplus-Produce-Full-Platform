@@ -17,20 +17,26 @@ class SellerDashboardRepository {
   Future<List<SellerProduceCatalogItem>> getProduceCatalog() async {
     final response = await _dio.get('/produce/catalog');
     final rows = _extractList(response.data);
-    return rows.map((row) {
-      final name = (row['name'] ?? '').toString().trim();
-      final categoryRaw = (row['category'] ?? '').toString().trim();
-      final categoryLabel = _normalizeCategoryLabel(categoryRaw);
-      final subTypesRaw = row['suggestedSubTypes'];
-      final subTypes = subTypesRaw is List
-          ? subTypesRaw.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList()
-          : <String>[];
-      return SellerProduceCatalogItem(
-        name: name,
-        categoryLabel: categoryLabel,
-        subTypes: subTypes,
-      );
-    }).where((item) => item.name.isNotEmpty).toList();
+    return rows
+        .map((row) {
+          final name = (row['name'] ?? '').toString().trim();
+          final categoryRaw = (row['category'] ?? '').toString().trim();
+          final categoryLabel = _normalizeCategoryLabel(categoryRaw);
+          final subTypesRaw = row['suggestedSubTypes'];
+          final subTypes = subTypesRaw is List
+              ? subTypesRaw
+                    .map((e) => e.toString().trim())
+                    .where((e) => e.isNotEmpty)
+                    .toList()
+              : <String>[];
+          return SellerProduceCatalogItem(
+            name: name,
+            categoryLabel: categoryLabel,
+            subTypes: subTypes,
+          );
+        })
+        .where((item) => item.name.isNotEmpty)
+        .toList();
   }
 
   Future<void> createProduct(Map<String, dynamic> payload) async {
@@ -82,7 +88,9 @@ class SellerDashboardRepository {
     return _toOrder(_extractMap(response.data));
   }
 
-  Future<List<SellerMlSuggestion>> buildMlSuggestions(List<SellerProduct> products) async {
+  Future<List<SellerMlSuggestion>> buildMlSuggestions(
+    List<SellerProduct> products,
+  ) async {
     if (products.isEmpty) return const [];
 
     final now = DateTime.now();
@@ -101,18 +109,22 @@ class SellerDashboardRepository {
 
     for (final product in selected) {
       final spoilageSuggestion = await _trySpoilageSuggestion(product, now);
-      if (spoilageSuggestion != null && spoilageSuggestion.title != '__ML_CALL_FAILED__') {
+      if (spoilageSuggestion != null &&
+          spoilageSuggestion.title != '__ML_CALL_FAILED__') {
         suggestions.add(spoilageSuggestion);
       }
-      if (spoilageSuggestion != null && spoilageSuggestion.title != '__ML_CALL_FAILED__') {
+      if (spoilageSuggestion != null &&
+          spoilageSuggestion.title != '__ML_CALL_FAILED__') {
         successfulMlResponses += 1;
       }
 
       final surplusSuggestion = await _trySurplusSuggestion(product, now);
-      if (surplusSuggestion != null && surplusSuggestion.title != '__ML_CALL_FAILED__') {
+      if (surplusSuggestion != null &&
+          surplusSuggestion.title != '__ML_CALL_FAILED__') {
         suggestions.add(surplusSuggestion);
       }
-      if (surplusSuggestion != null && surplusSuggestion.title != '__ML_CALL_FAILED__') {
+      if (surplusSuggestion != null &&
+          surplusSuggestion.title != '__ML_CALL_FAILED__') {
         successfulMlResponses += 1;
       }
     }
@@ -142,7 +154,9 @@ class SellerDashboardRepository {
     return suggestions.take(8).toList();
   }
 
-  Future<List<SellerDemandSuggestion>> buildDemandSuggestions(List<SellerProduct> products) async {
+  Future<List<SellerDemandSuggestion>> buildDemandSuggestions(
+    List<SellerProduct> products,
+  ) async {
     if (products.isEmpty) return const [];
 
     final selected = [...products]..sort((a, b) => a.stock.compareTo(b.stock));
@@ -173,7 +187,8 @@ class SellerDashboardRepository {
   }) async {
     try {
       final now = DateTime.now();
-      final weekOfYear = ((now.difference(DateTime(now.year, 1, 1)).inDays) / 7).floor() + 1;
+      final weekOfYear =
+          ((now.difference(DateTime(now.year, 1, 1)).inDays) / 7).floor() + 1;
       final safePrice = price <= 0 ? 1.0 : price;
       final payload = {
         'meal_id': _stablePositiveInt(productName, modulo: 2500, offset: 1),
@@ -215,11 +230,7 @@ class SellerDashboardRepository {
     required List<SellerOrder> orders,
   }) {
     final completedRevenue = orders
-        .where(
-          (o) => o.status == SellerOrderStatus.delivered ||
-              o.status == SellerOrderStatus.pickedUp ||
-              o.status == SellerOrderStatus.completed,
-        )
+        .where((o) => o.status == SellerOrderStatus.completed)
         .fold<double>(0, (sum, o) => sum + o.totalAmount);
     final activeProducts = products.where((p) => p.isActive).length;
     final lowStock = products.where((p) => p.stock <= 5).length;
@@ -233,16 +244,25 @@ class SellerDashboardRepository {
     );
   }
 
-  Future<SellerMlSuggestion?> _trySpoilageSuggestion(SellerProduct product, DateTime now) async {
+  Future<SellerMlSuggestion?> _trySpoilageSuggestion(
+    SellerProduct product,
+    DateTime now,
+  ) async {
     try {
       final expiry = product.expiryDate;
       final daysToExpiry = expiry == null
           ? 3
-          : DateTime(expiry.year, expiry.month, expiry.day)
-              .difference(DateTime(now.year, now.month, now.day))
-              .inDays;
+          : DateTime(
+              expiry.year,
+              expiry.month,
+              expiry.day,
+            ).difference(DateTime(now.year, now.month, now.day)).inDays;
 
-      final daysSinceHarvest = _computeDaysSinceHarvest(product, now, daysToExpiry);
+      final daysSinceHarvest = _computeDaysSinceHarvest(
+        product,
+        now,
+        daysToExpiry,
+      );
       final harvestMonth = _extractHarvestMonth(product, now);
 
       final payload = {
@@ -273,8 +293,8 @@ class SellerDashboardRepository {
       final priority = risk == 'high'
           ? 1
           : risk == 'medium'
-              ? 2
-              : 4;
+          ? 2
+          : 4;
 
       return SellerMlSuggestion(
         productId: product.id,
@@ -286,8 +306,8 @@ class SellerDashboardRepository {
         action: risk == 'high'
             ? 'Discount now'
             : risk == 'medium'
-                ? 'Feature today'
-                : 'Keep normal pricing',
+            ? 'Feature today'
+            : 'Keep normal pricing',
         productImageUrl: product.imageUrl,
       );
     } catch (_) {
@@ -303,14 +323,19 @@ class SellerDashboardRepository {
     }
   }
 
-  Future<SellerMlSuggestion?> _trySurplusSuggestion(SellerProduct product, DateTime now) async {
+  Future<SellerMlSuggestion?> _trySurplusSuggestion(
+    SellerProduct product,
+    DateTime now,
+  ) async {
     try {
       final expiry = product.expiryDate;
       final daysToExpiry = expiry == null
           ? 4
-          : DateTime(expiry.year, expiry.month, expiry.day)
-              .difference(DateTime(now.year, now.month, now.day))
-              .inDays;
+          : DateTime(
+              expiry.year,
+              expiry.month,
+              expiry.day,
+            ).difference(DateTime(now.year, now.month, now.day)).inDays;
       final nearExpiry = daysToExpiry <= 2;
 
       final payload = {
@@ -355,7 +380,11 @@ class SellerDashboardRepository {
     }
   }
 
-  int _computeDaysSinceHarvest(SellerProduct product, DateTime now, int daysToExpiry) {
+  int _computeDaysSinceHarvest(
+    SellerProduct product,
+    DateTime now,
+    int daysToExpiry,
+  ) {
     final rawHarvest = _first(product.raw, const ['harvestDate']);
     if (rawHarvest is String) {
       final parsed = DateTime.tryParse(rawHarvest);
@@ -380,7 +409,10 @@ class SellerDashboardRepository {
   }
 
   String _extractRegion(SellerProduct product) {
-    final rawDistrict = _first(product.raw, const ['district', 'deliveryDistrict']);
+    final rawDistrict = _first(product.raw, const [
+      'district',
+      'deliveryDistrict',
+    ]);
     if (rawDistrict is String && rawDistrict.trim().isNotEmpty) {
       return rawDistrict.trim();
     }
@@ -410,7 +442,9 @@ class SellerDashboardRepository {
       if (title.contains(key)) return item;
     }
 
-    final subType = (_first(product.raw, const ['subType']) ?? '').toString().toLowerCase();
+    final subType = (_first(product.raw, const ['subType']) ?? '')
+        .toString()
+        .toLowerCase();
     if (subType.contains('root')) return 'Carrot';
     if (subType.contains('leaf')) return 'Cabbage';
 
@@ -448,7 +482,8 @@ class SellerDashboardRepository {
   String _toStockTarget({required String outlook, required double stock}) {
     final level = outlook.toLowerCase();
     if (level == 'high') return '${(stock + 8).round()} units target';
-    if (level == 'low') return '${(stock * 0.7).round().clamp(1, 9999)} units target';
+    if (level == 'low')
+      return '${(stock * 0.7).round().clamp(1, 9999)} units target';
     return '${stock.round()} units target';
   }
 
@@ -461,11 +496,15 @@ class SellerDashboardRepository {
 
   List<Map<String, dynamic>> _extractList(dynamic data) {
     if (data is List) {
-      return data.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      return data
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
     }
     if (data is Map) {
       final map = Map<String, dynamic>.from(data);
-      final nested = map['data'] ?? map['items'] ?? map['results'] ?? map['produces'];
+      final nested =
+          map['data'] ?? map['items'] ?? map['results'] ?? map['produces'];
       if (nested is List) {
         return nested
             .whereType<Map>()
@@ -514,10 +553,14 @@ class SellerDashboardRepository {
     final totalAmount = _num(_first(row, const ['totalAmount']));
 
     final status = _parseOrderStatus(_first(row, const ['status']));
-    final deliveryStatus = _parseDeliveryStatus(_first(row, const ['deliveryStatus']));
+    final deliveryStatus = _parseDeliveryStatus(
+      _first(row, const ['deliveryStatus']),
+    );
 
     final fulfillmentIndex = _int(_first(row, const ['fulfillmentType']));
-    final fulfillment = (fulfillmentIndex >= 0 && fulfillmentIndex < SellerOrderFulfillmentType.values.length)
+    final fulfillment =
+        (fulfillmentIndex >= 0 &&
+            fulfillmentIndex < SellerOrderFulfillmentType.values.length)
         ? SellerOrderFulfillmentType.values[fulfillmentIndex]
         : SellerOrderFulfillmentType.pickup;
 
@@ -540,16 +583,26 @@ class SellerDashboardRepository {
       status: status,
       fulfillmentType: fulfillment,
       deliveryStatus: deliveryStatus,
-      contactPhone: (_first(row, const ['contactPhone']) ?? '').toString().trim().isEmpty
+      contactPhone:
+          (_first(row, const ['contactPhone']) ?? '').toString().trim().isEmpty
           ? null
           : (_first(row, const ['contactPhone']) ?? '').toString(),
-      deliveryStreet: (_first(row, const ['deliveryStreet']) ?? '').toString().trim().isEmpty
+      deliveryStreet:
+          (_first(row, const ['deliveryStreet']) ?? '')
+              .toString()
+              .trim()
+              .isEmpty
           ? null
           : (_first(row, const ['deliveryStreet']) ?? '').toString(),
-      deliveryCity: (_first(row, const ['deliveryCity']) ?? '').toString().trim().isEmpty
+      deliveryCity:
+          (_first(row, const ['deliveryCity']) ?? '').toString().trim().isEmpty
           ? null
           : (_first(row, const ['deliveryCity']) ?? '').toString(),
-      deliveryDistrict: (_first(row, const ['deliveryDistrict']) ?? '').toString().trim().isEmpty
+      deliveryDistrict:
+          (_first(row, const ['deliveryDistrict']) ?? '')
+              .toString()
+              .trim()
+              .isEmpty
           ? null
           : (_first(row, const ['deliveryDistrict']) ?? '').toString(),
     );
@@ -563,16 +616,20 @@ class SellerDashboardRepository {
     payload['description'] = product.description;
     payload['price'] = product.price;
     payload['stockQuantity'] = product.stock.toDouble();
-    payload['mainImageUrl'] = (payload['mainImageUrl'] ?? product.imageUrl ?? '').toString();
+    payload['mainImageUrl'] =
+        (payload['mainImageUrl'] ?? product.imageUrl ?? '').toString();
 
     // Keep required fields from existing raw when present.
     payload['category'] = payload['category'] ?? 0;
     payload['unit'] = payload['unit'] ?? 0;
-    payload['expiryDate'] = payload['expiryDate'] ?? DateTime.now().add(const Duration(days: 1)).toIso8601String();
+    payload['expiryDate'] =
+        payload['expiryDate'] ??
+        DateTime.now().add(const Duration(days: 1)).toIso8601String();
     payload['harvestDate'] = payload['harvestDate'];
     payload['subType'] = payload['subType'];
     payload['isOrganic'] = payload['isOrganic'] ?? false;
-    payload['galleryImageUrls'] = payload['galleryImageUrls'] ?? const <String>[];
+    payload['galleryImageUrls'] =
+        payload['galleryImageUrls'] ?? const <String>[];
 
     // Map the UI availability switch to visibility status.
     payload['visibilityStatus'] = product.isActive ? 1 : 3;

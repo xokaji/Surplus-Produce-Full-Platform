@@ -72,8 +72,13 @@ class _OrdersTabState extends State<OrdersTab> {
         ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
 
         return Dialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
             child: Column(
@@ -82,8 +87,10 @@ class _OrdersTabState extends State<OrdersTab> {
                 Container(
                   padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                   decoration: BoxDecoration(
-                    color: _statusColor(order.status).withValues(alpha: 0.1),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                    color: _statusColorForOrder(order).withValues(alpha: 0.1),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(18),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -94,14 +101,12 @@ class _OrdersTabState extends State<OrdersTab> {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: _statusColor(order.status).withValues(alpha: 0.3),
+                            color: _statusColorForOrder(
+                              order,
+                            ).withValues(alpha: 0.3),
                           ),
                         ),
-                        child: Icon(
-                          _statusIcon(order.status),
-                          color: _statusColor(order.status),
-                          size: 18,
-                        ),
+                        child: _statusLeading(order),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -128,8 +133,8 @@ class _OrdersTabState extends State<OrdersTab> {
                         ),
                       ),
                       _StatusChip(
-                        label: order.status.label,
-                        color: _statusColor(order.status),
+                        label: _statusLabel(order),
+                        color: _statusColorForOrder(order),
                       ),
                       IconButton(
                         onPressed: () => Navigator.of(context).pop(),
@@ -167,7 +172,8 @@ class _OrdersTabState extends State<OrdersTab> {
                         _DetailRow(
                           icon: Icons.phone_outlined,
                           label: 'Phone',
-                          value: (order.contactPhone == null ||
+                          value:
+                              (order.contactPhone == null ||
                                   order.contactPhone!.trim().isEmpty)
                               ? '-'
                               : order.contactPhone!,
@@ -322,8 +328,7 @@ class _OrdersTabState extends State<OrdersTab> {
   }
 
   bool _isCompleted(MarketplaceOrderStatus status) {
-    return status == MarketplaceOrderStatus.delivered ||
-        status == MarketplaceOrderStatus.completed ||
+    return status == MarketplaceOrderStatus.completed ||
         status == MarketplaceOrderStatus.pickedUp;
   }
 
@@ -383,6 +388,96 @@ class _OrdersTabState extends State<OrdersTab> {
     } finally {
       if (mounted) setState(() => _reorderingOrderId = null);
     }
+  }
+
+  Future<void> _retryDriverSearch(MarketplaceOrder order) async {
+    try {
+      await _repository.retryDriverSearch(order.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Driver search retried. We will notify when accepted.'),
+        ),
+      );
+      await _refresh();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not retry driver search.')),
+      );
+    }
+  }
+
+  Future<void> _confirmPickedUp(MarketplaceOrder order) async {
+    try {
+      await _repository.confirmDeliveryReceived(order.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Order marked as picked up.')),
+      );
+      await _refresh();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not confirm pickup.')),
+      );
+    }
+  }
+
+  bool _isDelivering(MarketplaceOrder order) {
+    return order.fulfillmentType == MarketplaceOrderFulfillmentType.delivery &&
+        order.deliveryStatus == MarketplaceDeliveryStatus.pickedUp &&
+        order.status != MarketplaceOrderStatus.completed;
+  }
+
+  String _statusLabel(MarketplaceOrder order) {
+    if (_isDelivering(order)) return 'Delivering';
+    if (order.fulfillmentType == MarketplaceOrderFulfillmentType.delivery &&
+        order.deliveryStatus == MarketplaceDeliveryStatus.searchingDriver) {
+      return 'Searching driver';
+    }
+    if (order.fulfillmentType == MarketplaceOrderFulfillmentType.delivery &&
+        order.deliveryStatus == MarketplaceDeliveryStatus.driverNotAvailable) {
+      return 'Driver not available';
+    }
+    return order.status.label;
+  }
+
+  Color _statusColorForOrder(MarketplaceOrder order) {
+    if (_isDelivering(order)) return const Color(0xFFEA580C);
+    if (order.deliveryStatus == MarketplaceDeliveryStatus.searchingDriver) {
+      return const Color(0xFF2563EB);
+    }
+    if (order.deliveryStatus == MarketplaceDeliveryStatus.driverNotAvailable) {
+      return const Color(0xFFB45309);
+    }
+    return _statusColor(order.status);
+  }
+
+  IconData _statusIconForOrder(MarketplaceOrder order) {
+    if (_isDelivering(order)) return Icons.local_shipping_outlined;
+    if (order.deliveryStatus == MarketplaceDeliveryStatus.searchingDriver) {
+      return Icons.radar_outlined;
+    }
+    if (order.deliveryStatus == MarketplaceDeliveryStatus.driverNotAvailable) {
+      return Icons.person_off_outlined;
+    }
+    return _statusIcon(order.status);
+  }
+
+  Widget _statusLeading(MarketplaceOrder order) {
+    if (_isDelivering(order)) {
+      return const SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(strokeWidth: 2.2),
+      );
+    }
+    return Icon(
+      _statusIconForOrder(order),
+      color: _statusColorForOrder(order),
+      size: 18,
+    );
   }
 
   @override
@@ -445,7 +540,9 @@ class _OrdersTabState extends State<OrdersTab> {
                       children: [
                         Container(
                           decoration: BoxDecoration(
-                            color: _statusColor(order.status).withValues(alpha: 0.08),
+                            color: _statusColorForOrder(
+                              order,
+                            ).withValues(alpha: 0.08),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(16),
                             ),
@@ -453,11 +550,7 @@ class _OrdersTabState extends State<OrdersTab> {
                           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                           child: Row(
                             children: [
-                              Icon(
-                                _statusIcon(order.status),
-                                size: 18,
-                                color: _statusColor(order.status),
-                              ),
+                              _statusLeading(order),
                               const SizedBox(width: 6),
                               Text(
                                 _shortOrderCode(order.id),
@@ -468,8 +561,8 @@ class _OrdersTabState extends State<OrdersTab> {
                               ),
                               const SizedBox(width: 8),
                               _StatusChip(
-                                label: order.status.label,
-                                color: _statusColor(order.status),
+                                label: _statusLabel(order),
+                                color: _statusColorForOrder(order),
                               ),
                               const Spacer(),
                               Text(
@@ -501,7 +594,9 @@ class _OrdersTabState extends State<OrdersTab> {
                                 completed
                                     ? _deliveredOn(order.createdAt)
                                     : _placedOn(order.createdAt),
-                                style: const TextStyle(color: Color(0xFF64748B)),
+                                style: const TextStyle(
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
                               const SizedBox(height: 10),
                               Row(
@@ -524,6 +619,33 @@ class _OrdersTabState extends State<OrdersTab> {
                               const SizedBox(height: AppSpacing.sm),
                               Row(
                                 children: [
+                                  if (order.deliveryStatus ==
+                                      MarketplaceDeliveryStatus
+                                          .driverNotAvailable) ...[
+                                    Expanded(
+                                      child: FilledButton(
+                                        onPressed: () =>
+                                            _retryDriverSearch(order),
+                                        child: const Text(
+                                          'Retry Driver Search',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
+                                  if (order.deliveryStatus ==
+                                          MarketplaceDeliveryStatus.delivered &&
+                                      order.status ==
+                                          MarketplaceOrderStatus.delivered) ...[
+                                    Expanded(
+                                      child: FilledButton(
+                                        onPressed: () =>
+                                            _confirmPickedUp(order),
+                                        child: const Text('Confirm Picked Up'),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                  ],
                                   Expanded(
                                     child: FilledButton.tonal(
                                       onPressed: _reorderingOrderId == order.id
@@ -705,4 +827,3 @@ class _OrderItemRow extends StatelessWidget {
     );
   }
 }
-

@@ -225,7 +225,7 @@ namespace SurplusPlatformApi.src.Application.Services
                     if (order.DeliveryStatus != DeliveryStatus.PickedUp && order.DeliveryStatus != DeliveryStatus.Assigned)
                         throw new InvalidOperationException("Order must be picked up before delivery.");
                     order.DeliveryStatus = DeliveryStatus.Delivered;
-                    order.Status = OrderStatus.Completed;
+                    order.Status = OrderStatus.Delivered;
                     profile.IsAvailable = true;
                     profile.CompletedDeliveriesCount += 1;
                     _context.DriverProfiles.Update(profile);

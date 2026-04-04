@@ -77,9 +77,16 @@ class SellerOrdersTab extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                10,
+                                12,
+                                10,
+                              ),
                               decoration: BoxDecoration(
-                                color: _statusColor(order.status).withValues(alpha: 0.08),
+                                color: _displayStatusColor(
+                                  order,
+                                ).withValues(alpha: 0.08),
                                 borderRadius: const BorderRadius.vertical(
                                   top: Radius.circular(16),
                                 ),
@@ -87,9 +94,9 @@ class SellerOrdersTab extends StatelessWidget {
                               child: Row(
                                 children: [
                                   Icon(
-                                    _statusIcon(order.status),
+                                    _displayStatusIcon(order),
                                     size: 18,
-                                    color: _statusColor(order.status),
+                                    color: _displayStatusColor(order),
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
@@ -101,8 +108,8 @@ class SellerOrdersTab extends StatelessWidget {
                                   ),
                                   const SizedBox(width: 8),
                                   _StatusChip(
-                                    label: order.status.label,
-                                    color: _statusColor(order.status),
+                                    label: _displayStatusLabel(order),
+                                    color: _displayStatusColor(order),
                                   ),
                                   const Spacer(),
                                   Text(
@@ -116,7 +123,12 @@ class SellerOrdersTab extends StatelessWidget {
                               ),
                             ),
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                              padding: const EdgeInsets.fromLTRB(
+                                12,
+                                10,
+                                12,
+                                12,
+                              ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
@@ -156,9 +168,12 @@ class SellerOrdersTab extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 6),
                                       _MetaChip(
-                                        icon: order.fulfillmentType ==
-                                                SellerOrderFulfillmentType.pickup
-                                            ? Icons.store_mall_directory_outlined
+                                        icon:
+                                            order.fulfillmentType ==
+                                                SellerOrderFulfillmentType
+                                                    .pickup
+                                            ? Icons
+                                                  .store_mall_directory_outlined
                                             : Icons.local_shipping_outlined,
                                         label: order.fulfillmentType.label,
                                         color: const Color(0xFF0EA5E9),
@@ -229,7 +244,8 @@ class SellerOrdersTab extends StatelessWidget {
                                           onPressed: canAccept
                                               ? () => store.updateOrderStatus(
                                                   order.id,
-                                                  SellerOrderStatus.sellerConfirmed,
+                                                  SellerOrderStatus
+                                                      .sellerConfirmed,
                                                 )
                                               : null,
                                           child: const Text('Accept'),
@@ -325,6 +341,38 @@ class SellerOrdersTab extends StatelessWidget {
     }
   }
 
+  String _displayStatusLabel(SellerOrder order) {
+    if (order.fulfillmentType == SellerOrderFulfillmentType.delivery &&
+        order.deliveryStatus == SellerDeliveryStatus.pickedUp) {
+      return 'Shipped';
+    }
+    if (order.fulfillmentType == SellerOrderFulfillmentType.delivery &&
+        order.deliveryStatus == SellerDeliveryStatus.delivered &&
+        order.status == SellerOrderStatus.delivered) {
+      return 'Delivered';
+    }
+    if (order.status == SellerOrderStatus.completed) {
+      return 'Completed';
+    }
+    return order.status.label;
+  }
+
+  Color _displayStatusColor(SellerOrder order) {
+    if (order.fulfillmentType == SellerOrderFulfillmentType.delivery &&
+        order.deliveryStatus == SellerDeliveryStatus.pickedUp) {
+      return const Color(0xFF0EA5E9);
+    }
+    return _statusColor(order.status);
+  }
+
+  IconData _displayStatusIcon(SellerOrder order) {
+    if (order.fulfillmentType == SellerOrderFulfillmentType.delivery &&
+        order.deliveryStatus == SellerDeliveryStatus.pickedUp) {
+      return Icons.local_shipping_outlined;
+    }
+    return _statusIcon(order.status);
+  }
+
   List<Widget> _itemPills(int count) {
     if (count <= 0) return const [_ItemPill(label: 'Item x0')];
     final first = count > 2 ? 2 : count;
@@ -347,8 +395,13 @@ class SellerOrdersTab extends StatelessWidget {
         ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
 
         return Dialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
             child: Column(
@@ -357,8 +410,10 @@ class SellerOrdersTab extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                   decoration: BoxDecoration(
-                    color: _statusColor(order.status).withValues(alpha: 0.1),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                    color: _displayStatusColor(order).withValues(alpha: 0.1),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(18),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -369,12 +424,14 @@ class SellerOrdersTab extends StatelessWidget {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(10),
                           border: Border.all(
-                            color: _statusColor(order.status).withValues(alpha: 0.3),
+                            color: _displayStatusColor(
+                              order,
+                            ).withValues(alpha: 0.3),
                           ),
                         ),
                         child: Icon(
-                          _statusIcon(order.status),
-                          color: _statusColor(order.status),
+                          _displayStatusIcon(order),
+                          color: _displayStatusColor(order),
                           size: 18,
                         ),
                       ),
@@ -393,7 +450,7 @@ class SellerOrdersTab extends StatelessWidget {
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              order.status.label,
+                              _displayStatusLabel(order),
                               style: const TextStyle(
                                 color: Color(0xFF475569),
                                 fontSize: 12,
@@ -423,7 +480,8 @@ class SellerOrdersTab extends StatelessWidget {
                         _DetailRow(
                           icon: Icons.phone_outlined,
                           label: 'Phone',
-                          value: (order.contactPhone == null ||
+                          value:
+                              (order.contactPhone == null ||
                                   order.contactPhone!.trim().isEmpty)
                               ? '-'
                               : order.contactPhone!,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 import 'package:geolocator/geolocator.dart';
+import 'dart:math';
 
 import 'dart:async';
 
@@ -32,19 +33,34 @@ class _CheckoutPageState extends State<CheckoutPage> {
   PaymentMethod _payment = PaymentMethod.cash;
 
   final _street = TextEditingController();
-  final _city = TextEditingController();
-  final _district = TextEditingController();
+  String? _selectedCity;
   final _phone = TextEditingController();
   double? _deliveryLat;
   double? _deliveryLng;
+
+  static const List<String> _cities = [
+    'Colombo',
+    'Kandy',
+    'Galle',
+    'Jaffna',
+    'Negombo',
+    'Kurunegala',
+    'Anuradhapura',
+    'Ratnapura',
+    'Matara',
+    'Batticaloa',
+    'Trincomalee',
+    'Badulla',
+    'Nuwara Eliya',
+    'Kalutara',
+    'Polonnaruwa',
+  ];
 
   bool _placing = false;
 
   @override
   void dispose() {
     _street.dispose();
-    _city.dispose();
-    _district.dispose();
     _phone.dispose();
     super.dispose();
   }
@@ -82,6 +98,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (_fulfillment == FulfillmentType.delivery) {
       final ok = _formKey.currentState?.validate() ?? false;
       if (!ok) return;
+      if ((_selectedCity ?? '').trim().isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please select your city.')),
+        );
+        return;
+      }
       if (_deliveryLat == null || _deliveryLng == null) {
         await _captureDeliveryLocation();
       }
@@ -104,10 +126,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ? _street.text.trim()
             : null,
         deliveryCity: _fulfillment == FulfillmentType.delivery
-            ? _city.text.trim()
-            : null,
-        deliveryDistrict: _fulfillment == FulfillmentType.delivery
-            ? _district.text.trim()
+            ? (_selectedCity ?? '').trim()
             : null,
         contactPhone: _fulfillment == FulfillmentType.delivery
             ? _phone.text.trim()
@@ -122,11 +141,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
       store.clearCart();
       unawaited(store.refreshProducts());
       if (!mounted) return;
+      final shortCode = _shortOrderCode(orderId);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             orderId.isNotEmpty
-                ? 'Order placed. ID: $orderId'
+                ? 'Order placed successfully. Ref: $shortCode'
                 : 'Order placed successfully.',
           ),
         ),
@@ -187,6 +207,14 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return null;
   }
 
+  String _shortOrderCode(String id) {
+    final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    final tail = clean.isEmpty
+        ? '0000'
+        : clean.substring(max(0, clean.length - 4));
+    return '#A${tail.padLeft(4, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = MarketplaceStore.instance;
@@ -194,7 +222,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(
-        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        leading: AppBackButton(
+          onFallback: () => context.go('/dashboard/buyer'),
+        ),
         title: const Text('Checkout'),
       ),
       bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
@@ -314,32 +344,24 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           validator: (v) => _required(v, 'street address'),
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: TextFormField(
-                                controller: _city,
-                                decoration: const InputDecoration(
-                                  labelText: 'City',
-                                  prefixIcon: Icon(
-                                    Icons.location_city_outlined,
-                                  ),
+                        DropdownButtonFormField<String>(
+                          initialValue: _selectedCity,
+                          decoration: const InputDecoration(
+                            labelText: 'City',
+                            prefixIcon: Icon(Icons.location_city_outlined),
+                          ),
+                          items: _cities
+                              .map(
+                                (city) => DropdownMenuItem<String>(
+                                  value: city,
+                                  child: Text(city),
                                 ),
-                                validator: (v) => _required(v, 'city'),
-                              ),
-                            ),
-                            const SizedBox(width: AppSpacing.sm),
-                            Expanded(
-                              child: TextFormField(
-                                controller: _district,
-                                decoration: const InputDecoration(
-                                  labelText: 'District',
-                                  prefixIcon: Icon(Icons.map_outlined),
-                                ),
-                                validator: (v) => _required(v, 'district'),
-                              ),
-                            ),
-                          ],
+                              )
+                              .toList(),
+                          validator: (v) => _required(v, 'city'),
+                          onChanged: (value) {
+                            setState(() => _selectedCity = value);
+                          },
                         ),
                         const SizedBox(height: AppSpacing.sm),
                         TextFormField(

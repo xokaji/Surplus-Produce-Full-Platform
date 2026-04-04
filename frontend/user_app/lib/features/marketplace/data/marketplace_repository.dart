@@ -32,11 +32,7 @@ class MarketplaceRepository {
   }) async {
     final response = await _dio.get(
       '/produce/nearby',
-      queryParameters: {
-        'lat': lat,
-        'lng': lng,
-        'radiusKm': radiusKm,
-      },
+      queryParameters: {'lat': lat, 'lng': lng, 'radiusKm': radiusKm},
     );
 
     final rows = _extractList(response.data);
@@ -47,12 +43,7 @@ class MarketplaceRepository {
     required String productId,
     required int quantity,
   }) async {
-    await _dio.put(
-      '/cart/items/$productId',
-      data: {
-        'quantity': quantity,
-      },
-    );
+    await _dio.put('/cart/items/$productId', data: {'quantity': quantity});
   }
 
   Future<String> placeOrderFromCart({
@@ -94,6 +85,14 @@ class MarketplaceRepository {
     await _dio.put('/orders/$orderId/switch-to-pickup');
   }
 
+  Future<void> retryDriverSearch(String orderId) async {
+    await _dio.put('/orders/$orderId/retry-driver-search');
+  }
+
+  Future<void> confirmDeliveryReceived(String orderId) async {
+    await _dio.put('/orders/$orderId/confirm-received');
+  }
+
   Future<List<MarketplaceShopBanner>> getShopBanners() async {
     final response = await _dio.get('/marketplace/shop-banners');
     final rows = _extractList(response.data);
@@ -125,7 +124,8 @@ class MarketplaceRepository {
     }
     if (data is Map) {
       final map = Map<String, dynamic>.from(data);
-      final nested = map['data'] ??
+      final nested =
+          map['data'] ??
           map['items'] ??
           map['results'] ??
           map['produces'] ??
@@ -142,7 +142,8 @@ class MarketplaceRepository {
 
   MarketplaceProduct _toProduct(Map<String, dynamic> row) {
     final id = (_first(row, const ['id']) ?? '').toString();
-    final title = (_first(row, const ['title']) ?? 'Unnamed Produce').toString();
+    final title = (_first(row, const ['title']) ?? 'Unnamed Produce')
+        .toString();
     final description = (_first(row, const ['description']) ?? '').toString();
     final category = _categoryLabel(_first(row, const ['category']));
     final price = _num(_first(row, const ['price']));
@@ -152,12 +153,15 @@ class MarketplaceRepository {
     final visibility = _first(row, const ['visibilityStatus']);
     final isOrganic = _bool(_first(row, const ['isOrganic']));
     final imageUrl = (_first(row, const ['mainImageUrl']) ?? '').toString();
-    final gallery = _stringList(_first(row, const ['galleryImageUrls', 'gallery']));
+    final gallery = _stringList(
+      _first(row, const ['galleryImageUrls', 'gallery']),
+    );
     final rating = _num(_first(row, const ['averageRating']));
     final reviews = _int(_first(row, const ['reviewCount']));
 
-    final isOwnedByCurrentUser =
-      _bool(_first(row, const ['isOwnedByCurrentUser']));
+    final isOwnedByCurrentUser = _bool(
+      _first(row, const ['isOwnedByCurrentUser']),
+    );
 
     final inStock = stockQty > 0 && _isPublished(visibility);
 
@@ -184,8 +188,8 @@ class MarketplaceRepository {
   MarketplaceProduct _toNearbyProduct(Map<String, dynamic> row) {
     final base = _toProduct(row);
 
-    final storeName = (_first(row, const ['sellerStoreName', 'storeName']) ?? '')
-        .toString();
+    final storeName =
+        (_first(row, const ['sellerStoreName', 'storeName']) ?? '').toString();
     final city = (_first(row, const ['sellerCity', 'city']) ?? '').toString();
     final district = (_first(row, const ['sellerDistrict', 'district']) ?? '')
         .toString();
@@ -203,8 +207,8 @@ class MarketplaceRepository {
         : (district.trim().isNotEmpty ? district.trim() : base.location);
 
     final locationLabel = distanceKm == null
-      ? labelBase
-      : '$labelBase • ${distanceKm.toStringAsFixed(1)} km';
+        ? labelBase
+        : '$labelBase • ${distanceKm.toStringAsFixed(1)} km';
 
     return MarketplaceProduct(
       id: base.id,
