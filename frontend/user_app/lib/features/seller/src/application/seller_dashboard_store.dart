@@ -47,8 +47,7 @@ class SellerDashboardStore extends ChangeNotifier {
   List<SellerProduct> get activeProducts =>
       products.where((p) => !isExpired(p)).toList();
 
-  List<SellerProduct> get garbageProducts =>
-      products.where(isExpired).toList();
+  List<SellerProduct> get garbageProducts => products.where(isExpired).toList();
 
   Future<void> load() async {
     loading = true;
@@ -116,7 +115,8 @@ class SellerDashboardStore extends ChangeNotifier {
       mlSuggestions = const [];
       final raw = e.toString();
       if (raw.contains('ML service is unreachable')) {
-        mlErrorMessage = 'AI service is offline. Start ML API on port 8000.';
+        mlErrorMessage =
+            'AI support is offline at the moment. Please try again later';
       } else {
         mlErrorMessage = 'AI suggestions unavailable right now.';
       }
@@ -138,7 +138,9 @@ class SellerDashboardStore extends ChangeNotifier {
     notifyListeners();
 
     try {
-      demandSuggestions = await _repository.buildDemandSuggestions(activeProducts);
+      demandSuggestions = await _repository.buildDemandSuggestions(
+        activeProducts,
+      );
       demandErrorMessage = null;
     } catch (_) {
       demandSuggestions = const [];
@@ -256,7 +258,10 @@ class SellerDashboardStore extends ChangeNotifier {
     }
   }
 
-  Future<void> updateOrderStatus(String orderId, SellerOrderStatus status) async {
+  Future<void> updateOrderStatus(
+    String orderId,
+    SellerOrderStatus status,
+  ) async {
     final index = orders.indexWhere((o) => o.id == orderId);
     if (index == -1) return;
     if (_updatingOrderIds.contains(orderId)) return;
@@ -297,7 +302,10 @@ class SellerDashboardStore extends ChangeNotifier {
     }
   }
 
-  Future<SellerOrder> _applyRemoteStatus(String orderId, SellerOrderStatus status) {
+  Future<SellerOrder> _applyRemoteStatus(
+    String orderId,
+    SellerOrderStatus status,
+  ) {
     switch (status) {
       case SellerOrderStatus.accepted:
       case SellerOrderStatus.sellerConfirmed:
@@ -320,7 +328,10 @@ class SellerDashboardStore extends ChangeNotifier {
   }
 
   SellerDashboardStats get stats {
-    final raw = _repository.computeStats(products: activeProducts, orders: orders);
+    final raw = _repository.computeStats(
+      products: activeProducts,
+      orders: orders,
+    );
     return SellerDashboardStats(
       totalRevenue: raw.totalRevenue,
       totalOrders: raw.totalOrders,
@@ -330,8 +341,8 @@ class SellerDashboardStore extends ChangeNotifier {
     );
   }
 
-  List<SellerOrder> get recentOrders => [...orders]
-    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  List<SellerOrder> get recentOrders =>
+      [...orders]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   Future<void> _refreshMlSuggestionsInBackground() async {
     try {
