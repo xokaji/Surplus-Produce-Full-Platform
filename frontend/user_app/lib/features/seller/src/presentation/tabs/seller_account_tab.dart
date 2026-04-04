@@ -240,10 +240,7 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        _line(
-                          Icons.sell_outlined,
-                          _salesSummary(),
-                        ),
+                        _line(Icons.sell_outlined, _salesSummary()),
                         const SizedBox(height: 8),
                         _line(
                           _isVerified()
