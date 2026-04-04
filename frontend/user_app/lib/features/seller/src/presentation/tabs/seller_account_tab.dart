@@ -412,7 +412,10 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
 String _initials(String name, {required String fallback}) {
   final trimmed = name.trim();
   if (trimmed.isEmpty) return fallback;
-  final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final parts = trimmed
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
   if (parts.isEmpty) return fallback;
   if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();

@@ -206,7 +206,7 @@ class _ProfileTabState extends State<ProfileTab> {
                         backgroundColor: const Color(0xFFDDEEE2),
                         backgroundImage: _resolvedPhotoUrl() == null
                             ? null
-                          : NetworkImage(_resolvedPhotoUrl()!),
+                            : NetworkImage(_resolvedPhotoUrl()!),
                         child: _resolvedPhotoUrl() == null
                             ? Text(
                                 _userName().isEmpty
