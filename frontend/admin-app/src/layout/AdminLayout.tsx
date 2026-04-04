@@ -4,7 +4,6 @@ import {
   TeamOutlined,
   ShopOutlined,
   CarOutlined,
-  InboxOutlined,
   StarOutlined,
   PictureOutlined,
   LogoutOutlined,
@@ -91,12 +90,6 @@ export function AdminLayout() {
               icon: <TeamOutlined />,
               label: 'Users',
               onClick: () => navigate('/users'),
-            },
-            {
-              key: 'produce',
-              icon: <InboxOutlined />,
-              label: 'Produce',
-              onClick: () => navigate('/produce'),
             },
             {
               key: 'sellers',

@@ -4,7 +4,6 @@ import { AdminLayout } from '../layout/AdminLayout'
 import { LoginPage } from '../pages/LoginPage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { UsersPage } from '../pages/UsersPage'
-import { ProducePage } from '../pages/ProducePage'
 import { SellersPage } from '../pages/SellersPage'
 import { ReviewsPage } from '../pages/ReviewsPage'
 import { DriversPage } from '../pages/DriversPage'
@@ -25,7 +24,6 @@ export function AppRouter() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
-        <Route path="produce" element={<ProducePage />} />
         <Route path="sellers" element={<SellersPage />} />
         <Route path="drivers" element={<DriversPage />} />
         <Route path="reviews" element={<ReviewsPage />} />

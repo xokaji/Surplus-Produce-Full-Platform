@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
 
@@ -82,11 +83,11 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
 
             modelBuilder.Entity<SellerStore>()
                 .Property(s => s.BusinessType)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(BusinessType.HomeFarmer));
 
             modelBuilder.Entity<SellerStore>()
                 .Property(s => s.Status)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(SellerStatus.Pending));
 
             modelBuilder.Entity<Produce>()
                 .HasOne(p => p.SellerStore)
@@ -96,15 +97,15 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
 
             modelBuilder.Entity<Produce>()
                 .Property(p => p.Category)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(ProduceCategory.Vegetables));
 
             modelBuilder.Entity<Produce>()
                 .Property(p => p.Unit)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(UnitType.Kg));
 
             modelBuilder.Entity<Produce>()
                 .Property(p => p.VisibilityStatus)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(ProduceVisibilityStatus.Draft));
 
             modelBuilder.Entity<Produce>()
                 .Property(p => p.Price)
@@ -156,15 +157,15 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
 
             modelBuilder.Entity<Order>()
                 .Property(o => o.Status)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(OrderStatus.Pending));
 
             modelBuilder.Entity<Order>()
                 .Property(o => o.FulfillmentType)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(OrderFulfillmentType.Delivery));
 
             modelBuilder.Entity<Order>()
                 .Property(o => o.DeliveryStatus)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(DeliveryStatus.None));
 
             modelBuilder.Entity<Order>()
                 .Property(o => o.TotalAmount)
@@ -194,7 +195,7 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
 
             modelBuilder.Entity<DeliveryRequest>()
                 .Property(dr => dr.Status)
-                .HasConversion<string>();
+                .HasConversion(CreateEnumToStringConverter(DeliveryRequestStatus.Pending));
 
             modelBuilder.Entity<DeliveryRequest>()
                 .HasIndex(dr => new { dr.OrderId, dr.DriverId, dr.Status });
@@ -233,6 +234,21 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
             return Enum.TryParse<VehicleType>(value, true, out var parsed)
                 ? parsed
                 : VehicleType.Bike;
+        }
+
+        private static ValueConverter<TEnum, string> CreateEnumToStringConverter<TEnum>(TEnum fallback)
+            where TEnum : struct, Enum
+        {
+            return new ValueConverter<TEnum, string>(
+                v => v.ToString(),
+                v => ParseEnumOrFallback(v, fallback)
+            );
+        }
+
+        private static TEnum ParseEnumOrFallback<TEnum>(string value, TEnum fallback)
+            where TEnum : struct, Enum
+        {
+            return Enum.TryParse(value, true, out TEnum parsed) ? parsed : fallback;
         }
     }
 }
