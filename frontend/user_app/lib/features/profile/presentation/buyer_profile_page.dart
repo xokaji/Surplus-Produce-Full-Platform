@@ -441,6 +441,15 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                         : const Text('Update Profile'),
                   ),
                 ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () => context.push('/support/report'),
+                    icon: const Icon(Icons.support_agent_outlined),
+                    label: const Text('Report to Admin Support'),
+                  ),
+                ),
               ],
             ),
           ),

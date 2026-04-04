@@ -9,10 +9,12 @@ using System.Security.Claims;
 public class AdminController : ControllerBase
 {
     private readonly IAdminService _adminService;
+    private readonly ISupportTicketService _supportTicketService;
 
-    public AdminController(IAdminService adminService)
+    public AdminController(IAdminService adminService, ISupportTicketService supportTicketService)
     {
         _adminService = adminService;
+        _supportTicketService = supportTicketService;
     }
 
     [HttpPut("switch-mode")]
@@ -174,6 +176,38 @@ public class AdminController : ControllerBase
         {
             await _adminService.DeleteShopBannerAsync(id);
             return Ok(new { message = "Shop banner deleted." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("support-tickets")]
+    public async Task<IActionResult> GetSupportTickets(
+        [FromQuery] string? status = null,
+        [FromQuery] string? category = null,
+        [FromQuery] string? priority = null
+    )
+    {
+        try
+        {
+            return Ok(await _supportTicketService.GetAllAsync(status, category, priority));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("support-tickets/{id:guid}")]
+    public async Task<IActionResult> UpdateSupportTicket(Guid id, [FromBody] SurplusPlatformApi.src.Application.DTOs.UpdateSupportTicketRequestDto request)
+    {
+        try
+        {
+            return Ok(await _supportTicketService.UpdateAsAdminAsync(id, request));
         }
         catch (KeyNotFoundException ex)
         {

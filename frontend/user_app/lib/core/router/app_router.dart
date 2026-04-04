@@ -14,6 +14,7 @@ import '../../features/marketplace/presentation/wishlist_page.dart';
 import '../../features/profile/presentation/buyer_profile_page.dart';
 import '../../features/profile/presentation/seller_profile_page.dart';
 import '../../features/driver/presentation/driver_hub_page.dart';
+import '../../features/support/presentation/support_report_page.dart';
 import '../../features/seller/presentation/seller_pending_approval_page.dart';
 import '../../features/seller/presentation/seller_store_page.dart';
 
@@ -65,6 +66,10 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/profile/seller',
       builder: (context, state) => const SellerProfilePage(),
+    ),
+    GoRoute(
+      path: '/support/report',
+      builder: (context, state) => const SupportReportPage(),
     ),
     GoRoute(
       path: '/dashboard/buyer',

@@ -9,6 +9,7 @@ import {
   LogoutOutlined,
   BulbOutlined,
   MoonOutlined,
+  MessageOutlined,
 } from '@ant-design/icons'
 import { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -114,6 +115,12 @@ export function AdminLayout() {
               icon: <PictureOutlined />,
               label: 'Shop Banners',
               onClick: () => navigate('/shop-banners'),
+            },
+            {
+              key: 'support-tickets',
+              icon: <MessageOutlined />,
+              label: 'Support Tickets',
+              onClick: () => navigate('/support-tickets'),
             },
           ]}
         />

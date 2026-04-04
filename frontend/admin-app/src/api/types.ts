@@ -137,3 +137,34 @@ export type UpsertShopBannerRequest = {
   sortOrder: number
   isActive: boolean
 }
+
+export type SupportTicketCategory = 0 | 1 | 2 | 3 | 4 | 5
+export type SupportTicketPriority = 0 | 1 | 2 | 3
+export type SupportTicketStatus = 0 | 1 | 2 | 3 | 4
+
+export type SupportTicket = {
+  id: string
+  userId: string
+  userName: string
+  userEmail: string
+  userRoleSnapshot: string
+  category: SupportTicketCategory
+  priority: SupportTicketPriority
+  status: SupportTicketStatus
+  title: string
+  description: string
+  attachmentUrl?: string | null
+  relatedOrderId?: string | null
+  relatedStoreId?: string | null
+  relatedDriverProfileId?: string | null
+  adminReply?: string | null
+  resolvedAt?: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type UpdateSupportTicketRequest = {
+  status?: SupportTicketStatus
+  priority?: SupportTicketPriority
+  adminReply?: string | null
+}

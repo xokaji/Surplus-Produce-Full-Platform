@@ -504,6 +504,74 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("ShopBanners");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SupportTicket", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminReply")
+                        .HasColumnType("text");
+
+                    b.Property<string>("AttachmentUrl")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid?>("RelatedDriverProfileId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RelatedOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("RelatedStoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UserRoleSnapshot")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("Status", "Priority", "CreatedAt");
+
+                    b.ToTable("SupportTickets");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -697,6 +765,17 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.SupportTicket", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithMany("SupportTickets")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DriverProfile", b =>
                 {
                     b.Navigation("DeliveryRequests");
@@ -730,6 +809,8 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("Reviews");
 
                     b.Navigation("SellerStores");
+
+                    b.Navigation("SupportTickets");
                 });
 #pragma warning restore 612, 618
         }

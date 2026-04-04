@@ -17,6 +17,7 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
         public DbSet<Order> Orders { get; set; } = null!;
         public DbSet<OrderItem> OrderItems { get; set; } = null!;
         public DbSet<ShopBanner> ShopBanners { get; set; } = null!;
+        public DbSet<SupportTicket> SupportTickets { get; set; } = null!;
 
         public AppDbContext(DbContextOptions<AppDbContext> options)
             : base(options)
@@ -80,6 +81,35 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .WithMany(u => u.SellerStores)
                 .HasForeignKey(s => s.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SupportTicket>()
+                .HasOne(t => t.User)
+                .WithMany(u => u.SupportTickets)
+                .HasForeignKey(t => t.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<SupportTicket>()
+                .Property(t => t.Category)
+                .HasConversion(CreateEnumToStringConverter(SupportTicketCategory.Bug));
+
+            modelBuilder.Entity<SupportTicket>()
+                .Property(t => t.Priority)
+                .HasConversion(CreateEnumToStringConverter(SupportTicketPriority.Medium));
+
+            modelBuilder.Entity<SupportTicket>()
+                .Property(t => t.Status)
+                .HasConversion(CreateEnumToStringConverter(SupportTicketStatus.Open));
+
+            modelBuilder.Entity<SupportTicket>()
+                .Property(t => t.Title)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<SupportTicket>()
+                .Property(t => t.UserRoleSnapshot)
+                .HasMaxLength(40);
+
+            modelBuilder.Entity<SupportTicket>()
+                .HasIndex(t => new { t.Status, t.Priority, t.CreatedAt });
 
             modelBuilder.Entity<SellerStore>()
                 .Property(s => s.BusinessType)

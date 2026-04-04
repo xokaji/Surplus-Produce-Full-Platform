@@ -31,5 +31,6 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public DriverProfile? DriverProfile { get; set; }
         public ICollection<Review> Reviews { get; set; } = new List<Review>();
         public ICollection<CartItem> CartItems { get; set; } = new List<CartItem>();
+        public ICollection<SupportTicket> SupportTickets { get; set; } = new List<SupportTicket>();
     }
 }

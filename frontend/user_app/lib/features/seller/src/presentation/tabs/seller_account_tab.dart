@@ -285,6 +285,12 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
             ),
             const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
+              onPressed: () => context.push('/support/report'),
+              icon: const Icon(Icons.support_agent_outlined),
+              label: const Text('Report to Admin Support'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            OutlinedButton.icon(
               onPressed: _logout,
               icon: const Icon(Icons.logout),
               label: const Text('Logout'),
