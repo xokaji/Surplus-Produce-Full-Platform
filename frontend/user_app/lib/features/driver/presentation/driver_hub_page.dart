@@ -50,7 +50,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   bool _uploadingNicBack = false;
   int _driverTabIndex = 0;
   static const double _driverMapZoom = 15;
-  static const List<DriverVehicleType> _vehicleTypeOptions = DriverVehicleType.values;
+  static const List<DriverVehicleType> _vehicleTypeOptions =
+      DriverVehicleType.values;
 
   @override
   void initState() {
@@ -260,7 +261,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       return;
     }
     if (year < 1990 || year > DateTime.now().year) {
-      _showSnack('Vehicle year must be between 1990 and ${DateTime.now().year}.');
+      _showSnack(
+        'Vehicle year must be between 1990 and ${DateTime.now().year}.',
+      );
       return;
     }
 
@@ -486,16 +489,100 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     return ListView(
       padding: pagePadding(context),
       children: [
-        const PremiumSectionTitle(
-          title: 'Become a Driver',
-          subtitle: 'Apply for community delivery within 2-5 km',
+        Row(
+          children: [
+            IconButton.filledTonal(
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  context.go('/dashboard/buyer');
+                }
+              },
+              icon: const Icon(Icons.arrow_back_rounded, size: 18),
+              tooltip: 'Back',
+              visualDensity: VisualDensity.compact,
+              style: IconButton.styleFrom(
+                minimumSize: const Size(36, 36),
+                padding: const EdgeInsets.all(8),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(
+              'Driver Registration',
+              style: GoogleFonts.inter(
+                fontWeight: FontWeight.w700,
+                fontSize: 17,
+                color: const Color(0xFF0F172A),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        PremiumSurfaceCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEAF6EE),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(
+                      Icons.delivery_dining_outlined,
+                      color: Color(0xFF166534),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Become a Driver',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Apply with your vehicle, identity and location details to start delivering within your area.',
+                          style: TextStyle(
+                            color: Color(0xFF475569),
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         PremiumSurfaceCard(
           child: Form(
             key: _formKey,
+            autovalidateMode: AutovalidateMode.onUserInteraction,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(
+                  'Vehicle details',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 ValueListenableBuilder<DriverVehicleType>(
                   valueListenable: _vehicleType,
                   builder: (context, value, _) {
@@ -527,14 +614,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     labelText: 'Vehicle Year',
                     prefixIcon: Icon(Icons.calendar_today_outlined),
                   ),
-                  validator: (v) {
-                    final parsed = int.tryParse((v ?? '').trim());
-                    if (parsed == null) return 'Vehicle year is required';
-                    if (parsed < 1990 || parsed > DateTime.now().year) {
-                      return 'Enter a year between 1990 and ${DateTime.now().year}';
-                    }
-                    return null;
-                  },
+                  validator: _vehicleYearValidator,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -543,9 +623,21 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     labelText: 'License Number',
                     prefixIcon: Icon(Icons.badge_outlined),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'License number is required'
-                      : null,
+                  validator: _licenseNumberValidator,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Identity documents',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Upload clear NIC and vehicle images. These are required for approval.',
+                  style: TextStyle(color: Colors.grey.shade700, height: 1.3),
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 _ImageUploadField(
@@ -593,15 +685,22 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       : () => setState(() => _nicBackImageUrl = null),
                 ),
                 const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Service area',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 16,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 12),
                 TextFormField(
                   controller: _vehicleRegistration,
                   decoration: const InputDecoration(
                     labelText: 'Vehicle Registration Number',
                     prefixIcon: Icon(Icons.directions_car_outlined),
                   ),
-                  validator: (v) => (v == null || v.trim().isEmpty)
-                      ? 'Vehicle registration number is required'
-                      : null,
+                  validator: _vehicleRegistrationValidator,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 TextFormField(
@@ -613,14 +712,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     labelText: 'Max Delivery Radius (2-5 km)',
                     prefixIcon: Icon(Icons.radar_outlined),
                   ),
-                  validator: (v) {
-                    final parsed = double.tryParse(v ?? '');
-                    if (parsed == null) return 'Radius is required';
-                    if (parsed < 2 || parsed > 5) {
-                      return 'Radius must be between 2 and 5 km';
-                    }
-                    return null;
-                  },
+                  validator: _radiusValidator,
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 Row(
@@ -653,6 +745,36 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     );
   }
 
+  String? _vehicleYearValidator(String? v) {
+    final parsed = int.tryParse((v ?? '').trim());
+    if (parsed == null) return 'Vehicle year is required';
+    if (parsed < 1990 || parsed > DateTime.now().year) {
+      return 'Enter a year between 1990 and ${DateTime.now().year}';
+    }
+    return null;
+  }
+
+  String? _licenseNumberValidator(String? v) {
+    if (v == null || v.trim().isEmpty) return 'License number is required';
+    return null;
+  }
+
+  String? _vehicleRegistrationValidator(String? v) {
+    if (v == null || v.trim().isEmpty) {
+      return 'Vehicle registration number is required';
+    }
+    return null;
+  }
+
+  String? _radiusValidator(String? v) {
+    final parsed = double.tryParse(v ?? '');
+    if (parsed == null) return 'Radius is required';
+    if (parsed < 2 || parsed > 5) {
+      return 'Radius must be between 2 and 5 km';
+    }
+    return null;
+  }
+
   Widget _buildOverviewTab(BuildContext context, DriverState data) {
     final profile = data.profile!;
     final pendingCount = data.orders
@@ -664,7 +786,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
 
     final canToggleAvailability = profile.isApproved;
     final statusText = profile.isApproved
-        ? (profile.isAvailable ? 'Online and ready' : 'Approved, currently offline')
+        ? (profile.isAvailable
+              ? 'Online and ready'
+              : 'Approved, currently offline')
         : 'Awaiting admin approval';
 
     return ListView(
@@ -688,7 +812,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     ),
                   ),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(999),
                       color: profile.isApproved
@@ -702,7 +829,11 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     ),
                     child: Text(
                       profile.isApproved ? 'Verified' : 'Pending',
-                      style: const TextStyle(color: Color(0xFF0F172A), fontWeight: FontWeight.w700, fontSize: 12),
+                      style: const TextStyle(
+                        color: Color(0xFF0F172A),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
                     ),
                   ),
                 ],
@@ -868,7 +999,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF6EE),
                   borderRadius: BorderRadius.circular(999),
@@ -973,7 +1107,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                             Expanded(
                               child: Text(
                                 request.sellerStoreName,
-                                style: const TextStyle(fontWeight: FontWeight.w800),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ),
                             Container(
@@ -982,7 +1118,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                 vertical: 4,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF0EA5E9).withValues(alpha: 0.12),
+                                color: const Color(
+                                  0xFF0EA5E9,
+                                ).withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: Text(
@@ -997,7 +1135,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                         ),
                         const SizedBox(height: 8),
                         Text('Order: ${request.orderId}'),
-                        Text('Total: LKR ${request.totalAmount.toStringAsFixed(2)}'),
+                        Text(
+                          'Total: LKR ${request.totalAmount.toStringAsFixed(2)}',
+                        ),
                         if (request.contactPhone != null)
                           Text('Phone: ${request.contactPhone}'),
                         Text(
@@ -1187,7 +1327,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                     child: Wrap(
                                       spacing: 6,
                                       runSpacing: 6,
-                                      children: const [_ItemPill(label: 'Item x1')],
+                                      children: const [
+                                        _ItemPill(label: 'Item x1'),
+                                      ],
                                     ),
                                   ),
                                 ],
@@ -1221,7 +1363,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                   const SizedBox(width: 8),
                                   Expanded(
                                     child: OutlinedButton(
-                                      onPressed: () => _showDriverOrderDetails(order),
+                                      onPressed: () =>
+                                          _showDriverOrderDetails(order),
                                       child: const Text('View'),
                                     ),
                                   ),
@@ -1275,30 +1418,28 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             children: [
               Row(
                 children: [
-                            CircleAvatar(
-                              radius: 28,
-                              backgroundColor: const Color(0xFFDDEEE2),
-                              backgroundImage:
-                                  (profile.applicantProfileImageUrl ?? '')
-                                          .trim()
-                                          .isEmpty
-                                      ? null
-                                      : NetworkImage(
-                                          profile.applicantProfileImageUrl!.trim(),
-                                        ),
-                              child:
-                                  (profile.applicantProfileImageUrl ?? '')
-                                          .trim()
-                                          .isNotEmpty
-                                      ? null
-                                      : Text(
-                                          _initials(profile.applicantName, fallback: 'D'),
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            color: Color(0xFF1F7A4D),
-                                          ),
-                                        ),
+                  CircleAvatar(
+                    radius: 28,
+                    backgroundColor: const Color(0xFFDDEEE2),
+                    backgroundImage:
+                        (profile.applicantProfileImageUrl ?? '').trim().isEmpty
+                        ? null
+                        : NetworkImage(
+                            profile.applicantProfileImageUrl!.trim(),
+                          ),
+                    child:
+                        (profile.applicantProfileImageUrl ?? '')
+                            .trim()
+                            .isNotEmpty
+                        ? null
+                        : Text(
+                            _initials(profile.applicantName, fallback: 'D'),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF1F7A4D),
                             ),
+                          ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
@@ -1324,9 +1465,15 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              _profileLine(Icons.two_wheeler_outlined, profile.vehicleType.label),
+              _profileLine(
+                Icons.two_wheeler_outlined,
+                profile.vehicleType.label,
+              ),
               const SizedBox(height: 8),
-              _profileLine(Icons.calendar_today_outlined, '${profile.vehicleYear}'),
+              _profileLine(
+                Icons.calendar_today_outlined,
+                '${profile.vehicleYear}',
+              ),
               const SizedBox(height: 8),
               _profileLine(
                 Icons.directions_car_outlined,
@@ -1446,7 +1593,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     required IconData icon,
     bool emphasize = false,
   }) {
-    final baseColor = emphasize ? const Color(0xFF111827) : const Color(0xFFF1F5F9);
+    final baseColor = emphasize
+        ? const Color(0xFF111827)
+        : const Color(0xFFF1F5F9);
     final textColor = emphasize ? Colors.white : const Color(0xFF0F172A);
     return Container(
       constraints: const BoxConstraints(minWidth: 140),
@@ -1486,7 +1635,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
-                    color: emphasize ? const Color(0xFF94A3B8) : const Color(0xFF475569),
+                    color: emphasize
+                        ? const Color(0xFF94A3B8)
+                        : const Color(0xFF475569),
                   ),
                 ),
                 Text(
@@ -1534,8 +1685,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         final statusColor = _statusColor(order.deliveryStatus);
 
         return Dialog(
-          insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 520, maxHeight: 620),
             child: Column(
@@ -1545,7 +1701,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                   padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
                   decoration: BoxDecoration(
                     color: statusColor.withValues(alpha: 0.1),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(18),
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -1610,7 +1768,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                         _DetailRow(
                           icon: Icons.phone_outlined,
                           label: 'Phone',
-                          value: (order.contactPhone == null ||
+                          value:
+                              (order.contactPhone == null ||
                                   order.contactPhone!.trim().isEmpty)
                               ? '-'
                               : order.contactPhone!,
@@ -1843,40 +2002,57 @@ class _ImageUploadField extends StatelessWidget {
             height: 110,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFCBD5E1)),
-              color: const Color(0xFFF8FAFC),
+              border: Border.all(color: const Color(0xFFD7E3D9)),
+              color: const Color(0xFFF8FCF9),
             ),
             child: loading
                 ? const Center(child: CircularProgressIndicator())
                 : imageUrl == null
-                    ? const Center(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.add_a_photo_outlined),
-                            SizedBox(height: 6),
-                            Text('Tap to upload'),
-                          ],
+                ? const Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.cloud_upload_outlined,
+                          color: Color(0xFF1F7A4D),
                         ),
-                      )
-                    : Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: Image.network(imageUrl!, fit: BoxFit.cover),
+                        SizedBox(height: 6),
+                        Text(
+                          'Tap to upload',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF0F172A),
                           ),
-                          if (onRemove != null)
-                            Positioned(
-                              top: 8,
-                              right: 8,
-                              child: IconButton.filledTonal(
-                                onPressed: onRemove,
-                                icon: const Icon(Icons.delete_outline),
-                              ),
-                            ),
-                        ],
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Clear image preferred',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFF64748B),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(imageUrl!, fit: BoxFit.cover),
                       ),
+                      if (onRemove != null)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: IconButton.filledTonal(
+                            onPressed: onRemove,
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ),
+                    ],
+                  ),
           ),
         ),
       ],
@@ -1887,7 +2063,10 @@ class _ImageUploadField extends StatelessWidget {
 String _initials(String name, {required String fallback}) {
   final trimmed = name.trim();
   if (trimmed.isEmpty) return fallback;
-  final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final parts = trimmed
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
   if (parts.isEmpty) return fallback;
   if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
   return (parts[0][0] + parts[1][0]).toUpperCase();
