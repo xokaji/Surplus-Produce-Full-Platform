@@ -27,6 +27,7 @@ class MockMarketplaceRepository {
         isOrganic: true,
         imageUrl:
             'https://images.unsplash.com/photo-1546470427-e8e5c2b6d5f4?auto=format&fit=crop&w=900&q=80',
+        sellerStoreId: 'store-1',
       ),
       MarketplaceProduct(
         id: 'p2',
@@ -41,6 +42,7 @@ class MockMarketplaceRepository {
         isOrganic: false,
         imageUrl:
             'https://images.unsplash.com/photo-1604977042946-1eecc30f269e?auto=format&fit=crop&w=900&q=80',
+        sellerStoreId: 'store-1',
       ),
       MarketplaceProduct(
         id: 'p3',
@@ -55,6 +57,7 @@ class MockMarketplaceRepository {
         isOrganic: true,
         imageUrl:
             'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?auto=format&fit=crop&w=900&q=80',
+        sellerStoreId: 'store-2',
       ),
       MarketplaceProduct(
         id: 'p4',
@@ -69,6 +72,7 @@ class MockMarketplaceRepository {
         isOrganic: false,
         imageUrl:
             'https://images.unsplash.com/photo-1567306226416-28f0efdc88ce?auto=format&fit=crop&w=900&q=80',
+        sellerStoreId: 'store-2',
       ),
       MarketplaceProduct(
         id: 'p7',
@@ -83,6 +87,7 @@ class MockMarketplaceRepository {
         isOrganic: true,
         imageUrl:
             'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=900&q=80',
+        sellerStoreId: 'store-3',
       ),
       MarketplaceProduct(
         id: 'p8',
@@ -97,6 +102,7 @@ class MockMarketplaceRepository {
         isOrganic: false,
         imageUrl:
             'https://images.unsplash.com/photo-1445282768818-728615cc910a?auto=format&fit=crop&w=900&q=80',
+        sellerStoreId: 'store-3',
       ),
     ];
   }

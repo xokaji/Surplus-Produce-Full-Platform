@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
 import '../application/seller_dashboard_store.dart';
@@ -18,18 +20,47 @@ class SellerShellPage extends StatefulWidget {
 class _SellerShellPageState extends State<SellerShellPage> {
   int _currentIndex = 0;
   late final SellerDashboardStore _store;
+  Timer? _ordersPollTimer;
 
   @override
   void initState() {
     super.initState();
     _store = SellerDashboardStore();
-    _store.load();
+    unawaited(_loadAndStartPolling());
   }
 
   @override
   void dispose() {
+    _ordersPollTimer?.cancel();
     _store.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadAndStartPolling() async {
+    await _store.load();
+    if (!mounted) return;
+    _ordersPollTimer?.cancel();
+    _ordersPollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+      unawaited(_refreshOrdersWithAlert());
+    });
+  }
+
+  Future<void> _refreshOrdersWithAlert() async {
+    final hasNewOrder = await _store.refreshOrdersWithAlert();
+    if (!mounted || !hasNewOrder) return;
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: const Text('New order received in your store.'),
+          duration: const Duration(seconds: 4),
+          action: SnackBarAction(
+            label: 'View',
+            onPressed: () => setState(() => _currentIndex = 2),
+          ),
+        ),
+      );
   }
 
   @override

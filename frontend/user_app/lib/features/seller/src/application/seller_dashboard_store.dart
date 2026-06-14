@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import '../../../../core/services/request_alert_service.dart';
 import '../data/seller_dashboard_repository.dart';
 import '../domain/seller_models.dart';
 
@@ -26,8 +27,37 @@ class SellerDashboardStore extends ChangeNotifier {
   String storeStatusLabel = 'Pending Review';
 
   final Set<String> _updatingOrderIds = <String>{};
+  Set<String> _knownIncomingOrderIds = <String>{};
+  bool _hasIncomingOrderBaseline = false;
+  bool _isRefreshingOrders = false;
 
   bool isUpdatingOrder(String orderId) => _updatingOrderIds.contains(orderId);
+
+  bool _isIncomingRequest(SellerOrder order) {
+    return order.status == SellerOrderStatus.pending ||
+        order.status == SellerOrderStatus.pendingSellerConfirmation;
+  }
+
+  Set<String> _incomingOrderIds(Iterable<SellerOrder> orders) {
+    return orders.where(_isIncomingRequest).map((order) => order.id).toSet();
+  }
+
+  bool _syncIncomingRequestAlert({required bool playSound}) {
+    final currentIds = _incomingOrderIds(orders);
+    if (!_hasIncomingOrderBaseline) {
+      _knownIncomingOrderIds = currentIds;
+      _hasIncomingOrderBaseline = true;
+      return false;
+    }
+
+    final hasNewRequest =
+        currentIds.difference(_knownIncomingOrderIds).isNotEmpty;
+    _knownIncomingOrderIds = currentIds;
+    if (playSound && hasNewRequest) {
+      RequestAlertService.playIncomingRequestTone();
+    }
+    return hasNewRequest;
+  }
 
   bool isExpired(SellerProduct product) {
     final expiry = product.expiryDate;
@@ -57,6 +87,7 @@ class SellerDashboardStore extends ChangeNotifier {
     try {
       products = await _repository.getMyProducts();
       orders = await _repository.getMyStoreOrders();
+      _syncIncomingRequestAlert(playSound: false);
       storeStatusLabel = 'Active';
       unawaited(_refreshMlSuggestionsInBackground());
       unawaited(_refreshDemandSuggestionsInBackground());
@@ -88,13 +119,24 @@ class SellerDashboardStore extends ChangeNotifier {
   }
 
   Future<void> refreshOrders() async {
+    await refreshOrdersWithAlert();
+  }
+
+  Future<bool> refreshOrdersWithAlert() async {
+    if (_isRefreshingOrders) return false;
+    _isRefreshingOrders = true;
+    var hasNewRequest = false;
     try {
       orders = await _repository.getMyStoreOrders();
       errorMessage = null;
+      hasNewRequest = _syncIncomingRequestAlert(playSound: true);
     } catch (_) {
       errorMessage = 'Order refresh failed.';
+    } finally {
+      _isRefreshingOrders = false;
+      notifyListeners();
     }
-    notifyListeners();
+    return hasNewRequest;
   }
 
   Future<void> refreshMlSuggestions() async {

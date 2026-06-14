@@ -10,6 +10,7 @@ class MarketplaceProduct {
   final bool inStock;
   final bool isOrganic;
   final String imageUrl;
+  final String? sellerStoreId;
 
   final bool isOwnedByCurrentUser;
 
@@ -35,6 +36,7 @@ class MarketplaceProduct {
     required this.inStock,
     required this.isOrganic,
     required this.imageUrl,
+    this.sellerStoreId,
     this.isOwnedByCurrentUser = false,
     this.description,
     this.stockQuantity,

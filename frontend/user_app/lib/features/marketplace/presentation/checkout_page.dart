@@ -95,6 +95,22 @@ class _CheckoutPageState extends State<CheckoutPage> {
       return;
     }
 
+    final cartStoreIds = store.cartItems
+        .map((item) => item.sellerStoreId?.trim())
+        .whereType<String>()
+        .where((id) => id.isNotEmpty)
+        .toSet();
+    if (cartStoreIds.length > 1) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Your cart has items from multiple stores. Checkout one store at a time.',
+          ),
+        ),
+      );
+      return;
+    }
+
     if (_fulfillment == FulfillmentType.delivery) {
       final ok = _formKey.currentState?.validate() ?? false;
       if (!ok) return;
@@ -199,8 +215,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
   String? _errorMessage(Object error) {
     if (error is DioException) {
       final data = error.response?.data;
-      if (data is Map && data['message'] != null) {
-        return data['message']?.toString();
+      if (data is Map) {
+        final message = data['message'] ?? data['title'];
+        if (message != null) {
+          return message.toString();
+        }
       }
       return error.message;
     }

@@ -144,6 +144,9 @@ class MarketplaceRepository {
     final id = (_first(row, const ['id']) ?? '').toString();
     final title = (_first(row, const ['title']) ?? 'Unnamed Produce')
         .toString();
+    final sellerStoreId = (_first(row, const ['sellerStoreId']) ?? '')
+        .toString()
+        .trim();
     final description = (_first(row, const ['description']) ?? '').toString();
     final category = _categoryLabel(_first(row, const ['category']));
     final price = _num(_first(row, const ['price']));
@@ -177,6 +180,7 @@ class MarketplaceRepository {
       inStock: inStock,
       isOrganic: isOrganic,
       imageUrl: imageUrl,
+      sellerStoreId: sellerStoreId.isEmpty ? null : sellerStoreId,
       isOwnedByCurrentUser: isOwnedByCurrentUser,
       description: description.trim().isEmpty ? null : description.trim(),
       stockQuantity: stockQty,
@@ -190,6 +194,9 @@ class MarketplaceRepository {
 
     final storeName =
         (_first(row, const ['sellerStoreName', 'storeName']) ?? '').toString();
+    final sellerStoreId = (_first(row, const ['sellerStoreId']) ?? '')
+        .toString()
+        .trim();
     final city = (_first(row, const ['sellerCity', 'city']) ?? '').toString();
     final district = (_first(row, const ['sellerDistrict', 'district']) ?? '')
         .toString();
@@ -222,6 +229,7 @@ class MarketplaceRepository {
       inStock: base.inStock,
       isOrganic: base.isOrganic,
       imageUrl: base.imageUrl,
+      sellerStoreId: sellerStoreId.isEmpty ? base.sellerStoreId : sellerStoreId,
       description: base.description,
       stockQuantity: base.stockQuantity,
       expiryDate: base.expiryDate,

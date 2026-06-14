@@ -30,3 +30,10 @@ Main risk: some hotspot/firewall settings block device-to-device traffic. If blo
 flutter run --dart-define=API_BASE_URL=http://<PC_IP>:5200/api
 
 flutter build apk --dart-define=API_BASE_URL=http://<PC_IP>:5200/api
+
+
+
+
+   
+
+flutter run --dart-define=API_BASE_URL=http://192.168.1.36:5200/api

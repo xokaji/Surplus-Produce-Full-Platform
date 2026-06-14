@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/services/request_alert_service.dart';
 import '../data/driver_repository.dart';
 import '../domain/driver_models.dart';
 
@@ -36,12 +37,38 @@ final driverControllerProvider =
 
 class DriverController extends AsyncNotifier<DriverState> {
   DriverRepository get _repo => ref.read(driverRepositoryProvider);
+  Set<String> _knownRequestIds = <String>{};
+  bool _hasRequestBaseline = false;
+
+  Set<String> _requestIds(List<DeliveryRequestModel> requests) {
+    return requests.map((request) => request.id).toSet();
+  }
+
+  void _syncIncomingRequestAlert({
+    required List<DeliveryRequestModel> requests,
+    required bool playSound,
+  }) {
+    final currentIds = _requestIds(requests);
+    if (!_hasRequestBaseline) {
+      _knownRequestIds = currentIds;
+      _hasRequestBaseline = true;
+      return;
+    }
+
+    final hasNewRequest = currentIds.difference(_knownRequestIds).isNotEmpty;
+    _knownRequestIds = currentIds;
+    if (playSound && hasNewRequest) {
+      RequestAlertService.playIncomingRequestTone();
+    }
+  }
 
   @override
   Future<DriverState> build() async {
     final profile = await _repo.getMeOrNull();
     final orders = profile == null ? <DriverOrder>[] : await _repo.getMyOrders();
-    final requests = profile == null ? <DeliveryRequestModel>[] : await _repo.getPendingRequests();
+    final requests =
+        profile == null ? <DeliveryRequestModel>[] : await _repo.getPendingRequests();
+    _syncIncomingRequestAlert(requests: requests, playSound: false);
     return DriverState(profile: profile, orders: orders, requests: requests);
   }
 
@@ -143,6 +170,7 @@ class DriverController extends AsyncNotifier<DriverState> {
 
       final orders = await _repo.getMyOrders();
       final requests = await _repo.getPendingRequests();
+      _syncIncomingRequestAlert(requests: requests, playSound: true);
       state = AsyncData(
         DriverState(
           profile: profile,
