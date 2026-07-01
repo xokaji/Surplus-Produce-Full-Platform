@@ -110,9 +110,9 @@ export function SupportTicketsPage() {
         style={{ width: '100%', justifyContent: 'space-between', marginBottom: 12 }}
         align="start"
       >
-        <Typography.Title level={3} style={{ marginTop: 0 }}>
+        {/* <Typography.Title level={3} style={{ marginTop: 0 }}>
           Support Tickets
-        </Typography.Title>
+        </Typography.Title> */}
         <Space>
           <Select value={statusFilter} onChange={setStatusFilter} options={statusOptions} style={{ width: 140 }} />
           <Select value={categoryFilter} onChange={setCategoryFilter} options={categoryOptions} style={{ width: 160 }} />

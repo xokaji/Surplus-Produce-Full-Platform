@@ -1,26 +1,132 @@
-import { Pie, Column } from '@ant-design/plots'
-import { Button, Card, Col, Row, Segmented, Space, Statistic, Table, Tag, Typography } from 'antd'
+import { Pie } from '@ant-design/plots'
+import {
+  Card,
+  Col,
+  Row,
+  Segmented,
+  Space,
+  Table,
+  Tag,
+  Typography,
+} from 'antd'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useAuth } from '../auth/AuthContext'
 import { getAllUsers } from '../api/admin'
 import { getAllProduce } from '../api/produce'
 import { getStores } from '../api/seller'
-import type { ApiUser, Produce, SellerStore } from '../api/types'
+import type { ApiUser, SellerStore } from '../api/types'
+import {
+  TeamOutlined,
+  StopOutlined,
+  AppstoreOutlined,
+  CheckCircleOutlined,
+  ClockCircleOutlined,
+  CloseCircleOutlined,
+  ShopOutlined,
+  RiseOutlined,
+} from '@ant-design/icons'
 
 type StoreStatusFilter = 'all' | 0 | 1 | 2
-type CategoryFilter = 'all' | 0 | 1 | 2 | 3
 type DaysFilter = 7 | 30 | 90
 type PlotLike = {
   on: (event: string, handler: (evt: unknown) => void) => void
 }
 
+/* ── Metric Card Component ───────────────────────────── */
+interface MetricCardProps {
+  label: string
+  value: number | string
+  icon: React.ReactNode
+  iconBg: string
+  iconColor: string
+  accent?: string
+  delay?: number
+}
+
+function MetricCard({ label, value, icon, iconBg, iconColor, delay = 0 }: MetricCardProps) {
+  return (
+    <Card
+      className="metric-card animate-fadeInUp"
+      style={{
+        animationDelay: `${delay}ms`,
+        background: '#ffffff',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+        <div>
+          <Typography.Text
+            style={{ color: '#606C62', fontSize: 12, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em' }}
+          >
+            {label}
+          </Typography.Text>
+          <Typography.Title
+            level={2}
+            style={{
+              margin: '6px 0 0',
+              fontFamily: "'Plus Jakarta Sans', sans-serif",
+              fontSize: 32,
+              fontWeight: 800,
+              color: '#1C281F',
+              lineHeight: 1,
+            }}
+          >
+            {value}
+          </Typography.Title>
+        </div>
+        <div
+          className="metric-icon-pill"
+          style={{ background: iconBg, color: iconColor }}
+        >
+          {icon}
+        </div>
+      </div>
+    </Card>
+  )
+}
+
+/* ── Farmer Activity Stat Pill ───────────────────────── */
+interface FarmerStatProps {
+  label: string
+  value: number
+  accentColor: string
+  icon: React.ReactNode
+}
+
+function FarmerStatPill({ label, value, accentColor, icon }: FarmerStatProps) {
+  return (
+    <div
+      className="farmer-stat-card"
+      style={{ borderLeft: `4px solid ${accentColor}` }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ color: accentColor, fontSize: 18 }}>{icon}</span>
+        <Typography.Text style={{ color: '#606C62', fontSize: 12, fontWeight: 500 }}>
+          {label}
+        </Typography.Text>
+      </div>
+      <Typography.Title
+        level={3}
+        style={{
+          margin: 0,
+          fontFamily: "'Plus Jakarta Sans', sans-serif",
+          fontWeight: 800,
+          fontSize: 28,
+          color: '#1C281F',
+        }}
+      >
+        {value}
+      </Typography.Title>
+    </div>
+  )
+}
+
+/* ── Dashboard Page ──────────────────────────────────── */
 export function DashboardPage() {
   const { idToken } = useAuth()
   if (!idToken) throw new Error('Missing auth token')
   const [windowDays, setWindowDays] = useState<DaysFilter>(30)
   const [storeStatusFilter, setStoreStatusFilter] = useState<StoreStatusFilter>('all')
-  const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('all')
 
   const usersQuery = useQuery({
     queryKey: ['users'],
@@ -37,12 +143,13 @@ export function DashboardPage() {
     queryFn: () => getStores(idToken),
   })
 
-  const users = usersQuery.data ?? []
+  const users   = usersQuery.data ?? []
   const produce = produceQuery.data ?? []
-  const stores = storesQuery.data ?? []
+  const stores  = storesQuery.data ?? []
 
+  /* ── Date window ─────────────────────────────────── */
   const windowStart = useMemo(() => {
-    const now = new Date()
+    const now   = new Date()
     const start = new Date(now)
     start.setHours(0, 0, 0, 0)
     start.setDate(start.getDate() - (windowDays - 1))
@@ -55,168 +162,193 @@ export function DashboardPage() {
     return t >= windowStart.getTime()
   }
 
-  const usersInWindow = useMemo(() => users.filter((u) => isInWindow(u.createdAt)), [users, windowStart])
-  const produceInWindow = useMemo(
-    () => produce.filter((p) => isInWindow(p.createdAt)),
-    [produce, windowStart],
-  )
-  const storesInWindow = useMemo(
-    () => stores.filter((s) => isInWindow(s.createdAt)),
-    [stores, windowStart],
-  )
+  const usersInWindow   = useMemo(() => users.filter((u) => isInWindow(u.createdAt)),   [users, windowStart])
+  const produceInWindow = useMemo(() => produce.filter((p) => isInWindow(p.createdAt)), [produce, windowStart])
+  const storesInWindow  = useMemo(() => stores.filter((s) => isInWindow(s.createdAt)),  [stores, windowStart])
 
-  const suspendedUsers = usersInWindow.filter((u) => u.isSuspended).length
+  /* ── Metrics ─────────────────────────────────────── */
+  const suspendedUsers   = usersInWindow.filter((u) => u.isSuspended).length
   const publishedProduce = produceInWindow.filter((p) => p.visibilityStatus === 1).length
-  const pendingStores = storesInWindow.filter((s) => s.status === 0).length
-  const approvedStores = storesInWindow.filter((s) => s.status === 1).length
-  const rejectedStores = storesInWindow.filter((s) => s.status === 2).length
+  const pendingStores    = storesInWindow.filter((s) => s.status === 0).length
+  const approvedStores   = storesInWindow.filter((s) => s.status === 1).length
+  const rejectedStores   = storesInWindow.filter((s) => s.status === 2).length
 
+  /* ── Store pie data ──────────────────────────────── */
   const storePieData = useMemo(
     () => [
-      { label: 'Pending', value: pendingStores, status: 0, color: '#F59E0B' },
-      { label: 'Approved', value: approvedStores, status: 1, color: '#10B981' },
-      { label: 'Rejected', value: rejectedStores, status: 2, color: '#EF4444' },
+      { label: 'Pending',  value: pendingStores,  status: 0, color: '#D27D2D' },
+      { label: 'Approved', value: approvedStores, status: 1, color: '#4E805B' },
+      { label: 'Rejected', value: rejectedStores, status: 2, color: '#C0392B' },
     ],
     [pendingStores, approvedStores, rejectedStores],
   )
 
-  const produceCategoryData = useMemo(() => {
-    const counts = {
-      vegetables: 0,
-      fruits: 0,
-      dairy: 0,
-      bakery: 0,
-    }
-    for (const item of produceInWindow) {
-      if (item.category === 0) counts.vegetables += 1
-      else if (item.category === 1) counts.fruits += 1
-      else if (item.category === 2) counts.dairy += 1
-      else if (item.category === 3) counts.bakery += 1
-    }
+  /* ── Surplus stock donut (replaces Category Bar) ─── */
+  const surplusStockData = useMemo(() => {
+    const published    = produceInWindow.filter((p) => p.visibilityStatus === 1).length
+    const draft        = produceInWindow.filter((p) => p.visibilityStatus === 0).length
+    const outOfStock   = produceInWindow.filter((p) => p.visibilityStatus === 2).length
+    const unpublished  = produceInWindow.filter((p) => p.visibilityStatus === 3).length
     return [
-      { label: 'Vegetables', value: counts.vegetables, category: 0, color: '#22C55E' },
-      { label: 'Fruits', value: counts.fruits, category: 1, color: '#F97316' },
-      { label: 'Dairy', value: counts.dairy, category: 2, color: '#3B82F6' },
-      { label: 'Bakery', value: counts.bakery, category: 3, color: '#A855F7' },
+      { label: 'Published',   value: published,   color: '#4E805B' },
+      { label: 'Draft',       value: draft,       color: '#D27D2D' },
+      { label: 'Out of Stock',value: outOfStock,  color: '#C0392B' },
+      { label: 'Unpublished', value: unpublished, color: '#8E9B90' },
     ]
   }, [produceInWindow])
 
-  const latestUsers = useMemo(
-    () => {
-      const sorted = [...usersInWindow]
-      sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      return sorted.slice(0, 5)
-    },
-    [usersInWindow],
-  )
+  /* ── Latest users table ──────────────────────────── */
+  const latestUsers = useMemo(() => {
+    const sorted = [...usersInWindow]
+    sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    return sorted.slice(0, 5)
+  }, [usersInWindow])
 
-  const filteredStoreRows = useMemo(
-    () => {
-      const list =
-        storeStatusFilter === 'all'
-          ? storesInWindow
-          : storesInWindow.filter((s) => s.status === storeStatusFilter)
-      return list
-        .sort(
-          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-        )
-        .slice(0, 5)
-    },
-    [storesInWindow, storeStatusFilter],
-  )
-
-  const filteredExpiringSoon = useMemo(
-    () => {
-      const list =
-        categoryFilter === 'all'
-          ? produceInWindow
-          : produceInWindow.filter((p) => p.category === categoryFilter)
-      return [...list]
-        .sort(
-          (a, b) =>
-            new Date(a.expiryDate).getTime() - new Date(b.expiryDate).getTime(),
-        )
-        .slice(0, 5)
-    },
-    [produceInWindow, categoryFilter],
-  )
+  /* ── Store table ─────────────────────────────────── */
+  const filteredStoreRows = useMemo(() => {
+    const list =
+      storeStatusFilter === 'all'
+        ? storesInWindow
+        : storesInWindow.filter((s) => s.status === storeStatusFilter)
+    return list
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 5)
+  }, [storesInWindow, storeStatusFilter])
 
   const storeStatusTitle = (() => {
-    if (storeStatusFilter === 'all') return 'Latest seller stores'
-    if (storeStatusFilter === 0) return 'Pending seller stores'
-    if (storeStatusFilter === 1) return 'Approved seller stores'
-    return 'Rejected seller stores'
-  })()
-
-  const categoryTitle = (() => {
-    if (categoryFilter === 'all') return 'Produce expiring soon'
-    const categoryLabel = produceCategoryData.find((x) => x.category === categoryFilter)?.label ?? ''
-    return `Produce expiring soon (${categoryLabel})`
+    if (storeStatusFilter === 'all') return 'Latest Seller Stores'
+    if (storeStatusFilter === 0)     return 'Pending Seller Stores'
+    if (storeStatusFilter === 1)     return 'Approved Seller Stores'
+    return 'Rejected Seller Stores'
   })()
 
   return (
     <div>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
-        Dashboard
-      </Typography.Title>
-      <Space style={{ marginBottom: 12 }} align="center">
-        <Typography.Text type="secondary">Activity window</Typography.Text>
-        <Segmented<DaysFilter>
-          options={[
-            { label: '7 days', value: 7 },
-            { label: '30 days', value: 30 },
-            { label: '90 days', value: 90 },
-          ]}
-          value={windowDays}
-          onChange={(v) => setWindowDays(v)}
-        />
-      </Space>
+      {/* ── Header row ─────────────────────────────── */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: 20,
+        }}
+      >
+        <div>
+          <Typography.Title
+            level={3}
+            style={{
+              margin: 0,
+              fontFamily: "'Plus Jakarta Sans', sans-serif",
+              fontWeight: 800,
+              color: '#1C281F',
+            }}
+          >
+            Platform Overview
+          </Typography.Title>
+          <Typography.Text style={{ color: '#606C62', fontSize: 13 }}>
+            Real-time metrics for your surplus produce platform
+          </Typography.Text>
+        </div>
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} md={8}>
-          <Card>
-            <Statistic title="Users (window)" value={usersInWindow.length} />
-          </Card>
+        <Space align="center">
+          <Typography.Text style={{ color: '#606C62', fontSize: 13 }}>
+            Activity window
+          </Typography.Text>
+          <Segmented<DaysFilter>
+            options={[
+              { label: '7 days',  value: 7  },
+              { label: '30 days', value: 30 },
+              { label: '90 days', value: 90 },
+            ]}
+            value={windowDays}
+            onChange={(v) => setWindowDays(v)}
+            style={{ borderRadius: 8 }}
+          />
+        </Space>
+      </div>
+
+      {/* ── Metric cards ───────────────────────────── */}
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={24} sm={12} lg={8}>
+          <MetricCard
+            label="Total Users"
+            value={usersInWindow.length}
+            icon={<TeamOutlined />}
+            iconBg="rgba(30,77,43,0.1)"
+            iconColor="#1E4D2B"
+            delay={0}
+          />
         </Col>
-        <Col xs={24} md={8}>
-          <Card>
-            <Statistic title="Suspended users" value={suspendedUsers} />
-          </Card>
+        <Col xs={24} sm={12} lg={8}>
+          <MetricCard
+            label="Suspended Users"
+            value={suspendedUsers}
+            icon={<StopOutlined />}
+            iconBg="rgba(192,57,43,0.1)"
+            iconColor="#C0392B"
+            delay={60}
+          />
         </Col>
-        <Col xs={24} md={8}>
-          <Card>
-            <Statistic title="Produce (window)" value={produceInWindow.length} />
-          </Card>
+        <Col xs={24} sm={12} lg={8}>
+          <MetricCard
+            label="Produce Listings"
+            value={produceInWindow.length}
+            icon={<AppstoreOutlined />}
+            iconBg="rgba(78,128,91,0.1)"
+            iconColor="#4E805B"
+            delay={120}
+          />
         </Col>
-        <Col xs={24} md={8}>
-          <Card>
-            <Statistic title="Published produce" value={publishedProduce} />
-          </Card>
+        <Col xs={24} sm={12} lg={8}>
+          <MetricCard
+            label="Published Produce"
+            value={publishedProduce}
+            icon={<RiseOutlined />}
+            iconBg="rgba(210,125,45,0.1)"
+            iconColor="#D27D2D"
+            delay={180}
+          />
         </Col>
-        <Col xs={24} md={8}>
-          <Card>
-            <Statistic title="Seller stores (Pending)" value={pendingStores} />
-          </Card>
+        <Col xs={24} sm={12} lg={8}>
+          <MetricCard
+            label="Pending Stores"
+            value={pendingStores}
+            icon={<ClockCircleOutlined />}
+            iconBg="rgba(210,125,45,0.1)"
+            iconColor="#D27D2D"
+            delay={240}
+          />
         </Col>
-        <Col xs={24} md={8}>
-          <Card>
-            <Statistic
-              title="Stores (Approved / Rejected)"
-              value={`${approvedStores} / ${rejectedStores}`}
-            />
-          </Card>
+        <Col xs={24} sm={12} lg={8}>
+          <MetricCard
+            label="Stores (Approved / Rejected)"
+            value={`${approvedStores} / ${rejectedStores}`}
+            icon={<CheckCircleOutlined />}
+            iconBg="rgba(78,128,91,0.1)"
+            iconColor="#4E805B"
+            delay={300}
+          />
         </Col>
       </Row>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+      {/* ── Charts row ─────────────────────────────── */}
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        {/* Store Status Pie */}
         <Col xs={24} lg={12}>
           <Card
-            title="Seller store status (Pie)"
+            title={
+              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                Seller Store Status
+              </Typography.Text>
+            }
             extra={
-              storeStatusFilter === 'all' ? null : (
-                <Button type="link" size="small" onClick={() => setStoreStatusFilter('all')}>
+              storeStatusFilter !== 'all' && (
+                <Typography.Link
+                  style={{ fontSize: 12, color: '#4E805B' }}
+                  onClick={() => setStoreStatusFilter('all')}
+                >
                   Clear filter
-                </Button>
+                </Typography.Link>
               )
             }
             styles={{ body: { paddingTop: 12 } }}
@@ -226,102 +358,139 @@ export function DashboardPage() {
               angleField="value"
               colorField="label"
               radius={0.88}
-              innerRadius={0.56}
+              innerRadius={0.58}
               legend={{ color: { position: 'bottom', itemMarker: 'circle' } }}
               label={{ text: 'value', style: { fontWeight: 600 } }}
               tooltip={{ title: 'label' }}
               scale={{ color: { range: storePieData.map((d) => d.color) } }}
-              state={{
-                active: { lineWidth: 1, stroke: '#fff' },
-              }}
+              state={{ active: { lineWidth: 1, stroke: '#fff' } }}
               interactions={[{ type: 'element-active' }]}
               animation={{ appear: { animation: 'wave-in', duration: 600 } }}
               onReady={(plot: PlotLike) => {
                 plot.on('element:click', (evt: unknown) => {
                   const status = (evt as { data?: { data?: { status?: unknown } } })?.data?.data?.status
                   if (status !== 0 && status !== 1 && status !== 2) return
-                  setStoreStatusFilter((prev) =>
-                    prev === status ? 'all' : status,
-                  )
+                  setStoreStatusFilter((prev) => (prev === status ? 'all' : status))
                 })
               }}
             />
-            <Typography.Text type="secondary">
-              Click a slice to filter the store table.
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Click a slice to filter the store table below.
             </Typography.Text>
           </Card>
         </Col>
 
+        {/* ── NEW: Surplus Stock Levels Donut ──────── */}
         <Col xs={24} lg={12}>
           <Card
-            title="Produce by category (Bar)"
-            extra={
-              categoryFilter === 'all' ? null : (
-                <Button type="link" size="small" onClick={() => setCategoryFilter('all')}>
-                  Clear filter
-                </Button>
-              )
+            title={
+              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                Surplus Stock Levels
+              </Typography.Text>
             }
             styles={{ body: { paddingTop: 12 } }}
           >
-            <Column
-              data={produceCategoryData}
-              xField="label"
-              yField="value"
+            <Pie
+              data={surplusStockData}
+              angleField="value"
               colorField="label"
-              axis={{
-                y: {
-                  title: 'Products',
-                },
-                x: {
-                  title: 'Category',
-                },
-              }}
-              legend={{ color: { position: 'bottom' } }}
-              scale={{ color: { range: produceCategoryData.map((d) => d.color) } }}
-              label={{ text: 'value', style: { fill: '#0F172A', fontWeight: 600 } }}
-              state={{
-                active: { stroke: '#0F172A', lineWidth: 1 },
-              }}
+              radius={0.88}
+              innerRadius={0.58}
+              legend={{ color: { position: 'bottom', itemMarker: 'circle' } }}
+              label={{ text: 'value', style: { fontWeight: 600 } }}
+              tooltip={{ title: 'label' }}
+              scale={{ color: { range: surplusStockData.map((d) => d.color) } }}
+              state={{ active: { lineWidth: 1, stroke: '#fff' } }}
               interactions={[{ type: 'element-active' }]}
-              animation={{ appear: { animation: 'grow-in-y', duration: 600 } }}
-              onReady={(plot: PlotLike) => {
-                plot.on('element:click', (evt: unknown) => {
-                  const category = (evt as { data?: { data?: { category?: unknown } } })?.data?.data?.category
-                  if (category !== 0 && category !== 1 && category !== 2 && category !== 3) return
-                  setCategoryFilter((prev) =>
-                    prev === category ? 'all' : category,
-                  )
-                })
-              }}
+              animation={{ appear: { animation: 'wave-in', duration: 700 } }}
             />
-            <Typography.Text type="secondary">
-              Click a bar to filter the expiring-produce table.
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Distribution of produce listings by visibility status.
             </Typography.Text>
           </Card>
         </Col>
+      </Row>
 
+      {/* ── NEW: Farmer Activity Panel ─────────────── */}
+      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
+        <Col xs={24}>
+          <Card
+            title={
+              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                Farmer Activity
+              </Typography.Text>
+            }
+            styles={{ body: { paddingTop: 16 } }}
+          >
+            <Row gutter={[12, 12]}>
+              <Col xs={24} sm={12} md={6}>
+                <FarmerStatPill
+                  label="Total Stores"
+                  value={storesInWindow.length}
+                  accentColor="#1E4D2B"
+                  icon={<ShopOutlined />}
+                />
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <FarmerStatPill
+                  label="Pending Approval"
+                  value={pendingStores}
+                  accentColor="#D27D2D"
+                  icon={<ClockCircleOutlined />}
+                />
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <FarmerStatPill
+                  label="Approved Stores"
+                  value={approvedStores}
+                  accentColor="#4E805B"
+                  icon={<CheckCircleOutlined />}
+                />
+              </Col>
+              <Col xs={24} sm={12} md={6}>
+                <FarmerStatPill
+                  label="Rejected Stores"
+                  value={rejectedStores}
+                  accentColor="#C0392B"
+                  icon={<CloseCircleOutlined />}
+                />
+              </Col>
+            </Row>
+          </Card>
+        </Col>
+      </Row>
+
+      {/* ── Tables row ─────────────────────────────── */}
+      <Row gutter={[16, 16]}>
+        {/* Latest Users */}
         <Col xs={24} lg={12}>
-          <Card title="Latest users" styles={{ body: { paddingTop: 8 } }}>
+          <Card
+            title={
+              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                Latest Users
+              </Typography.Text>
+            }
+            styles={{ body: { paddingTop: 8 } }}
+          >
             <Table<ApiUser>
               rowKey={(u) => u.id}
               size="small"
               pagination={false}
               dataSource={latestUsers}
               columns={[
-                { title: 'Name', dataIndex: 'name' },
-                { title: 'Email', dataIndex: 'email' },
+                { title: 'Name',  dataIndex: 'name' },
+                { title: 'Email', dataIndex: 'email', ellipsis: true },
                 {
                   title: 'Status',
                   render: (_, u) =>
                     u.isSuspended ? (
-                      <Tag color="red">Suspended</Tag>
+                      <Tag color="error">Suspended</Tag>
                     ) : (
-                      <Tag color="green">Active</Tag>
+                      <Tag color="success">Active</Tag>
                     ),
                 },
                 {
-                  title: 'Created',
+                  title: 'Joined',
                   dataIndex: 'createdAt',
                   render: (v) => new Date(v).toLocaleDateString(),
                 },
@@ -330,24 +499,32 @@ export function DashboardPage() {
           </Card>
         </Col>
 
+        {/* Store table (filterable by pie click) */}
         <Col xs={24} lg={12}>
-          <Card title={storeStatusTitle} styles={{ body: { paddingTop: 8 } }}>
+          <Card
+            title={
+              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
+                {storeStatusTitle}
+              </Typography.Text>
+            }
+            styles={{ body: { paddingTop: 8 } }}
+          >
             <Table<SellerStore>
               rowKey={(s) => s.id}
               size="small"
               pagination={false}
               dataSource={filteredStoreRows}
               columns={[
-                { title: 'Store', dataIndex: 'storeName' },
-                { title: 'Owner', dataIndex: 'ownerFullName' },
-                { title: 'City', dataIndex: 'city' },
+                { title: 'Store',  dataIndex: 'storeName' },
+                { title: 'Owner',  dataIndex: 'ownerFullName' },
+                { title: 'City',   dataIndex: 'city' },
                 {
                   title: 'Status',
                   dataIndex: 'status',
                   render: (v: number) => {
-                    if (v === 0) return <Tag color="gold">Pending</Tag>
-                    if (v === 1) return <Tag color="green">Approved</Tag>
-                    if (v === 2) return <Tag color="red">Rejected</Tag>
+                    if (v === 0) return <Tag color="warning">Pending</Tag>
+                    if (v === 1) return <Tag color="success">Approved</Tag>
+                    if (v === 2) return <Tag color="error">Rejected</Tag>
                     return <Tag>Unknown</Tag>
                   },
                 },
@@ -355,49 +532,6 @@ export function DashboardPage() {
                   title: 'Created',
                   dataIndex: 'createdAt',
                   render: (v) => new Date(v).toLocaleDateString(),
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-
-        <Col xs={24}>
-          <Card title={categoryTitle} styles={{ body: { paddingTop: 8 } }}>
-            <Table<Produce>
-              rowKey={(p) => p.id}
-              size="small"
-              pagination={false}
-              dataSource={filteredExpiringSoon}
-              columns={[
-                { title: 'Title', dataIndex: 'title' },
-                {
-                  title: 'Category',
-                  dataIndex: 'category',
-                  render: (v: number) => {
-                    if (v === 0) return 'Vegetables'
-                    if (v === 1) return 'Fruits'
-                    if (v === 2) return 'Dairy'
-                    if (v === 3) return 'Bakery'
-                    return 'Unknown'
-                  },
-                },
-                { title: 'Price', dataIndex: 'price' },
-                { title: 'Stock', dataIndex: 'stockQuantity' },
-                {
-                  title: 'Expiry',
-                  dataIndex: 'expiryDate',
-                  render: (v) => new Date(v).toLocaleDateString(),
-                },
-                {
-                  title: 'Visibility',
-                  dataIndex: 'visibilityStatus',
-                  render: (v) => {
-                    if (v === 1) return <Tag color="green">Published</Tag>
-                    if (v === 0) return <Tag>Draft</Tag>
-                    if (v === 2) return <Tag color="orange">OutOfStock</Tag>
-                    if (v === 3) return <Tag color="red">Unpublished</Tag>
-                    return <Tag>Unknown</Tag>
-                  },
                 },
               ]}
             />

@@ -79,9 +79,9 @@ export function SellersPage() {
           alignItems: 'center',
         }}
       >
-        <Typography.Title level={3} style={{ marginTop: 0 }}>
+        {/* <Typography.Title level={3} style={{ marginTop: 0 }}>
           Seller Stores
-        </Typography.Title>
+        </Typography.Title> */}
         <Select
           style={{ width: 200 }}
           value={status}

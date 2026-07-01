@@ -54,9 +54,9 @@ export function UsersPage() {
 
   return (
     <div>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      {/* <Typography.Title level={3} style={{ marginTop: 0 }}>
         Users
-      </Typography.Title>
+      </Typography.Title> */}
       <Table<ApiUser>
         rowKey={(u) => u.id}
         loading={usersQuery.isLoading}

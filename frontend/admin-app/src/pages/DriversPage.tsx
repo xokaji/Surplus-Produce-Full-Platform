@@ -71,9 +71,9 @@ export function DriversPage() {
 
   return (
     <div>
-      <Typography.Title level={3} style={{ marginTop: 0 }}>
+      {/* <Typography.Title level={3} style={{ marginTop: 0 }}>
         Drivers
-      </Typography.Title>
+      </Typography.Title> */}
 
       <Table<DriverProfile>
         rowKey={(d) => d.id}

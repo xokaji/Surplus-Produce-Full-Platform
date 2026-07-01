@@ -155,9 +155,9 @@ export function ShopBannersPage() {
           marginBottom: 12,
         }}
       >
-        <Typography.Title level={3} style={{ margin: 0 }}>
-          Shop Banners
-        </Typography.Title>
+        {/* <Typography.Title level={3} style={{ margin: 0 }}>
+         Shop Banners 
+        </Typography.Title> */}
         <Button type="primary" onClick={openCreate}>
           Add Banner
         </Button>
