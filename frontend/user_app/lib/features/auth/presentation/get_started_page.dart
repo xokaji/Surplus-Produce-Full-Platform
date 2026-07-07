@@ -25,11 +25,9 @@ class _GetStartedPageState extends State<GetStartedPage>
       duration: const Duration(milliseconds: 1200),
     );
 
-    _fadeAnimation =
-        CurvedAnimation(parent: _controller, curve: Curves.easeIn);
+    _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
 
-    _scaleAnimation =
-        Tween<double>(begin: 0.8, end: 1).animate(_fadeAnimation);
+    _scaleAnimation = Tween<double>(begin: 0.8, end: 1).animate(_fadeAnimation);
 
     _controller.forward();
 
@@ -53,10 +51,7 @@ class _GetStartedPageState extends State<GetStartedPage>
         width: double.infinity,
         decoration: const BoxDecoration(
           gradient: LinearGradient(
-            colors: [
-              Color(0xFFE8F5E9),
-              Colors.white,
-            ],
+            colors: [Color(0xFFE8F5E9), Colors.white],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
@@ -70,29 +65,38 @@ class _GetStartedPageState extends State<GetStartedPage>
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-
                     /// Logo Container
-                    Container(
-                      height: 120,
-                      width: 120,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1B5E20),
-                        borderRadius: BorderRadius.circular(32),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF1B5E20).withValues(alpha: 0.3),
-                            blurRadius: 20,
-                            offset: const Offset(0, 10),
+                    /// Logo Container
+                    Builder(
+                      builder: (context) {
+                        final logoRadius = BorderRadius.circular(32);
+                        return Container(
+                          height: 200,
+                          width: 200,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: logoRadius,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.1),
+                                blurRadius: 20,
+                                offset: const Offset(0, 10),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.eco,
-                        color: Colors.white,
-                        size: 65,
-                      ),
+                          child: ClipRRect(
+                            borderRadius: logoRadius,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Image.asset(
+                                'assets/icons/app_icon1.png',
+                                fit: BoxFit.contain,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
-
                     const SizedBox(height: 28),
 
                     /// App Name

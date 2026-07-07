@@ -1,9 +1,11 @@
 // ignore_for_file: use_build_context_synchronously
 
-import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/ui/app_spacing.dart';
 import '../data/auth_repository.dart';
 import 'widgets/auth_layout.dart';
 import 'widgets/auth_primary_button.dart';
@@ -25,21 +27,25 @@ class _RegisterPageState extends State<RegisterPage> {
   final _phoneFieldKey = GlobalKey<FormFieldState<String>>();
   final _emailFieldKey = GlobalKey<FormFieldState<String>>();
   final _passwordFieldKey = GlobalKey<FormFieldState<String>>();
+  final _confirmPasswordFieldKey = GlobalKey<FormFieldState<String>>();
 
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
 
   final _nameFocusNode = FocusNode();
   final _phoneFocusNode = FocusNode();
   final _emailFocusNode = FocusNode();
   final _passwordFocusNode = FocusNode();
+  final _confirmPasswordFocusNode = FocusNode();
 
   bool _nameTouched = false;
   bool _phoneTouched = false;
   bool _emailTouched = false;
   bool _passwordTouched = false;
+  bool _confirmPasswordTouched = false;
 
   final _authRepository = AuthRepository();
   bool _isLoading = false;
@@ -72,6 +78,14 @@ class _RegisterPageState extends State<RegisterPage> {
         _passwordFieldKey.currentState?.validate();
       }
     });
+    _confirmPasswordFocusNode.addListener(() {
+      if (!_confirmPasswordFocusNode.hasFocus) {
+        _confirmPasswordTouched = true;
+        _confirmPasswordFieldKey.currentState?.validate();
+      }
+    });
+    _passwordController.addListener(_handlePasswordChanged);
+    _confirmPasswordController.addListener(_handleConfirmPasswordChanged);
   }
 
   @override
@@ -80,11 +94,28 @@ class _RegisterPageState extends State<RegisterPage> {
     _phoneController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _nameFocusNode.dispose();
     _phoneFocusNode.dispose();
     _emailFocusNode.dispose();
     _passwordFocusNode.dispose();
+    _confirmPasswordFocusNode.dispose();
     super.dispose();
+  }
+
+  void _handlePasswordChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (_confirmPasswordTouched) {
+      _confirmPasswordFieldKey.currentState?.validate();
+    }
+  }
+
+  void _handleConfirmPasswordChanged() {
+    if (!mounted) return;
+    if (_confirmPasswordTouched) {
+      _confirmPasswordFieldKey.currentState?.validate();
+    }
   }
 
   String? _nameValidator(String? value) {
@@ -122,6 +153,45 @@ class _RegisterPageState extends State<RegisterPage> {
     return null;
   }
 
+  String? _confirmPasswordValidator(String? value) {
+    if (!_confirmPasswordTouched) return null;
+    final confirmPassword = value ?? '';
+    if (confirmPassword.isEmpty) return 'Confirm your password';
+    if (confirmPassword != _passwordController.text) {
+      return 'Passwords do not match';
+    }
+    return null;
+  }
+
+  double get _passwordStrength {
+    final password = _passwordController.text;
+    if (password.isEmpty) return 0;
+
+    double strength = 0;
+    if (password.length >= 8) strength += 0.4;
+    if (password.length >= 12) strength += 0.15;
+    if (RegExp(r'[A-Z]').hasMatch(password)) strength += 0.15;
+    if (RegExp(r'[0-9]').hasMatch(password)) strength += 0.15;
+    if (RegExp(r'[^A-Za-z0-9]').hasMatch(password)) strength += 0.15;
+    return strength.clamp(0, 1);
+  }
+
+  String get _passwordStrengthLabel {
+    final strength = _passwordStrength;
+    if (strength <= 0.2) return 'Weak';
+    if (strength <= 0.5) return 'Fair';
+    if (strength <= 0.8) return 'Good';
+    return 'Strong';
+  }
+
+  Color get _passwordStrengthColor {
+    final strength = _passwordStrength;
+    if (strength <= 0.2) return const Color(0xFFDC2626);
+    if (strength <= 0.5) return const Color(0xFFF59E0B);
+    if (strength <= 0.8) return const Color(0xFF1F7A4D);
+    return const Color(0xFF166534);
+  }
+
   String _mapRegisterError(Object error) {
     if (error is FirebaseAuthException) {
       switch (error.code) {
@@ -147,10 +217,12 @@ class _RegisterPageState extends State<RegisterPage> {
   }
 
   Future<void> _register() async {
+    FocusScope.of(context).unfocus();
     _nameTouched = true;
     _phoneTouched = true;
     _emailTouched = true;
     _passwordTouched = true;
+    _confirmPasswordTouched = true;
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
@@ -164,6 +236,34 @@ class _RegisterPageState extends State<RegisterPage> {
         password: _passwordController.text.trim(),
       );
 
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFF16A34A),
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
+            duration: Duration(milliseconds: 1100),
+            content: Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Registration completed successfully.',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      await Future<void>.delayed(const Duration(milliseconds: 600));
       if (!mounted) return;
       context.go('/profile/buyer');
     } catch (e) {
@@ -204,58 +304,30 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
-  void _handleGoogleSignUp() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          backgroundColor: Color(0xFF0284C7),
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
-          content: Row(
-            children: [
-              Icon(Icons.info_outline_rounded, color: Colors.white, size: 18),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Google sign-up UI is ready. Provider setup will be connected next.',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final passwordStrength = _passwordStrength;
+
     return AuthLayout(
-      icon: Icons.app_registration_rounded,
+      logoAssetPath: 'assets/icons/app_icon1.png',
       title: 'Surplify',
-      subtitle: 'Join. Trade. Sustain.',
+      subtitle: 'A secure start for every community member.',
       child: AuthSurfaceCard(
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              const SizedBox(height: AppSpacing.xs),
               Text(
-                'Create account',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
+                'Personal details',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
                   color: const Color(0xFF0F172A),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'Set up your account in a minute.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 18),
+              const SizedBox(height: AppSpacing.md),
               AuthTextField(
                 fieldKey: _nameFieldKey,
                 controller: _nameController,
@@ -264,8 +336,11 @@ class _RegisterPageState extends State<RegisterPage> {
                 prefixIcon: Icons.badge_outlined,
                 textInputAction: TextInputAction.next,
                 validator: _nameValidator,
+                onFieldSubmitted: (_) {
+                  FocusScope.of(context).requestFocus(_phoneFocusNode);
+                },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.md),
               AuthTextField(
                 fieldKey: _phoneFieldKey,
                 controller: _phoneController,
@@ -275,8 +350,19 @@ class _RegisterPageState extends State<RegisterPage> {
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
                 validator: _phoneValidator,
+                onFieldSubmitted: (_) {
+                  FocusScope.of(context).requestFocus(_emailFocusNode);
+                },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Account security',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
               AuthTextField(
                 fieldKey: _emailFieldKey,
                 controller: _emailController,
@@ -286,8 +372,11 @@ class _RegisterPageState extends State<RegisterPage> {
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
                 validator: _emailValidator,
+                onFieldSubmitted: (_) {
+                  FocusScope.of(context).requestFocus(_passwordFocusNode);
+                },
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpacing.md),
               AuthTextField(
                 fieldKey: _passwordFieldKey,
                 controller: _passwordController,
@@ -295,12 +384,20 @@ class _RegisterPageState extends State<RegisterPage> {
                 label: 'Password',
                 prefixIcon: Icons.key_rounded,
                 obscureText: _obscurePassword,
-                textInputAction: TextInputAction.done,
+                textInputAction: TextInputAction.next,
                 validator: _passwordValidator,
+                helperText: 'Use at least 8 characters.',
+                onFieldSubmitted: (_) {
+                  FocusScope.of(
+                    context,
+                  ).requestFocus(_confirmPasswordFocusNode);
+                },
                 suffixIcon: IconButton(
-                  onPressed: () {
-                    setState(() => _obscurePassword = !_obscurePassword);
-                  },
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          setState(() => _obscurePassword = !_obscurePassword);
+                        },
                   icon: Icon(
                     _obscurePassword
                         ? Icons.visibility_off_rounded
@@ -308,36 +405,45 @@ class _RegisterPageState extends State<RegisterPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.sm),
+              LinearProgressIndicator(
+                value: passwordStrength,
+                minHeight: 6,
+                backgroundColor: const Color(0xFFE2E8F0),
+                valueColor: AlwaysStoppedAnimation<Color>(
+                  _passwordStrengthColor,
+                ),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Password strength: $_passwordStrengthLabel',
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: _passwordStrengthColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AuthTextField(
+                fieldKey: _confirmPasswordFieldKey,
+                controller: _confirmPasswordController,
+                focusNode: _confirmPasswordFocusNode,
+                label: 'Confirm password',
+                prefixIcon: Icons.lock_outline_rounded,
+                obscureText: true,
+                textInputAction: TextInputAction.done,
+                validator: _confirmPasswordValidator,
+                helperText: 'Retype the same password to continue.',
+                onFieldSubmitted: (_) => _register(),
+              ),
+              const SizedBox(height: AppSpacing.lg),
               AuthPrimaryButton(
-                label: 'Register',
+                label: 'Create account',
                 isLoading: _isLoading,
                 onPressed: _register,
               ),
-              const SizedBox(height: 10),
-              Row(
-                children: const [
-                  Expanded(child: Divider(height: 1)),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      'or',
-                      style: TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  Expanded(child: Divider(height: 1)),
-                ],
-              ),
-              const SizedBox(height: 10),
-              AuthGoogleButton(
-                isLoading: _isLoading,
-                onPressed: _handleGoogleSignUp,
-              ),
-              const SizedBox(height: 10),
+
+              const SizedBox(height: AppSpacing.md),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -348,7 +454,9 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                   ),
                   TextButton(
-                    onPressed: () => context.go('/login?from=register'),
+                    onPressed: _isLoading
+                        ? null
+                        : () => context.go('/login?from=register'),
                     style: TextButton.styleFrom(
                       minimumSize: Size.zero,
                       padding: const EdgeInsets.symmetric(horizontal: 6),

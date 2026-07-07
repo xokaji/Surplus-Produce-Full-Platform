@@ -13,6 +13,8 @@ class AuthTextField extends StatelessWidget {
     this.obscureText = false,
     this.suffixIcon,
     this.textInputAction,
+    this.onFieldSubmitted,
+    this.helperText,
   });
 
   final Key? fieldKey;
@@ -25,6 +27,8 @@ class AuthTextField extends StatelessWidget {
   final bool obscureText;
   final Widget? suffixIcon;
   final TextInputAction? textInputAction;
+  final ValueChanged<String>? onFieldSubmitted;
+  final String? helperText;
 
   @override
   Widget build(BuildContext context) {
@@ -36,15 +40,24 @@ class AuthTextField extends StatelessWidget {
       validator: validator,
       obscureText: obscureText,
       textInputAction: textInputAction,
+      onFieldSubmitted: onFieldSubmitted,
       decoration: InputDecoration(
         labelText: label,
+        helperText: helperText,
+        helperMaxLines: 2,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        prefixIcon: Icon(prefixIcon, size: 20),
-        suffixIcon: suffixIcon,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 16,
         ),
+        prefixIcon: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 14, end: 10),
+          child: Icon(prefixIcon, size: 20),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+        suffixIcon: suffixIcon,
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+        errorMaxLines: 2,
       ),
     );
   }

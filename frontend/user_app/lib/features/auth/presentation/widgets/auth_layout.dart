@@ -1,14 +1,14 @@
-﻿import 'dart:ui' show lerpDouble;
+﻿import 'package:flutter/material.dart';
 
-import 'package:flutter/material.dart';
+import '../../../../core/ui/app_spacing.dart';
 
 class AuthLayout extends StatefulWidget {
   const AuthLayout({
     super.key,
     this.icon,
     this.logoAssetPath,
-    required this.title,
-    required this.subtitle,
+    this.title = '',
+    this.subtitle = '',
     required this.child,
   }) : assert(
          icon != null || logoAssetPath != null,
@@ -34,8 +34,8 @@ class _AuthLayoutState extends State<AuthLayout>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 9),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 900),
+    )..forward();
   }
 
   @override
@@ -49,133 +49,96 @@ class _AuthLayoutState extends State<AuthLayout>
     final theme = Theme.of(context);
 
     return Scaffold(
-      body: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final progress = Curves.easeInOut.transform(_controller.value);
-          final progressAlt = Curves.easeInOutSine.transform(
-            (_controller.value + 0.35) % 1,
-          );
-          final progressSlow = Curves.easeInOutCubic.transform(
-            (_controller.value + 0.7) % 1,
-          );
-          final topDx = lerpDouble(-14, 14, progress)!;
-          final topDy = lerpDouble(-8, 8, progress)!;
-          final bottomDx = lerpDouble(16, -16, progress)!;
-          final bottomDy = lerpDouble(10, -10, progress)!;
-          final middleDx = lerpDouble(8, -10, progressAlt)!;
-          final middleDy = lerpDouble(-6, 10, progressAlt)!;
-          final contentFloatY = lerpDouble(5, -5, progressSlow)!;
-          final pulseScale = lerpDouble(1.0, 1.18, progressAlt)!;
-          final pulseOpacity = lerpDouble(0.16, 0.05, progress)!;
+      resizeToAvoidBottomInset: true,
+      body: FadeTransition(
+        opacity: CurvedAnimation(parent: _controller, curve: Curves.easeOut),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(color: Color(0xFFF6F8F7)),
+          child: Stack(
+            children: [
+              Positioned(
+                top: -82,
+                left: -44,
+                child: const IgnorePointer(
+                  child: _AmbientBlob(size: 210, color: Color(0x141F7A4D)),
+                ),
+              ),
+              Positioned(
+                bottom: -98,
+                right: -36,
+                child: const IgnorePointer(
+                  child: _AmbientBlob(size: 230, color: Color(0x12165A39)),
+                ),
+              ),
+              Positioned(
+                top: 32,
+                right: -60,
+                child: const IgnorePointer(
+                  child: _AmbientBlob(size: 150, color: Color(0x101F7A4D)),
+                ),
+              ),
+              Positioned(
+                bottom: 64,
+                left: -72,
+                child: const IgnorePointer(
+                  child: _AmbientBlob(size: 128, color: Color(0x0F165A39)),
+                ),
+              ),
+              SafeArea(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final compact = constraints.maxWidth < 380;
+                    final horizontalPadding = compact ? 14.0 : 18.0;
+                    const maxContentWidth = 420.0;
+                    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
 
-          return DecoratedBox(
-            decoration: const BoxDecoration(
-              color: Color(0xFFF6F8F7),
-            ),
-            child: Stack(
-              children: [
-                Positioned(
-                  top: -82 + topDy,
-                  left: -44 + topDx,
-                  child: const IgnorePointer(
-                    child: _AmbientBlob(
-                      size: 210,
-                      color: Color(0x141F7A4D),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: -98 + bottomDy,
-                  right: -36 + bottomDx,
-                  child: const IgnorePointer(
-                    child: _AmbientBlob(
-                      size: 230,
-                      color: Color(0x12165A39),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 32 + middleDy,
-                  right: -60 + middleDx,
-                  child: const IgnorePointer(
-                    child: _AmbientBlob(
-                      size: 150,
-                      color: Color(0x101F7A4D),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 64 - middleDy,
-                  left: -72 - middleDx,
-                  child: const IgnorePointer(
-                    child: _AmbientBlob(
-                      size: 128,
-                      color: Color(0x0F165A39),
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final compact = constraints.maxWidth < 380;
-                      final horizontalPadding = compact ? 14.0 : 18.0;
-                      const maxContentWidth = 420.0;
-
-                      return Align(
-                        alignment: Alignment.center,
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding,
-                            18,
-                            horizontalPadding,
-                            18,
+                    return Align(
+                      alignment: Alignment.center,
+                      child: SingleChildScrollView(
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          AppSpacing.lg,
+                          horizontalPadding,
+                          AppSpacing.lg + bottomInset,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: maxContentWidth,
                           ),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(
-                              maxWidth: maxContentWidth,
-                            ),
-                            child: Transform.translate(
-                              offset: Offset(0, contentFloatY),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Center(
-                                    child: _BrandMark(
-                                      icon: widget.icon,
-                                      logoAssetPath: widget.logoAssetPath,
-                                      title: widget.title,
-                                      subtitle: widget.subtitle,
-                                      theme: theme,
-                                      pulseScale: pulseScale,
-                                      pulseOpacity: pulseOpacity,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 18),
-                                  widget.child,
-                                ],
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Center(
+                                child: _BrandMark(
+                                  icon: widget.icon,
+                                  logoAssetPath: widget.logoAssetPath,
+                                  title: widget.title,
+                                  subtitle: widget.subtitle,
+                                  theme: theme,
+                                ),
                               ),
-                            ),
+                              const SizedBox(height: AppSpacing.lg),
+                              widget.child,
+                            ],
                           ),
                         ),
-                      );
-                    },
-                  ),
+                      ),
+                    );
+                  },
                 ),
-              ],
-            ),
-          );
-        },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
 }
 
 class _AmbientBlob extends StatelessWidget {
-  const _AmbientBlob({
-    required this.size,
-    required this.color,
-  });
+  const _AmbientBlob({required this.size, required this.color});
 
   final double size;
   final Color color;
@@ -201,10 +164,10 @@ class AuthSurfaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: const Color(0xFFD7E0DA)),
         boxShadow: const [
           BoxShadow(
@@ -226,8 +189,6 @@ class _BrandMark extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.theme,
-    required this.pulseScale,
-    required this.pulseOpacity,
   });
 
   final IconData? icon;
@@ -235,36 +196,31 @@ class _BrandMark extends StatelessWidget {
   final String title;
   final String subtitle;
   final ThemeData theme;
-  final double pulseScale;
-  final double pulseOpacity;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
         Container(
-          width: 84,
-          height: 84,
+          width: 88,
+          height: 88,
           alignment: Alignment.center,
           child: Stack(
             alignment: Alignment.center,
             children: [
-              Transform.scale(
-                scale: pulseScale,
-                child: Container(
-                  width: 68,
-                  height: 68,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF1F7A4D).withValues(alpha: pulseOpacity),
-                  ),
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: const Color(0xFF1F7A4D).withValues(alpha: 0.08),
                 ),
               ),
               Container(
-                width: 56,
-                height: 56,
+                width: 180,
+                height: 180,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(18),
                   gradient: const LinearGradient(
                     colors: [Color(0xFF1F7A4D), Color(0xFF165A39)],
                   ),
@@ -300,23 +256,25 @@ class _BrandMark extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
-        Text(
-          title,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFF0F172A),
+        const SizedBox(height: 14),
+        if (title.isNotEmpty || subtitle.isNotEmpty) ...[
+          Text(
+            title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF0F172A),
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          subtitle,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: const Color(0xFF64748B),
-            fontSize: 13,
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: const Color(0xFF64748B),
+              fontSize: 13,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

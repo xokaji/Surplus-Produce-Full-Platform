@@ -12,3 +12,5 @@ Ports on other Services:
 Backend API  http://localhost:5400/api
 Admin App    http://localhost:3000
 PostgreSQL   localhost:5433
+
+dotnet run --launch-profile http

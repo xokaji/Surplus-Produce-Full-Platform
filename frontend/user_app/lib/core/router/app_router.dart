@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/get_started_page.dart';
 import '../../features/auth/presentation/forgot_password_page.dart';
 import '../../features/auth/presentation/login_page.dart';
+import '../../features/auth/presentation/register_guide_page.dart';
 import '../../features/auth/presentation/register_page.dart';
 import '../../features/dashboard/presentation/buyer_dashboard_page.dart';
 import '../../features/dashboard/presentation/seller_dashboard_page.dart';
@@ -56,6 +57,20 @@ final appRouter = GoRouter(
           state: state,
           beginOffset: beginOffset,
           child: const RegisterPage(),
+        );
+      },
+    ),
+    GoRoute(
+      path: '/register-guide',
+      pageBuilder: (context, state) {
+        final from = state.uri.queryParameters['from'];
+        final beginOffset = from == 'login'
+            ? const Offset(0.22, 0)
+            : const Offset(-0.22, 0);
+        return _buildAuthTransitionPage(
+          state: state,
+          beginOffset: beginOffset,
+          child: const RegisterGuidePage(),
         );
       },
     ),

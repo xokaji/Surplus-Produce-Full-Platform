@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/ui/app_spacing.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/services/token_service.dart';
 import '../../marketplace/application/marketplace_store.dart';
@@ -247,157 +248,117 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     }
   }
 
-  void _handleGoogleSignIn() {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          backgroundColor: Color(0xFF0284C7),
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
-          content: Row(
-            children: [
-              Icon(Icons.info_outline_rounded, color: Colors.white, size: 18),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Google sign-in UI is ready. Provider setup will be connected next.',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-  }
-
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
     final theme = Theme.of(context);
+    final isBusy = authState.isLoading;
 
     return AuthLayout(
-      icon: Icons.login_rounded,
+      logoAssetPath: 'assets/icons/app_icon1.png',
       title: 'Surplify',
-      subtitle: 'Connect. Trade. Sustain.',
+      subtitle: 'A secure start for every community member.',
       child: AuthSurfaceCard(
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Welcome back',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: const Color(0xFF0F172A),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Sign in to continue.',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: const Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 18),
-              AuthTextField(
-                fieldKey: _emailFieldKey,
-                controller: _emailController,
-                focusNode: _emailFocusNode,
-                label: 'Email address',
-                prefixIcon: Icons.mail_outline_rounded,
-                keyboardType: TextInputType.emailAddress,
-                textInputAction: TextInputAction.next,
-                validator: _emailValidator,
-              ),
-              const SizedBox(height: 22),
-              AuthTextField(
-                fieldKey: _passwordFieldKey,
-                controller: _passwordController,
-                focusNode: _passwordFocusNode,
-                label: 'Password',
-                prefixIcon: Icons.key_rounded,
-                obscureText: _obscurePassword,
-                textInputAction: TextInputAction.done,
-                validator: _passwordValidator,
-                suffixIcon: IconButton(
-                  onPressed: () {
-                    setState(() => _obscurePassword = !_obscurePassword);
-                  },
-                  icon: Icon(
-                    _obscurePassword
-                        ? Icons.visibility_off_rounded
-                        : Icons.visibility_rounded,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {
-                    final email = _emailController.text.trim();
-                    final route = email.isEmpty
-                        ? '/forgot-password'
-                        : '/forgot-password?email=${Uri.encodeComponent(email)}';
-                    context.push(route);
-                  },
-                  child: const Text('Forgot password?'),
-                ),
-              ),
-              const SizedBox(height: 12),
-              AuthPrimaryButton(
-                label: 'Login',
-                isLoading: authState.isLoading,
-                onPressed: _handleLogin,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: const [
-                  Expanded(child: Divider(height: 1)),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      'or',
-                      style: TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: AppSpacing.xs),
+            Form(
+              key: _formKey,
+              child: AutofillGroup(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AuthTextField(
+                      fieldKey: _emailFieldKey,
+                      controller: _emailController,
+                      focusNode: _emailFocusNode,
+                      label: 'Email address',
+                      prefixIcon: Icons.mail_outline_rounded,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      validator: _emailValidator,
+                      onFieldSubmitted: (_) {
+                        FocusScope.of(context).requestFocus(_passwordFocusNode);
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AuthTextField(
+                      fieldKey: _passwordFieldKey,
+                      controller: _passwordController,
+                      focusNode: _passwordFocusNode,
+                      label: 'Password',
+                      prefixIcon: Icons.key_rounded,
+                      obscureText: _obscurePassword,
+                      textInputAction: TextInputAction.done,
+                      validator: _passwordValidator,
+                      onFieldSubmitted: (_) => _handleLogin(),
+                      suffixIcon: IconButton(
+                        onPressed: isBusy
+                            ? null
+                            : () {
+                                setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                );
+                              },
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off_rounded
+                              : Icons.visibility_rounded,
+                        ),
                       ),
                     ),
-                  ),
-                  Expanded(child: Divider(height: 1)),
-                ],
-              ),
-              const SizedBox(height: 10),
-              AuthGoogleButton(
-                isLoading: authState.isLoading,
-                onPressed: _handleGoogleSignIn,
-              ),
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Don\'t have an account?',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: const Color(0xFF64748B),
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: isBusy
+                            ? null
+                            : () {
+                                final email = _emailController.text.trim();
+                                final route = email.isEmpty
+                                    ? '/forgot-password'
+                                    : '/forgot-password?email=${Uri.encodeComponent(email)}';
+                                context.push(route);
+                              },
+                        child: const Text('Forgot password?'),
+                      ),
                     ),
-                  ),
-                  TextButton(
-                    onPressed: () => context.go('/register?from=login'),
-                    style: TextButton.styleFrom(
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    const SizedBox(height: AppSpacing.xs),
+                    AuthPrimaryButton(
+                      label: 'Login',
+                      isLoading: isBusy,
+                      onPressed: _handleLogin,
                     ),
-                    child: const Text('Register'),
-                  ),
-                ],
+                   
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          'Need an account?',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: const Color(0xFF64748B),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: isBusy
+                              ? null
+                              : () => context.go('/register-guide?from=login'),
+                          style: TextButton.styleFrom(
+                            minimumSize: Size.zero,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text('Register'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
