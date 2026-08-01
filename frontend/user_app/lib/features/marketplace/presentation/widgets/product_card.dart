@@ -4,15 +4,11 @@ import '../../domain/marketplace_product.dart';
 
 class ProductCard extends StatelessWidget {
   final MarketplaceProduct product;
-  final bool wishlisted;
-  final VoidCallback onWishlistTap;
   final VoidCallback? onTap;
 
   const ProductCard({
     super.key,
     required this.product,
-    required this.wishlisted,
-    required this.onWishlistTap,
     this.onTap,
   });
 
@@ -71,29 +67,6 @@ class ProductCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  Positioned(
-                    right: 8,
-                    top: 8,
-                    child: GestureDetector(
-                      onTap: onWishlistTap,
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.95),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          wishlisted
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: wishlisted
-                              ? const Color(0xFFDC2626)
-                              : const Color(0xFF475569),
-                          size: 18,
-                        ),
-                      ),
-                    ),
-                  ),
                 ],
               ),
             ),

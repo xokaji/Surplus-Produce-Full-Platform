@@ -11,7 +11,7 @@ import '../../features/marketplace/presentation/cart_page.dart';
 import '../../features/marketplace/presentation/checkout_page.dart';
 import '../../features/marketplace/presentation/product_details_page.dart';
 import '../../features/marketplace/domain/marketplace_product.dart';
-import '../../features/marketplace/presentation/wishlist_page.dart';
+
 import '../../features/profile/presentation/buyer_profile_page.dart';
 import '../../features/profile/presentation/seller_profile_page.dart';
 import '../../features/driver/presentation/driver_hub_page.dart';
@@ -123,10 +123,7 @@ final appRouter = GoRouter(
         return ProductDetailsPage(productId: id, initial: initial);
       },
     ),
-    GoRoute(
-      path: '/marketplace/wishlist',
-      builder: (context, state) => const WishlistPage(),
-    ),
+
     GoRoute(
       path: '/seller/create-store',
       builder: (context, state) => const SellerStorePage(),

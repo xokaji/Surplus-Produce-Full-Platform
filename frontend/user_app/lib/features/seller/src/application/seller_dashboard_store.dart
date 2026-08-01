@@ -222,8 +222,20 @@ class SellerDashboardStore extends ChangeNotifier {
       products = await _repository.getMyProducts();
       unawaited(_refreshMlSuggestionsInBackground());
       unawaited(_refreshDemandSuggestionsInBackground());
-    } catch (_) {
-      errorMessage = 'Adding product failed.';
+    } catch (e) {
+      // Extract backend error message if available
+      String? backendMsg;
+      try {
+        final dynamic err = e;
+        final response = err?.response;
+        final data = response?.data;
+        if (data is Map) {
+          backendMsg = data['message']?.toString() ?? data['title']?.toString();
+        } else if (data is String && data.isNotEmpty) {
+          backendMsg = data;
+        }
+      } catch (_) {}
+      errorMessage = backendMsg ?? 'Adding product failed. Please try again.';
     } finally {
       loading = false;
       notifyListeners();

@@ -34,12 +34,12 @@ ml_services/
 
 ## 🤖 ML Components
 
-| # | Component | Task | Models | Output |
-|---|-----------|------|--------|--------|
-| 1 | Smart Price Recommendation | Regression | XGBoost + LightGBM Ensemble | LKR/kg price |
-| 2 | Demand Prediction | 3-class Classification | LR, RF, XGB, LGBM, SVM | High/Medium/Low |
-| 3 | Spoilage Prediction | 3-class Classification | LR, RF, XGB, LGBM, SVM | Low/Medium/High risk |
-| 4 | Surplus Detection | Binary Classification | LR, RF, XGB, LGBM, SVM | Surplus / No Surplus |
+| #   | Component                  | Task                   | Models                      | Output               |
+| --- | -------------------------- | ---------------------- | --------------------------- | -------------------- |
+| 1   | Smart Price Recommendation | Regression             | XGBoost + LightGBM Ensemble | LKR/kg price         |
+| 2   | Demand Prediction          | 3-class Classification | LR, RF, XGB, LGBM, SVM      | High/Medium/Low      |
+| 3   | Spoilage Prediction        | 3-class Classification | LR, RF, XGB, LGBM, SVM      | Low/Medium/High risk |
+| 4   | Surplus Detection          | Binary Classification  | LR, RF, XGB, LGBM, SVM      | Surplus / No Surplus |
 
 ---
 
@@ -67,14 +67,15 @@ Each notebook follows the **exact same 13-step pipeline**:
 
 ## 🗂️ Dataset Sources
 
-| Component | Dataset | Source |
-|-----------|---------|--------|
-| Price Recommendation | DOA/SHEP daily prices (scraped) + synthetic | infohub.doa.gov.lk |
-| Demand Prediction | Synthetic (WFP-inspired market features) | WFP Food Prices SL structure |
-| Spoilage Prediction | Synthetic (Mendeley Fruit IoT + FAO post-harvest) | Mendeley Data |
-| Surplus Detection | Synthetic (FAO Food Balance + USDA Outlook features) | FAO / USDA structure |
+| Component            | Dataset                                              | Source                       |
+| -------------------- | ---------------------------------------------------- | ---------------------------- |
+| Price Recommendation | DOA/SHEP daily prices (scraped) + synthetic          | infohub.doa.gov.lk           |
+| Demand Prediction    | Synthetic (WFP-inspired market features)             | WFP Food Prices SL structure |
+| Spoilage Prediction  | Synthetic (Mendeley Fruit IoT + FAO post-harvest)    | Mendeley Data                |
+| Surplus Detection    | Synthetic (FAO Food Balance + USDA Outlook features) | FAO / USDA structure         |
 
 All synthetic datasets are generated with **domain-accurate distributions** based on:
+
 - SL Yala (May–Aug) / Maha (Sep–Mar) seasonal patterns
 - Real product-specific spoilage rates and optimal storage conditions
 - Sri Lankan district geography and market distances
@@ -84,27 +85,44 @@ All synthetic datasets are generated with **domain-accurate distributions** base
 ## 🚀 Quick Start
 
 ### 1. Install dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
 
+If you are using the bundled virtual environment on Windows, activate it first:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
 ### 2. Train models (run in order)
+
 ```bash
 jupyter notebook notebooks/02_demand_prediction.ipynb
 jupyter notebook notebooks/03_spoilage_prediction.ipynb
 jupyter notebook notebooks/04_surplus_detection.ipynb
 ```
+
 Each notebook auto-saves model artifacts to `models/`.
 
 ### 3. Start API
+
 ```bash
 # From the ml_services/ directory
-uvicorn api.main:app --reload --port 8000
+python -m uvicorn api.main:app --reload --port 8000
+```
+
+If `uvicorn` is not available on PATH, use the venv interpreter directly:
+
+```powershell
+.\venv\Scripts\python.exe -m uvicorn api.main:app --reload --port 8000
 ```
 
 - **Swagger UI:** http://localhost:8000/docs
-- **ReDoc:**       http://localhost:8000/redoc
-- **Health:**      http://localhost:8000/health
+- **ReDoc:** http://localhost:8000/redoc
+- **Health:** http://localhost:8000/health
 
 ---
 
@@ -123,6 +141,7 @@ docker run -p 8000:8000 -v $(pwd)/models:/app/models sl-farming-ml
 ## 📡 API Endpoints
 
 ### Demand Prediction
+
 ```bash
 POST /api/v1/demand/predict
 {
@@ -143,6 +162,7 @@ POST /api/v1/demand/predict
 ```
 
 ### Spoilage Prediction
+
 ```bash
 POST /api/v1/spoilage/predict
 {
@@ -161,6 +181,7 @@ POST /api/v1/spoilage/predict
 ```
 
 ### Surplus Detection
+
 ```bash
 POST /api/v1/surplus/detect
 {
@@ -185,10 +206,10 @@ POST /api/v1/surplus/detect
 
 ## 🗺️ Supported Districts
 
-Kandy, Nuwara Eliya, Badulla, Matale, Kegalle *(Upcountry)*  
-Colombo, Gampaha, Kalutara, Matara, Galle *(Lowcountry)*  
-Anuradhapura, Polonnaruwa, Kurunegala, Puttalam *(North Central)*  
-Jaffna, Kilinochchi, Mullaitivu, Vavuniya, Trincomalee, Batticaloa *(North/East)*
+Kandy, Nuwara Eliya, Badulla, Matale, Kegalle _(Upcountry)_  
+Colombo, Gampaha, Kalutara, Matara, Galle _(Lowcountry)_  
+Anuradhapura, Polonnaruwa, Kurunegala, Puttalam _(North Central)_  
+Jaffna, Kilinochchi, Mullaitivu, Vavuniya, Trincomalee, Batticaloa _(North/East)_
 
 ---
 
@@ -203,4 +224,4 @@ Jaffna, Kilinochchi, Mullaitivu, Vavuniya, Trincomalee, Batticaloa *(North/East)
 
 ---
 
-*Built for Sri Lankan home farming communities 🇱🇰*
+_Built for Sri Lankan home farming communities 🇱🇰_

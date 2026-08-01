@@ -275,11 +275,6 @@ class _ProfileTabState extends State<ProfileTab> {
                   '${_pendingOrders()}',
                   Icons.pending_actions_outlined,
                 ),
-                _statCard(
-                  'Wishlist Items',
-                  '${MarketplaceStore.instance.wishlistCount}',
-                  Icons.favorite_border,
-                ),
               ],
             ),
             if (_error != null) ...[

@@ -9,7 +9,6 @@ import 'tabs/orders_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/shop_tab.dart';
 import 'cart_page.dart';
-import 'wishlist_page.dart';
 
 class MarketplaceShellPage extends StatefulWidget {
   const MarketplaceShellPage({super.key});
@@ -17,7 +16,7 @@ class MarketplaceShellPage extends StatefulWidget {
   static int _pendingInitialIndex = 0;
 
   static void openTab(BuildContext context, int index) {
-    _pendingInitialIndex = index.clamp(0, 4);
+    _pendingInitialIndex = index.clamp(0, 3);
     context.go('/dashboard/buyer');
   }
 
@@ -42,7 +41,6 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
     const tabs = [
       MarketplaceShopTab(),
       OrdersTab(),
-      WishlistView(),
       CartView(),
       ProfileTab(),
     ];
@@ -96,41 +94,46 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
           child: tabs[_currentIndex],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0x1F0F766E),
-        shadowColor: const Color(0x120F172A),
-        surfaceTintColor: Colors.transparent,
-        selectedIndex: _currentIndex,
-        height: 72,
-        onDestinationSelected: (index) {
-          setState(() => _currentIndex = index);
-          if (index == 0) {
-            unawaited(MarketplaceStore.instance.refreshProducts());
-          }
+      bottomNavigationBar: AnimatedBuilder(
+        animation: MarketplaceStore.instance,
+        builder: (context, _) {
+          return NavigationBar(
+            backgroundColor: Colors.white,
+            indicatorColor: const Color(0x1F0F766E),
+            shadowColor: const Color(0x120F172A),
+            surfaceTintColor: Colors.transparent,
+            selectedIndex: _currentIndex,
+            height: 72,
+            onDestinationSelected: (index) {
+              setState(() => _currentIndex = index);
+              if (index == 0) {
+                unawaited(MarketplaceStore.instance.refreshProducts());
+              }
+            },
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.storefront_outlined),
+                label: 'Shop',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                label: 'Orders',
+              ),
+              NavigationDestination(
+                icon: Badge.count(
+                  count: MarketplaceStore.instance.cartCount,
+                  isLabelVisible: MarketplaceStore.instance.cartCount > 0,
+                  child: const Icon(Icons.shopping_cart_outlined),
+                ),
+                label: 'Cart',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.person_outline),
+                label: 'Profile',
+              ),
+            ],
+          );
         },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            label: 'Shop',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Orders',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            label: 'Wishlist',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            label: 'Cart',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
-          ),
-        ],
       ),
     );
   }

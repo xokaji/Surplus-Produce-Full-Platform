@@ -1,3 +1,4 @@
+import 'dart:developer' as dev;
 import 'package:dio/dio.dart';
 import '../../../../core/network/dio_client.dart';
 import '../domain/seller_models.dart';
@@ -40,7 +41,21 @@ class SellerDashboardRepository {
   }
 
   Future<void> createProduct(Map<String, dynamic> payload) async {
-    await _dio.post('/produce', data: payload);
+    dev.log('📦 createProduct payload: $payload', name: 'SellerRepo');
+    try {
+      final response = await _dio.post('/produce', data: payload);
+      dev.log('✅ createProduct success: ${response.statusCode}', name: 'SellerRepo');
+    } on DioException catch (e) {
+      dev.log(
+        '❌ createProduct FAILED\n'
+        '  Status : ${e.response?.statusCode}\n'
+        '  Body   : ${e.response?.data}\n'
+        '  Message: ${e.message}',
+        name: 'SellerRepo',
+        error: e,
+      );
+      rethrow;
+    }
   }
 
   Future<void> deleteProduct(String productId) async {
@@ -557,12 +572,9 @@ class SellerDashboardRepository {
       _first(row, const ['deliveryStatus']),
     );
 
-    final fulfillmentIndex = _int(_first(row, const ['fulfillmentType']));
-    final fulfillment =
-        (fulfillmentIndex >= 0 &&
-            fulfillmentIndex < SellerOrderFulfillmentType.values.length)
-        ? SellerOrderFulfillmentType.values[fulfillmentIndex]
-        : SellerOrderFulfillmentType.pickup;
+    final fulfillment = _parseFulfillmentType(
+      _first(row, const ['fulfillmentType']),
+    );
 
     final items = _first(row, const ['items']);
     int itemCount = 0;
@@ -727,5 +739,21 @@ class SellerDashboardRepository {
       }
     }
     return SellerDeliveryStatus.none;
+  }
+
+  SellerOrderFulfillmentType _parseFulfillmentType(dynamic raw) {
+    if (raw is num) {
+      final i = raw.toInt();
+      if (i >= 0 && i < SellerOrderFulfillmentType.values.length) {
+        return SellerOrderFulfillmentType.values[i];
+      }
+    }
+    if (raw is String) {
+      final normalized = raw.trim().toLowerCase();
+      for (final s in SellerOrderFulfillmentType.values) {
+        if (s.name.toLowerCase() == normalized) return s;
+      }
+    }
+    return SellerOrderFulfillmentType.delivery;
   }
 }

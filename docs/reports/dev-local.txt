@@ -22,6 +22,8 @@ flutter run --dart-define=API_BASE_URL=http://10.143.237.99:5200/api - my phone
 
 flutter run --dart-define=API_BASE_URL=http://192.168.1.36:5200/api - home wifi
 
-flutter run -d R9HR309QD7J --dart-define=API_BASE_URL=http://10.123.228.99:5200/api
+flutter run -d R9HR309QD7J --dart-define=API_BASE_URL=http://192.168.1.36:5200/api
 
  10.143.237.99
+
+ dotnet run --launch-profile http

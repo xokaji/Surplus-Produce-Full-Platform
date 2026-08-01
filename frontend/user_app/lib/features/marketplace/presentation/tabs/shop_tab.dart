@@ -758,22 +758,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                           ),
                                         ),
                                       ),
-                                      const Spacer(),
-                                      Align(
-                                        alignment: Alignment.centerRight,
-                                        child: IconButton(
-                                          onPressed: () =>
-                                              _store.toggleWishlist(item.id),
-                                          icon: Icon(
-                                            _store.isInWishlist(item.id)
-                                                ? Icons.favorite
-                                                : Icons.favorite_border,
-                                            color: _store.isInWishlist(item.id)
-                                                ? Colors.red
-                                                : Colors.black54,
-                                          ),
-                                        ),
-                                      ),
+                                        const SizedBox(height: 8),
                                     ],
                                   ),
                                 ),
@@ -831,13 +816,10 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                   final item = popular[index];
                                   return ProductCard(
                                     product: item,
-                                    wishlisted: _store.isInWishlist(item.id),
                                     onTap: () => context.push(
                                       '/marketplace/product/${item.id}',
                                       extra: item,
                                     ),
-                                    onWishlistTap: () =>
-                                        _store.toggleWishlist(item.id),
                                   ).animate().fadeIn(
                                     delay: (index * 80).ms,
                                     duration: 250.ms,
@@ -1199,13 +1181,10 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                             final item = shopAgain[index];
                             return ProductCard(
                               product: item,
-                              wishlisted: _store.isInWishlist(item.id),
                               onTap: () => context.push(
                                 '/marketplace/product/${item.id}',
                                 extra: item,
                               ),
-                              onWishlistTap: () =>
-                                  _store.toggleWishlist(item.id),
                             ).animate().fadeIn(
                               delay: (index * 80).ms,
                               duration: 250.ms,
@@ -1261,13 +1240,10 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                   final item = visible[index];
                                   return ProductCard(
                                     product: item,
-                                    wishlisted: _store.isInWishlist(item.id),
                                     onTap: () => context.push(
                                       '/marketplace/product/${item.id}',
                                       extra: item,
                                     ),
-                                    onWishlistTap: () =>
-                                        _store.toggleWishlist(item.id),
                                   ).animate().fadeIn(
                                     delay: (index * 80).ms,
                                     duration: 250.ms,

@@ -1,15 +1,9 @@
 import { Alert, Button, Form, Input, Typography } from 'antd'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ArrowRightOutlined, LockOutlined, MailOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { useAuth } from '../auth/AuthContext'
-import {
-  EnvironmentOutlined,
-  LockOutlined,
-  MailOutlined,
-  ArrowRightOutlined,
-  SafetyCertificateOutlined,
-} from '@ant-design/icons'
-import organicProduceBg from '../assets/organic_produce_login.png'
+import surplifyLogo from '../../../user_app/assets/logos/logo1.png'
 
 export function LoginPage() {
   const navigate = useNavigate()
@@ -30,369 +24,291 @@ export function LoginPage() {
     <div className="login-page">
       <style>{`
         .login-page {
-          display: flex;
           min-height: 100vh;
-          font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-        }
-        .login-left {
-          flex: 1.1;
-          position: relative;
-          overflow: hidden;
-          display: none;
-        }
-        @media (min-width: 900px) {
-          .login-left { display: block; }
-        }
-        .login-right {
-          flex: 1;
-          min-width: 0;
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 40px 24px;
+          padding: 24px;
           background:
-            radial-gradient(circle at 15% 10%, rgba(30,77,43,0.16) 0%, transparent 50%),
-            radial-gradient(circle at 90% 85%, rgba(210,125,45,0.09) 0%, transparent 45%),
-            #E7EFE8;
+            radial-gradient(circle at top, rgba(255,255,255,0.9), transparent 34%),
+            radial-gradient(circle at 12% 18%, rgba(78,128,91,0.12), transparent 24%),
+            radial-gradient(circle at 88% 20%, rgba(210,125,45,0.10), transparent 22%),
+            linear-gradient(180deg, #eef4ea 0%, #f6f2eb 100%);
+          font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
           position: relative;
+          overflow: hidden;
+        }
+        .login-page::before,
+        .login-page::after {
+          content: '';
+          position: absolute;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 0;
+          opacity: 0.9;
+        }
+        .login-page::before {
+          width: 280px;
+          height: 280px;
+          top: -80px;
+          right: -80px;
+          background: radial-gradient(circle, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.08) 55%, transparent 75%);
+          animation: drift 16s ease-in-out infinite;
+        }
+        .login-page::after {
+          width: 220px;
+          height: 220px;
+          bottom: -70px;
+          left: -70px;
+          background: radial-gradient(circle, rgba(210,125,45,0.14) 0%, rgba(210,125,45,0.06) 42%, transparent 74%);
+          animation: drift 18s ease-in-out infinite reverse;
         }
         .auth-card {
           width: 100%;
-          max-width: 400px;
-          background: #ffffff;
-          border-radius: 20px;
-          padding: 44px 40px;
-          box-shadow: 0 1px 2px rgba(20,40,25,0.04), 0 20px 48px -12px rgba(20,40,25,0.10);
-          border: 1px solid #EEF1EC;
+          max-width: 440px;
+          padding: 40px 36px 30px;
+          border-radius: 28px;
+          background: rgba(255,255,255,0.84);
+          border: 1px solid rgba(255,255,255,0.72);
+          box-shadow: 0 24px 60px -22px rgba(20,40,25,0.24);
+          backdrop-filter: blur(18px);
+          position: relative;
+          z-index: 1;
+        }
+        .login-bubble {
+          position: absolute;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 0;
+          animation: bubbleFloat 14s ease-in-out infinite;
+          box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35);
+        }
+        .bubble-a {
+          width: 180px;
+          height: 180px;
+          top: 10%;
+          left: 10%;
+          background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.72), rgba(255,255,255,0.20) 42%, rgba(122,168,116,0.16) 100%);
+        }
+        .bubble-b {
+          width: 110px;
+          height: 110px;
+          top: 18%;
+          right: 14%;
+          background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.65), rgba(122,168,116,0.14) 48%, rgba(30,77,43,0.08) 100%);
+          animation-duration: 17s;
+        }
+        .bubble-c {
+          width: 78px;
+          height: 78px;
+          bottom: 18%;
+          right: 22%;
+          background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.58), rgba(210,125,45,0.18) 50%, rgba(210,125,45,0.06) 100%);
+          animation-duration: 13s;
+        }
+        .bubble-d {
+          width: 150px;
+          height: 150px;
+          bottom: 10%;
+          left: 16%;
+          background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.62), rgba(255,255,255,0.18) 40%, rgba(78,128,91,0.14) 100%);
+          animation-duration: 19s;
+        }
+        .brand-wrap {
+          display: flex;
+          justify-content: center;
+          margin-bottom: 22px;
+        }
+        .brand-logo {
+          display: block;
+          width: 100%;
+          max-width: 360px;
+          height: auto;
+        }
+        .login-kicker {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          margin-bottom: 20px;
+        }
+        .login-kicker span {
+          padding: 6px 12px;
+          border-radius: 999px;
+          background: rgba(30,77,43,0.08);
+          border: 1px solid rgba(30,77,43,0.12);
+          color: #1e4d2b;
+          font-size: 12px;
+          font-weight: 600;
+          letter-spacing: 0.08em;
+          text-transform: uppercase;
+        }
+        .login-title {
+          color: #1c281f !important;
+          text-align: center;
+          letter-spacing: -0.03em;
+          margin: 0 0 8px !important;
+        }
+        .login-subtitle {
+          display: block;
+          text-align: center;
+          color: #4b564d;
+          line-height: 1.65;
+          margin-bottom: 28px;
         }
         .field-input .ant-input,
         .field-input .ant-input-affix-wrapper {
-          border-radius: 10px !important;
-          padding: 11px 14px !important;
-          background: #F8F9FA !important;
-          border-color: #E2E8E4 !important;
+          border-radius: 14px !important;
+          padding: 12px 15px !important;
+          background: #f7f8f4 !important;
+          border-color: #dfe6de !important;
           transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
         }
         .field-input .ant-input-affix-wrapper:hover,
         .field-input .ant-input:hover {
-          border-color: #B9CDBE !important;
+          border-color: #adc7b1 !important;
         }
         .field-input .ant-input-affix-wrapper-focused,
         .field-input .ant-input:focus {
-          border-color: #1E4D2B !important;
+          border-color: #1e4d2b !important;
           background: #ffffff !important;
           box-shadow: 0 0 0 3px rgba(30,77,43,0.10) !important;
         }
         .field-input input {
-          color: #1C281F !important;
-          -webkit-text-fill-color: #1C281F !important;
-          caret-color: #1E4D2B;
+          color: #1c281f !important;
+          -webkit-text-fill-color: #1c281f !important;
+          caret-color: #1e4d2b;
         }
         .field-input input::placeholder {
-          color: #A8B3AB !important;
-          -webkit-text-fill-color: #A8B3AB !important;
-        }
-        .field-input input:-webkit-autofill,
-        .field-input input:-webkit-autofill:hover,
-        .field-input input:-webkit-autofill:focus {
-          -webkit-text-fill-color: #1C281F !important;
-          -webkit-box-shadow: 0 0 0px 1000px #F1F4F1 inset !important;
-          box-shadow: 0 0 0px 1000px #F1F4F1 inset !important;
-          transition: background-color 5000s ease-in-out 0s;
+          color: #a8b3ab !important;
+          -webkit-text-fill-color: #a8b3ab !important;
         }
         .signin-btn {
           height: 50px !important;
-          border-radius: 10px !important;
+          border-radius: 14px !important;
           font-size: 15px !important;
           font-weight: 600 !important;
-          background: #1E4D2B !important;
-          border-color: #1E4D2B !important;
+          background: linear-gradient(135deg, #1e4d2b 0%, #24592f 100%) !important;
+          border-color: #1e4d2b !important;
           letter-spacing: 0.02em;
-          box-shadow: 0 2px 8px rgba(30,77,43,0.28) !important;
-          transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease !important;
+          box-shadow: 0 10px 24px rgba(30,77,43,0.22) !important;
         }
         .signin-btn:hover {
-          background: #24592F !important;
-          border-color: #24592F !important;
-          box-shadow: 0 6px 18px rgba(30,77,43,0.32) !important;
+          background: linear-gradient(135deg, #24592f 0%, #2d6a36 100%) !important;
+          border-color: #24592f !important;
+          box-shadow: 0 14px 28px rgba(30,77,43,0.24) !important;
           transform: translateY(-1px);
         }
         .signin-btn:active {
           transform: translateY(0);
         }
-        @keyframes fadeInUp {
-          from { opacity: 0; transform: translateY(10px); }
-          to { opacity: 1; transform: translateY(0); }
+        .footer-note {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          margin-top: 26px;
+          color: #8a948c;
+          font-size: 12px;
         }
-        .animate-fadeInUp {
-          animation: fadeInUp 0.5s ease both;
+        .footer-note .anticon {
+          font-size: 12px;
+        }
+        @keyframes bubbleFloat {
+          0% { transform: translate3d(0, 0, 0) scale(1); }
+          50% { transform: translate3d(0, -16px, 0) scale(1.03); }
+          100% { transform: translate3d(0, 0, 0) scale(1); }
+        }
+        @keyframes drift {
+          0% { transform: translate3d(0, 0, 0) scale(1); }
+          50% { transform: translate3d(0, 12px, 0) scale(1.05); }
+          100% { transform: translate3d(0, 0, 0) scale(1); }
         }
       `}</style>
 
-      {/* ── Left Panel ─────────────────────────────────────────── */}
-      <div
-        className="login-left"
-        style={{
-          backgroundImage: `url(${organicProduceBg})`,
-          backgroundSize: 'cover',
-          backgroundPosition: 'center',
-        }}
-      >
-        <div
-          style={{
-            position: 'absolute',
-            inset: 0,
-            background:
-              'linear-gradient(160deg, rgba(30,77,43,0.92) 0%, rgba(30,77,43,0.65) 50%, rgba(20,50,28,0.85) 100%)',
-            zIndex: 1,
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            top: -80,
-            right: -80,
-            width: 320,
-            height: 320,
-            borderRadius: '50%',
-            background: 'rgba(78,128,91,0.18)',
-            zIndex: 0,
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            bottom: -60,
-            left: -60,
-            width: 240,
-            height: 240,
-            borderRadius: '50%',
-            background: 'rgba(210,125,45,0.12)',
-            zIndex: 0,
-          }}
-        />
+      <span aria-hidden="true" className="login-bubble bubble-a" style={{ animationDelay: '-1.4s' }} />
+      <span aria-hidden="true" className="login-bubble bubble-b" style={{ animationDelay: '-4.1s' }} />
+      <span aria-hidden="true" className="login-bubble bubble-c" style={{ animationDelay: '-2.6s' }} />
+      <span aria-hidden="true" className="login-bubble bubble-d" style={{ animationDelay: '-3.3s' }} />
 
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 2,
-            height: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            padding: '56px 52px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: 'rgba(255,255,255,0.15)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                backdropFilter: 'blur(4px)',
-                border: '1px solid rgba(255,255,255,0.2)',
-              }}
-            >
-              <EnvironmentOutlined style={{ color: '#fff', fontSize: 18 }} />
-            </div>
-            <Typography.Text
-              style={{
-                color: '#fff',
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontSize: 22,
-                fontWeight: 700,
-                letterSpacing: '0.02em',
-              }}
-            >
-              Surplify
-            </Typography.Text>
-          </div>
-
-          <div className="animate-fadeInUp">
-            <Typography.Title
-              level={1}
-              style={{
-                color: '#ffffff',
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontSize: 48,
-                fontWeight: 800,
-                lineHeight: 1.12,
-                margin: 0,
-                marginBottom: 16,
-              }}
-            >
-              Less Waste,
-              <br />
-              More Impact.
-            </Typography.Title>
-            <Typography.Text
-              style={{
-                color: 'rgba(255,255,255,0.70)',
-                fontSize: 16,
-                lineHeight: 1.6,
-                display: 'block',
-                maxWidth: 380,
-              }}
-            >
-              Manage your surplus produce platform, connect farmers, buyers and
-              drivers all in one place.
-            </Typography.Text>
-          </div>
-
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {['🌱 Farmer Stores', '📦 Surplus Stock', '🚚 Driver Network', '📊 Analytics'].map(
-              (label) => (
-                <div
-                  key={label}
-                  style={{
-                    padding: '6px 14px',
-                    borderRadius: 20,
-                    background: 'rgba(255,255,255,0.12)',
-                    border: '1px solid rgba(255,255,255,0.2)',
-                    color: 'rgba(255,255,255,0.85)',
-                    fontSize: 13,
-                    fontWeight: 500,
-                    backdropFilter: 'blur(4px)',
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  {label}
-                </div>
-              ),
-            )}
-          </div>
+      <div className="auth-card">
+        <div className="brand-wrap">
+          <img className="brand-logo" src={surplifyLogo} alt="Surplify logo" />
         </div>
-      </div>
 
-      {/* ── Right Panel ─────────────────────────────────────────── */}
-      <div className="login-right">
-        <div className="auth-card animate-fadeInUp">
-          {/* Portal badge */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 6,
-              padding: '5px 12px',
-              borderRadius: 20,
-              background: 'rgba(30,77,43,0.08)',
-              border: '1px solid rgba(30,77,43,0.15)',
-              marginBottom: 24,
-            }}
-          >
-            <EnvironmentOutlined style={{ color: '#1E4D2B', fontSize: 12 }} />
-            <Typography.Text
-              style={{
-                color: '#1E4D2B',
-                fontSize: 12,
-                fontWeight: 600,
-                letterSpacing: '0.06em',
-                textTransform: 'uppercase',
-              }}
-            >
-              Admin Portal
-            </Typography.Text>
-          </div>
+        <div className="login-kicker">
+          <span>Admin Portal</span>
+        </div>
 
-          <Typography.Title
-            level={2}
-            style={{
-              fontFamily: "'Plus Jakarta Sans', sans-serif",
-              fontSize: 30,
-              fontWeight: 800,
-              color: '#1C281F',
-              margin: 0,
-              marginBottom: 6,
-            }}
-          >
-            Welcome back
-          </Typography.Title>
-          <Typography.Text
-            style={{
-              color: '#4B564D',
-              fontSize: 14,
-              display: 'block',
-              marginBottom: 32,
-            }}
-          >
-            Sign in to your admin account to continue.
-          </Typography.Text>
+        <Typography.Title level={2} className="login-title">
+          Welcome back
+        </Typography.Title>
+        <Typography.Text className="login-subtitle">
+          Sign in to your admin account to continue managing the platform.
+        </Typography.Text>
 
-          {error && (
-            <Alert
-              type="error"
-              message={error}
-              showIcon
-              style={{ marginBottom: 20, borderRadius: 8 }}
+        {error && (
+          <Alert
+            type="error"
+            message={error}
+            showIcon
+            style={{ marginBottom: 20, borderRadius: 8 }}
+          />
+        )}
+
+        <Form layout="vertical" onFinish={onFinish} size="large">
+          <Form.Item
+            label={
+              <Typography.Text style={{ color: '#1C281F', fontWeight: 500, fontSize: 13 }}>
+                Email address
+              </Typography.Text>
+            }
+            name="email"
+            rules={[{ required: true, message: 'Email is required' }]}
+            style={{ marginBottom: 16 }}
+            className="field-input"
+          >
+            <Input
+              prefix={<MailOutlined style={{ color: '#8A948C' }} />}
+              placeholder="admin@surplify.com"
             />
-          )}
+          </Form.Item>
 
-          <Form layout="vertical" onFinish={onFinish} size="large">
-            <Form.Item
-              label={
-                <Typography.Text style={{ color: '#1C281F', fontWeight: 500, fontSize: 13 }}>
-                  Email address
-                </Typography.Text>
-              }
-              name="email"
-              rules={[{ required: true, message: 'Email is required' }]}
-              style={{ marginBottom: 16 }}
-              className="field-input"
-            >
-              <Input
-                prefix={<MailOutlined style={{ color: '#8A948C' }} />}
-                placeholder="admin@surplify.com"
-              />
-            </Form.Item>
-
-            <Form.Item
-              label={
-                <Typography.Text style={{ color: '#1C281F', fontWeight: 500, fontSize: 13 }}>
-                  Password
-                </Typography.Text>
-              }
-              name="password"
-              rules={[{ required: true, message: 'Password is required' }]}
-              style={{ marginBottom: 24 }}
-              className="field-input"
-            >
-              <Input.Password
-                prefix={<LockOutlined style={{ color: '#8A948C' }} />}
-                placeholder="Enter your password"
-              />
-            </Form.Item>
-
-            <Button
-              type="primary"
-              htmlType="submit"
-              block
-              loading={loading}
-              icon={!loading ? <ArrowRightOutlined /> : undefined}
-              iconPosition="end"
-              className="signin-btn"
-            >
-              Sign In
-            </Button>
-          </Form>
-
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              marginTop: 28,
-            }}
+          <Form.Item
+            label={
+              <Typography.Text style={{ color: '#1C281F', fontWeight: 500, fontSize: 13 }}>
+                Password
+              </Typography.Text>
+            }
+            name="password"
+            rules={[{ required: true, message: 'Password is required' }]}
+            style={{ marginBottom: 24 }}
+            className="field-input"
           >
-            <SafetyCertificateOutlined style={{ color: '#8A948C', fontSize: 12 }} />
-            <Typography.Text style={{ color: '#8A948C', fontSize: 12 }}>
-              Secured access · Surplify Admin Console · v1.0
-            </Typography.Text>
-          </div>
+            <Input.Password
+              prefix={<LockOutlined style={{ color: '#8A948C' }} />}
+              placeholder="Enter your password"
+            />
+          </Form.Item>
+
+          <Button
+            type="primary"
+            htmlType="submit"
+            block
+            loading={loading}
+            icon={!loading ? <ArrowRightOutlined /> : undefined}
+            iconPosition="end"
+            className="signin-btn"
+          >
+            Sign In
+          </Button>
+        </Form>
+
+        <div className="footer-note">
+          <SafetyCertificateOutlined />
+          <Typography.Text style={{ color: '#8A948C', fontSize: 12 }}>
+            Secured access - Surplify Admin Console - v1.0
+          </Typography.Text>
         </div>
       </div>
     </div>

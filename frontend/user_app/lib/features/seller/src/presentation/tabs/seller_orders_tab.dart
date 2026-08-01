@@ -142,7 +142,9 @@ class SellerOrdersTab extends StatelessWidget {
                                       const SizedBox(width: 6),
                                       Expanded(
                                         child: Text(
-                                          order.buyerName,
+                                          order.buyerName.trim().isEmpty
+                              ? 'Unknown buyer'
+                              : order.buyerName,
                                           style: const TextStyle(
                                             fontWeight: FontWeight.w700,
                                             color: Color(0xFF0F172A),
@@ -374,12 +376,12 @@ class SellerOrdersTab extends StatelessWidget {
   }
 
   List<Widget> _itemPills(int count) {
-    if (count <= 0) return const [_ItemPill(label: 'Item x0')];
+    if (count <= 0) return const [_ItemPill(label: 'No items')];
     final first = count > 2 ? 2 : count;
     final remain = count - first;
-    final widgets = <Widget>[_ItemPill(label: 'Item x$first')];
+    final widgets = <Widget>[_ItemPill(label: '${first} item${first > 1 ? 's' : ''}')];
     if (remain > 0) {
-      widgets.add(_ItemPill(label: '+$remain'));
+      widgets.add(_ItemPill(label: '+$remain more'));
     }
     return widgets;
   }
@@ -475,7 +477,9 @@ class SellerOrdersTab extends StatelessWidget {
                         _DetailRow(
                           icon: Icons.person_outline,
                           label: 'Buyer',
-                          value: order.buyerName,
+                          value: order.buyerName.trim().isEmpty
+                              ? 'Unknown buyer'
+                              : order.buyerName,
                         ),
                         _DetailRow(
                           icon: Icons.phone_outlined,
@@ -504,7 +508,9 @@ class SellerOrdersTab extends StatelessWidget {
                         _DetailRow(
                           icon: Icons.inventory_2_outlined,
                           label: 'Items',
-                          value: '${order.itemCount}',
+                          value: order.itemCount <= 0
+                              ? 'None'
+                              : '${order.itemCount} item${order.itemCount > 1 ? 's' : ''}',
                         ),
                         const SizedBox(height: 12),
                         Container(

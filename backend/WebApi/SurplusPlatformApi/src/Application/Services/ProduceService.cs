@@ -335,11 +335,11 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new ArgumentException("Expiry date is required.");
             var expiryUtcDate = DateTime.SpecifyKind(expiryDate, DateTimeKind.Utc).Date;
             var todayUtc = DateTime.UtcNow.Date;
-            var maxAllowedUtc = todayUtc.AddDays(8);
+            var maxAllowedUtc = todayUtc.AddDays(30);
             if (expiryUtcDate < todayUtc)
                 throw new ArgumentException("Expiry date cannot be in the past.");
             if (expiryUtcDate > maxAllowedUtc)
-                throw new ArgumentException("Expiry date cannot be more than 8 days from today.");
+                throw new ArgumentException("Expiry date cannot be more than 30 days from today.");
             if (string.IsNullOrWhiteSpace(mainImageUrl))
                 throw new ArgumentException("Main image URL is required.");
         }

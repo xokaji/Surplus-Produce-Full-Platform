@@ -246,15 +246,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ),
         title: const Text('Checkout'),
       ),
-      bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
+      bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 2),
       body: AnimatedBuilder(
         animation: store,
         builder: (context, _) {
           final items = store.cartItems;
-          final total = items.fold<double>(
+          final subtotal = items.fold<double>(
             0,
             (sum, item) => sum + item.price * store.cartQuantity(item.id),
           );
+          // Mirrors backend DeliveryFeeConfig (appsettings.json)
+          // BaseFee=40, MinimumFee=60, MaximumFee=500, PerKmRate=30
+          const double _minimumFee = 60.0;
+          final double deliveryFee =
+              _fulfillment == FulfillmentType.delivery ? _minimumFee : 0.0;
+          final double grandTotal = subtotal + deliveryFee;
 
           return Form(
             key: _formKey,
@@ -304,15 +310,72 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       Row(
                         children: [
                           const Text(
+                            'Subtotal',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF475569),
+                            ),
+                          ),
+                          const Spacer(),
+                          Text(
+                            'LKR ${subtotal.toStringAsFixed(2)}',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_fulfillment == FulfillmentType.delivery) ...[
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 15,
+                              color: Color(0xFF0EA5E9),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              child: Text(
+                                'Delivery fee (est.)',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF0EA5E9),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'LKR ${deliveryFee.toStringAsFixed(2)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF0EA5E9),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Min. LKR 60 · Final fee based on distance (LKR 30/km)',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
+                      ],
+                      const Divider(height: 18),
+                      Row(
+                        children: [
+                          const Text(
                             'Total',
                             style: TextStyle(fontWeight: FontWeight.w800),
                           ),
                           const Spacer(),
                           Text(
-                            'LKR ${total.toStringAsFixed(2)}',
+                            'LKR ${grandTotal.toStringAsFixed(2)}',
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
+                              color: Color(0xFF1F7A4D),
                             ),
                           ),
                         ],

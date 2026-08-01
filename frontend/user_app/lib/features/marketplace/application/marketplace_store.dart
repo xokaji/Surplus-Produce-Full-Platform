@@ -30,7 +30,6 @@ class MarketplaceStore extends ChangeNotifier {
 
   final Map<String, int> _cartByProductId = {};
   final Map<String, Timer> _cartSyncTimersByProductId = {};
-  final Set<String> _wishlistProductIds = {};
 
   List<MarketplaceProduct> get products => _products;
   List<MarketplaceShopBanner> get shopBanners => _shopBanners;
@@ -278,10 +277,7 @@ class MarketplaceStore extends ChangeNotifier {
   }
 
   int get cartCount => _cartByProductId.values.fold(0, (a, b) => a + b);
-  int get wishlistCount => _wishlistProductIds.length;
 
-  bool isInWishlist(String productId) =>
-      _wishlistProductIds.contains(productId);
   int cartQuantity(String productId) => _cartByProductId[productId] ?? 0;
 
   void _scheduleCartSync(String productId) {
@@ -323,15 +319,6 @@ class MarketplaceStore extends ChangeNotifier {
     }
   }
 
-  void toggleWishlist(String productId) {
-    if (_wishlistProductIds.contains(productId)) {
-      _wishlistProductIds.remove(productId);
-    } else {
-      _wishlistProductIds.add(productId);
-    }
-    notifyListeners();
-  }
-
   void addToCart(String productId) {
     setCartQuantity(productId, cartQuantity(productId) + 1);
   }
@@ -347,10 +334,6 @@ class MarketplaceStore extends ChangeNotifier {
     _cartSyncTimersByProductId.clear();
     _cartByProductId.clear();
     notifyListeners();
-  }
-
-  List<MarketplaceProduct> get wishlistItems {
-    return products.where((p) => _wishlistProductIds.contains(p.id)).toList();
   }
 
   List<MarketplaceProduct> get cartItems {

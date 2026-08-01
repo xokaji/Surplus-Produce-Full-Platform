@@ -14,7 +14,7 @@ class MarketplaceBottomNav extends StatelessWidget {
       indicatorColor: const Color(0x1F0F766E),
       shadowColor: const Color(0x120F172A),
       surfaceTintColor: Colors.transparent,
-        selectedIndex: selectedIndex.clamp(0, 4),
+      selectedIndex: selectedIndex.clamp(0, 3),
       height: 72,
       onDestinationSelected: (index) =>
           MarketplaceShellPage.openTab(context, index),
@@ -26,10 +26,6 @@ class MarketplaceBottomNav extends StatelessWidget {
         NavigationDestination(
           icon: Icon(Icons.receipt_long_outlined),
           label: 'Orders',
-        ),
-        NavigationDestination(
-          icon: Icon(Icons.favorite_border),
-          label: 'Wishlist',
         ),
         NavigationDestination(
           icon: Icon(Icons.shopping_cart_outlined),

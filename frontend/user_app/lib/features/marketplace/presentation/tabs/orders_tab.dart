@@ -160,7 +160,9 @@ class _OrdersTabState extends State<OrdersTab> {
                         _DetailRow(
                           icon: Icons.storefront_outlined,
                           label: 'Store',
-                          value: order.sellerStoreName,
+                          value: (order.sellerStoreName.trim().isEmpty)
+                              ? 'Unknown store'
+                              : order.sellerStoreName,
                         ),
                         _DetailRow(
                           icon: Icons.star_outline,
@@ -200,7 +202,9 @@ class _OrdersTabState extends State<OrdersTab> {
                         else
                           ...order.items.map(
                             (item) => _OrderItemRow(
-                              title: item.title,
+                              title: item.title.trim().isEmpty
+                                  ? 'Item'
+                                  : item.title,
                               quantity: item.quantity,
                             ),
                           ),
