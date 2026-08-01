@@ -93,11 +93,17 @@ class SellerOrder {
     required this.id,
     required this.buyerName,
     required this.itemCount,
+    required this.items,
     required this.totalAmount,
     required this.createdAt,
     required this.status,
     required this.fulfillmentType,
     required this.deliveryStatus,
+    this.buyerPhone,
+    this.buyerAddressLine1,
+    this.buyerCity,
+    this.buyerCountry,
+    this.buyerPostalCode,
     this.contactPhone,
     this.deliveryStreet,
     this.deliveryCity,
@@ -107,11 +113,17 @@ class SellerOrder {
   final String id;
   final String buyerName;
   final int itemCount;
+  final List<SellerOrderItem> items;
   final double totalAmount;
   final DateTime createdAt;
   final SellerOrderStatus status;
   final SellerOrderFulfillmentType fulfillmentType;
   final SellerDeliveryStatus deliveryStatus;
+  final String? buyerPhone;
+  final String? buyerAddressLine1;
+  final String? buyerCity;
+  final String? buyerCountry;
+  final String? buyerPostalCode;
   final String? contactPhone;
   final String? deliveryStreet;
   final String? deliveryCity;
@@ -121,11 +133,17 @@ class SellerOrder {
     String? id,
     String? buyerName,
     int? itemCount,
+    List<SellerOrderItem>? items,
     double? totalAmount,
     DateTime? createdAt,
     SellerOrderStatus? status,
     SellerOrderFulfillmentType? fulfillmentType,
     SellerDeliveryStatus? deliveryStatus,
+    String? buyerPhone,
+    String? buyerAddressLine1,
+    String? buyerCity,
+    String? buyerCountry,
+    String? buyerPostalCode,
     String? contactPhone,
     String? deliveryStreet,
     String? deliveryCity,
@@ -135,17 +153,30 @@ class SellerOrder {
       id: id ?? this.id,
       buyerName: buyerName ?? this.buyerName,
       itemCount: itemCount ?? this.itemCount,
+      items: items ?? this.items,
       totalAmount: totalAmount ?? this.totalAmount,
       createdAt: createdAt ?? this.createdAt,
       status: status ?? this.status,
       fulfillmentType: fulfillmentType ?? this.fulfillmentType,
       deliveryStatus: deliveryStatus ?? this.deliveryStatus,
+      buyerPhone: buyerPhone ?? this.buyerPhone,
+      buyerAddressLine1: buyerAddressLine1 ?? this.buyerAddressLine1,
+      buyerCity: buyerCity ?? this.buyerCity,
+      buyerCountry: buyerCountry ?? this.buyerCountry,
+      buyerPostalCode: buyerPostalCode ?? this.buyerPostalCode,
       contactPhone: contactPhone ?? this.contactPhone,
       deliveryStreet: deliveryStreet ?? this.deliveryStreet,
       deliveryCity: deliveryCity ?? this.deliveryCity,
       deliveryDistrict: deliveryDistrict ?? this.deliveryDistrict,
     );
   }
+}
+
+class SellerOrderItem {
+  const SellerOrderItem({required this.title, required this.quantity});
+
+  final String title;
+  final int quantity;
 }
 
 class SellerDashboardStats {
@@ -164,11 +195,7 @@ class SellerDashboardStats {
   final String storeStatusLabel;
 }
 
-enum SellerMlSuggestionKind {
-  spoilage,
-  surplus,
-  info,
-}
+enum SellerMlSuggestionKind { spoilage, surplus, info }
 
 class SellerMlSuggestion {
   const SellerMlSuggestion({

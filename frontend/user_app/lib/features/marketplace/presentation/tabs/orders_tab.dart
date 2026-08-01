@@ -20,6 +20,7 @@ class OrdersTab extends StatefulWidget {
 class _OrdersTabState extends State<OrdersTab> {
   final _repository = MarketplaceRepository();
   final _store = MarketplaceStore.instance;
+
   List<MarketplaceOrder> _orders = const [];
   bool _loading = true;
   String? _error;
@@ -65,12 +66,6 @@ class _OrdersTabState extends State<OrdersTab> {
     showDialog<void>(
       context: context,
       builder: (_) {
-        final address = [
-          order.deliveryStreet,
-          order.deliveryCity,
-          order.deliveryDistrict,
-        ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
-
         return Dialog(
           insetPadding: const EdgeInsets.symmetric(
             horizontal: 16,
@@ -80,12 +75,12 @@ class _OrdersTabState extends State<OrdersTab> {
             borderRadius: BorderRadius.circular(18),
           ),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520, maxHeight: 640),
+            constraints: const BoxConstraints(maxWidth: 560, maxHeight: 700),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+                  padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
                   decoration: BoxDecoration(
                     color: _statusColorForOrder(order).withValues(alpha: 0.1),
                     borderRadius: const BorderRadius.vertical(
@@ -94,44 +89,37 @@ class _OrdersTabState extends State<OrdersTab> {
                   ),
                   child: Row(
                     children: [
-                      Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: _statusColorForOrder(
-                              order,
-                            ).withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: _statusLeading(order),
-                      ),
+                      _statusLeading(order),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        child: Row(
                           children: [
-                            Text(
-                              'Order ${_shortOrderCode(order.id)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                                color: Color(0xFF0F172A),
+                            Expanded(
+                              child: Text(
+                                'Order ${_shortOrderCode(order.id)}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                  color: Color(0xFF0F172A),
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 3),
+                            const SizedBox(width: 8),
                             Text(
                               _placedOn(order.createdAt),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Color(0xFF475569),
-                                fontSize: 12,
+                                fontSize: 11,
                               ),
                             ),
                           ],
                         ),
                       ),
+                      const SizedBox(width: 8),
                       _StatusChip(
                         label: _statusLabel(order),
                         color: _statusColorForOrder(order),
@@ -145,69 +133,94 @@ class _OrdersTabState extends State<OrdersTab> {
                 ),
                 Expanded(
                   child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Store Details',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        _DetailRow(
-                          icon: Icons.storefront_outlined,
-                          label: 'Store',
-                          value: (order.sellerStoreName.trim().isEmpty)
-                              ? 'Unknown store'
-                              : order.sellerStoreName,
-                        ),
-                        _DetailRow(
-                          icon: Icons.star_outline,
-                          label: 'Rating',
-                          value: order.sellerStoreRating == null
-                              ? '-'
-                              : order.sellerStoreRating!.toStringAsFixed(1),
-                        ),
-                        _DetailRow(
-                          icon: Icons.phone_outlined,
-                          label: 'Phone',
-                          value:
-                              (order.contactPhone == null ||
-                                  order.contactPhone!.trim().isEmpty)
-                              ? '-'
-                              : order.contactPhone!,
-                        ),
-                        _DetailRow(
-                          icon: Icons.location_on_outlined,
-                          label: 'Delivery Address',
-                          value: address.isEmpty ? '-' : address,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  const Expanded(
+                                    child: Text(
+                                      'Summary',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                    ),
+                                  ),
+                                  _StatusChip(
+                                    label: order.fulfillmentType.label,
+                                    color: const Color(0xFF0F766E),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              _DetailRow(
+                                icon: Icons.storefront_outlined,
+                                label: 'Store',
+                                value: order.sellerStoreName.trim().isEmpty
+                                    ? 'Unknown store'
+                                    : order.sellerStoreName,
+                              ),
+                              _DetailRow(
+                                icon: Icons.local_shipping_outlined,
+                                label: 'Fulfillment',
+                                value: order.fulfillmentType.label,
+                              ),
+                              _DetailRow(
+                                icon: Icons.route_outlined,
+                                label: 'Status',
+                                value: _statusLabel(order),
+                              ),
+                            ],
+                          ),
                         ),
                         const SizedBox(height: 12),
-                        const Text(
-                          'Items',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Items',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              if (order.items.isEmpty)
+                                const Text(
+                                  'No item details available',
+                                  style: TextStyle(color: Color(0xFF64748B)),
+                                )
+                              else
+                                ...order.items.map(
+                                  (item) => _OrderItemRow(
+                                    title: item.title,
+                                    quantity: item.quantity,
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        const SizedBox(height: 8),
-                        if (order.items.isEmpty)
-                          const _OrderItemRow(
-                            title: 'No item data',
-                            quantity: 0,
-                          )
-                        else
-                          ...order.items.map(
-                            (item) => _OrderItemRow(
-                              title: item.title.trim().isEmpty
-                                  ? 'Item'
-                                  : item.title,
-                              quantity: item.quantity,
-                            ),
-                          ),
                         const SizedBox(height: 12),
                         Container(
                           width: double.infinity,
@@ -223,7 +236,7 @@ class _OrdersTabState extends State<OrdersTab> {
                           child: Row(
                             children: [
                               const Text(
-                                'Order Total',
+                                'Order total',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
                                   color: Color(0xFF0F172A),
@@ -358,7 +371,7 @@ class _OrdersTabState extends State<OrdersTab> {
 
   List<Widget> _itemPills(MarketplaceOrder order) {
     if (order.items.isEmpty) {
-      return [const _ItemPill(label: 'Item x${0}')];
+      return [const _ItemPill(label: 'No items')];
     }
     final shown = order.items.take(3).toList();
     final widgets = <Widget>[
@@ -367,7 +380,7 @@ class _OrdersTabState extends State<OrdersTab> {
     ];
     final remain = order.items.length - shown.length;
     if (remain > 0) {
-      widgets.add(_ItemPill(label: '+$remain'));
+      widgets.add(_ItemPill(label: '+$remain more'));
     }
     return widgets;
   }
@@ -705,14 +718,20 @@ class _StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
         label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w600),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w600,
+          fontSize: 11,
+        ),
       ),
     );
   }
@@ -725,21 +744,18 @@ class _ItemPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFFEAF7FC),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFD2ECF5)),
-        ),
-        child: Text(
-          label,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF0F172A),
-          ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEAF7FC),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFD2ECF5)),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF0F172A),
         ),
       ),
     );

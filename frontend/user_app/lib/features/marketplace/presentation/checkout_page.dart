@@ -33,28 +33,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
   PaymentMethod _payment = PaymentMethod.cash;
 
   final _street = TextEditingController();
-  String? _selectedCity;
   final _phone = TextEditingController();
   double? _deliveryLat;
   double? _deliveryLng;
-
-  static const List<String> _cities = [
-    'Colombo',
-    'Kandy',
-    'Galle',
-    'Jaffna',
-    'Negombo',
-    'Kurunegala',
-    'Anuradhapura',
-    'Ratnapura',
-    'Matara',
-    'Batticaloa',
-    'Trincomalee',
-    'Badulla',
-    'Nuwara Eliya',
-    'Kalutara',
-    'Polonnaruwa',
-  ];
 
   bool _placing = false;
 
@@ -114,12 +95,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
     if (_fulfillment == FulfillmentType.delivery) {
       final ok = _formKey.currentState?.validate() ?? false;
       if (!ok) return;
-      if ((_selectedCity ?? '').trim().isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please select your city.')),
-        );
-        return;
-      }
       if (_deliveryLat == null || _deliveryLng == null) {
         await _captureDeliveryLocation();
       }
@@ -141,9 +116,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
         deliveryStreet: _fulfillment == FulfillmentType.delivery
             ? _street.text.trim()
             : null,
-        deliveryCity: _fulfillment == FulfillmentType.delivery
-            ? (_selectedCity ?? '').trim()
-            : null,
+        deliveryCity: null,
         contactPhone: _fulfillment == FulfillmentType.delivery
             ? _phone.text.trim()
             : null,
@@ -257,9 +230,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
           );
           // Mirrors backend DeliveryFeeConfig (appsettings.json)
           // BaseFee=40, MinimumFee=60, MaximumFee=500, PerKmRate=30
-          const double _minimumFee = 60.0;
-          final double deliveryFee =
-              _fulfillment == FulfillmentType.delivery ? _minimumFee : 0.0;
+          const double minimumFee = 60.0;
+          final double deliveryFee = _fulfillment == FulfillmentType.delivery
+              ? minimumFee
+              : 0.0;
           final double grandTotal = subtotal + deliveryFee;
 
           return Form(
@@ -319,9 +293,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           const Spacer(),
                           Text(
                             'LKR ${subtotal.toStringAsFixed(2)}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ],
                       ),
@@ -415,47 +387,45 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           setState(() => _fulfillment = v);
                         },
                       ),
-                      if (_fulfillment == FulfillmentType.delivery) ...[
-                        const SizedBox(height: 6),
-                        TextFormField(
-                          controller: _street,
-                          decoration: const InputDecoration(
-                            labelText: 'Street address',
-                            prefixIcon: Icon(Icons.home_outlined),
+                      const SizedBox(height: 10),
+                      if (_fulfillment == FulfillmentType.pickup)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Text(
+                            'Pickup at the seller location shown on the product. Contact details below are optional.',
+                            style: TextStyle(color: Colors.grey.shade700),
                           ),
-                          validator: (v) => _required(v, 'street address'),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        DropdownButtonFormField<String>(
-                          initialValue: _selectedCity,
-                          decoration: const InputDecoration(
-                            labelText: 'City',
-                            prefixIcon: Icon(Icons.location_city_outlined),
-                          ),
-                          items: _cities
-                              .map(
-                                (city) => DropdownMenuItem<String>(
-                                  value: city,
-                                  child: Text(city),
-                                ),
-                              )
-                              .toList(),
-                          validator: (v) => _required(v, 'city'),
-                          onChanged: (value) {
-                            setState(() => _selectedCity = value);
-                          },
+                      TextFormField(
+                        controller: _street,
+                        decoration: InputDecoration(
+                          labelText: _fulfillment == FulfillmentType.pickup
+                              ? 'Street address (Optional)'
+                              : 'Street address',
+                          prefixIcon: const Icon(Icons.home_outlined),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        TextFormField(
-                          controller: _phone,
-                          keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone number',
-                            prefixIcon: Icon(Icons.phone_outlined),
-                          ),
-                          validator: _phoneValidator,
+                        validator: (v) => _fulfillment == FulfillmentType.pickup
+                            ? null
+                            : _required(v, 'street address'),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      TextFormField(
+                        controller: _phone,
+                        keyboardType: TextInputType.phone,
+                        decoration: InputDecoration(
+                          labelText: _fulfillment == FulfillmentType.pickup
+                              ? 'Phone number (Optional)'
+                              : 'Phone number',
+                          prefixIcon: const Icon(Icons.phone_outlined),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
+                        validator: (v) => _fulfillment == FulfillmentType.pickup
+                            ? (v == null || v.trim().isEmpty
+                                  ? null
+                                  : _phoneValidator(v))
+                            : _phoneValidator(v),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      if (_fulfillment == FulfillmentType.delivery)
                         Row(
                           children: [
                             Expanded(
@@ -473,13 +443,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                             ),
                           ],
                         ),
-                      ] else ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          'Pickup at the seller location shown on the product.',
-                          style: TextStyle(color: Colors.grey.shade700),
-                        ),
-                      ],
                     ],
                   ),
                 ),

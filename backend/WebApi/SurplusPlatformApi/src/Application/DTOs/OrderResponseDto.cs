@@ -8,6 +8,11 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public Guid Id { get; set; }
         public Guid BuyerUserId { get; set; }
         public string BuyerName { get; set; } = string.Empty;
+        public string? BuyerPhone { get; set; }
+        public string? BuyerAddressLine1 { get; set; }
+        public string? BuyerCity { get; set; }
+        public string? BuyerCountry { get; set; }
+        public string? BuyerPostalCode { get; set; }
 
         public Guid SellerStoreId { get; set; }
         public string SellerStoreName { get; set; } = string.Empty;

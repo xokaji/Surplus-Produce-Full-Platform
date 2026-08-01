@@ -44,7 +44,10 @@ class SellerDashboardRepository {
     dev.log('📦 createProduct payload: $payload', name: 'SellerRepo');
     try {
       final response = await _dio.post('/produce', data: payload);
-      dev.log('✅ createProduct success: ${response.statusCode}', name: 'SellerRepo');
+      dev.log(
+        '✅ createProduct success: ${response.statusCode}',
+        name: 'SellerRepo',
+      );
     } on DioException catch (e) {
       dev.log(
         '❌ createProduct FAILED\n'
@@ -497,8 +500,9 @@ class SellerDashboardRepository {
   String _toStockTarget({required String outlook, required double stock}) {
     final level = outlook.toLowerCase();
     if (level == 'high') return '${(stock + 8).round()} units target';
-    if (level == 'low')
+    if (level == 'low') {
       return '${(stock * 0.7).round().clamp(1, 9999)} units target';
+    }
     return '${stock.round()} units target';
   }
 
@@ -578,10 +582,19 @@ class SellerDashboardRepository {
 
     final items = _first(row, const ['items']);
     int itemCount = 0;
+    final parsedItems = <SellerOrderItem>[];
     if (items is List) {
       for (final it in items) {
         if (it is Map) {
-          itemCount += _int(it['quantity']);
+          final quantity = _int(it['quantity']);
+          itemCount += quantity;
+          final title = (it['title'] ?? it['name'] ?? 'Item').toString().trim();
+          parsedItems.add(
+            SellerOrderItem(
+              title: title.isEmpty ? 'Item' : title,
+              quantity: quantity,
+            ),
+          );
         }
       }
     }
@@ -590,11 +603,38 @@ class SellerDashboardRepository {
       id: id,
       buyerName: buyerName,
       itemCount: itemCount,
+      items: parsedItems,
       totalAmount: totalAmount,
       createdAt: createdAt,
       status: status,
       fulfillmentType: fulfillment,
       deliveryStatus: deliveryStatus,
+      buyerPhone:
+          (_first(row, const ['buyerPhone']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['buyerPhone']) ?? '').toString(),
+      buyerAddressLine1:
+          (_first(row, const ['buyerAddressLine1']) ?? '')
+              .toString()
+              .trim()
+              .isEmpty
+          ? null
+          : (_first(row, const ['buyerAddressLine1']) ?? '').toString(),
+      buyerCity:
+          (_first(row, const ['buyerCity']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['buyerCity']) ?? '').toString(),
+      buyerCountry:
+          (_first(row, const ['buyerCountry']) ?? '').toString().trim().isEmpty
+          ? null
+          : (_first(row, const ['buyerCountry']) ?? '').toString(),
+      buyerPostalCode:
+          (_first(row, const ['buyerPostalCode']) ?? '')
+              .toString()
+              .trim()
+              .isEmpty
+          ? null
+          : (_first(row, const ['buyerPostalCode']) ?? '').toString(),
       contactPhone:
           (_first(row, const ['contactPhone']) ?? '').toString().trim().isEmpty
           ? null
