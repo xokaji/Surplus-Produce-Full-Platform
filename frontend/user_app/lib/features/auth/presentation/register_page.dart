@@ -218,11 +218,13 @@ class _RegisterPageState extends State<RegisterPage> {
 
   Future<void> _register() async {
     FocusScope.of(context).unfocus();
-    _nameTouched = true;
-    _phoneTouched = true;
-    _emailTouched = true;
-    _passwordTouched = true;
-    _confirmPasswordTouched = true;
+    setState(() {
+      _nameTouched = true;
+      _phoneTouched = true;
+      _emailTouched = true;
+      _passwordTouched = true;
+      _confirmPasswordTouched = true;
+    });
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
@@ -253,7 +255,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   size: 18,
                 ),
                 SizedBox(width: 8),
-                Expanded(
+                Flexible(
                   child: Text(
                     'Registration completed successfully.',
                     style: TextStyle(color: Colors.white),
@@ -287,7 +289,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   size: 18,
                 ),
                 const SizedBox(width: 8),
-                Expanded(
+                Flexible(
                   child: Text(
                     errorMessage,
                     style: const TextStyle(color: Colors.white),

@@ -37,26 +37,55 @@ class AuthRepository {
     required String email,
     required String password,
   }) async {
-    final credential = await _firebaseAuth.createUserWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
+    UserCredential credential;
+    try {
+      credential = await _firebaseAuth.createUserWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+    } on FirebaseAuthException {
+      rethrow; // Let the UI handle Firebase-specific errors
+    }
 
     final user = credential.user;
     if (user == null) {
       throw Exception('Firebase user creation failed.');
     }
 
-    final token = await user.getIdToken(true);
+    // Force-refresh the token so the email claim is populated on Web
+    String? token;
+    try {
+      token = await user.getIdToken(true);
+    } catch (e) {
+      // If token fetch fails, delete the newly created Firebase account
+      // to avoid half-registered state
+      await user.delete();
+      throw Exception('Could not get authentication token. Please try again.');
+    }
+    if (token == null || token.isEmpty) {
+      await user.delete();
+      throw Exception('Could not get authentication token. Please try again.');
+    }
 
-    await _dio.post(
-      '/users/register',
-      data: {
-        'name': name,
-        'phone': phone,
-        'country': 'Sri Lanka',
-      },
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
-    );
+    try {
+      await _dio.post(
+        '/users/register',
+        data: {
+          'name': name,
+          'phone': phone,
+          'country': 'Sri Lanka',
+        },
+        options: Options(headers: {'Authorization': 'Bearer $token'}),
+      );
+    } catch (e) {
+      // Backend registration failed — roll back by deleting the Firebase account
+      // so the user is not left in a broken half-registered state
+      try {
+        await user.delete();
+      } catch (_) {
+        // Best-effort rollback; ignore if delete fails
+      }
+      rethrow;
+    }
   }
 }

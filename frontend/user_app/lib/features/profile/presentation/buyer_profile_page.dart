@@ -1,5 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
@@ -43,7 +44,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     'Trincomalee',
     'Vavuniya',
   ];
-  static final RegExp _postalRegex = RegExp(r'^\d{5}$');
+
   static final RegExp _slPhoneRegex = RegExp(r'^(?:\+94|0)\d{9}$');
 
   final _userRepository = UserRepository();
@@ -55,8 +56,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
   final _phoneController = TextEditingController();
   final _addressLine1Controller = TextEditingController();
   final _cityController = TextEditingController();
-  final _postalCodeController = TextEditingController();
   final _photoUrlController = TextEditingController();
+
+  // Track selected district separately to avoid DropdownButtonFormField value mismatch
+  String? _selectedDistrict;
 
   DateTime? _memberSince;
   bool _loading = true;
@@ -82,11 +85,16 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         'addressLine1',
         'address',
       ]);
+
       final currentCity = _value(profile, const ['city']);
-      _cityController.text = _districts.contains(currentCity)
-          ? currentCity
-          : '';
-      _postalCodeController.text = _value(profile, const ['postalCode']);
+      if (_districts.contains(currentCity)) {
+        _selectedDistrict = currentCity;
+        _cityController.text = currentCity;
+      } else {
+        _selectedDistrict = null;
+        _cityController.text = '';
+      }
+
       _photoUrlController.text = _value(profile, const [
         'photoUrl',
         'profileImageUrl',
@@ -104,6 +112,17 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
           return;
         }
 
+        if (status == 404) {
+          // New user – show empty form
+          try {
+            final me = await _userRepository.getCurrentUser();
+            _nameController.text = _value(me, const ['name', 'displayName', 'fullName']);
+            _emailController.text = _value(me, const ['email']);
+          } catch (_) {}
+          if (mounted) setState(() => _loading = false);
+          return;
+        }
+
         if (status == 403) {
           try {
             final me = await _userRepository.getCurrentUser();
@@ -111,9 +130,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
               context.go('/register');
               return;
             }
-          } catch (_) {
-            // Fall through to show the server-provided message.
-          }
+          } catch (_) {}
         }
 
         final data = e.response?.data;
@@ -123,9 +140,9 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
           message = 'Failed to load buyer profile ($status).';
         }
       }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(message)));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -163,7 +180,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         addressLine1: _addressLine1Controller.text.trim(),
         city: _cityController.text.trim(),
         country: 'Sri Lanka',
-        postalCode: _postalCodeController.text.trim(),
+        postalCode: '00000', // not shown in UI, using default
         profileImageUrl: _photoUrlController.text.trim().isEmpty
             ? null
             : _photoUrlController.text.trim(),
@@ -183,7 +200,14 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     }
   }
 
-  Future<ImageSource?> _askImageSource() async {
+  /// On Web, camera is not available – only gallery.
+  /// On mobile, show both options.
+  Future<ImageSource?> _pickImageSource() async {
+    if (kIsWeb) {
+      // On web, skip the sheet and go straight to gallery
+      return ImageSource.gallery;
+    }
+
     return showModalBottomSheet<ImageSource>(
       context: context,
       showDragHandle: true,
@@ -211,14 +235,24 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
 
   Future<void> _pickAndUploadProfilePhoto() async {
     if (_uploadingPhoto || _isSaving) return;
-    final source = await _askImageSource();
+    final source = await _pickImageSource();
     if (source == null) return;
 
-    final picked = await _imagePicker.pickImage(
-      source: source,
-      imageQuality: 85,
-      maxWidth: 1800,
-    );
+    XFile? picked;
+    try {
+      picked = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1800,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not pick image: $e')),
+      );
+      return;
+    }
+
     if (picked == null) return;
 
     setState(() => _uploadingPhoto = true);
@@ -234,8 +268,23 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       );
     } catch (e) {
       if (!mounted) return;
+      String msg = 'Profile image upload failed.';
+      if (e is DioException) {
+        if (e.response != null) {
+          final data = e.response!.data;
+          if (data is Map && data['message'] != null) {
+            msg = data['message'].toString();
+          } else {
+            msg = 'Upload failed (${e.response!.statusCode}).';
+          }
+        } else {
+          // Network-level error (e.g. CORS on web / no connection)
+          msg = 'Upload failed: could not reach the server. '
+              'Make sure the backend is running and accessible.';
+        }
+      }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Profile image upload failed: $e')),
+        SnackBar(content: Text(msg)),
       );
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
@@ -249,7 +298,6 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     _phoneController.dispose();
     _addressLine1Controller.dispose();
     _cityController.dispose();
-    _postalCodeController.dispose();
     _photoUrlController.dispose();
     super.dispose();
   }
@@ -419,9 +467,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        initialValue: _cityController.text.trim().isEmpty
-                            ? null
-                            : _cityController.text.trim(),
+                        value: _selectedDistrict,
                         decoration: InputDecoration(
                           labelText: 'District',
                           prefixIcon: const Icon(Icons.location_city_outlined),
@@ -438,7 +484,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                             )
                             .toList(),
                         onChanged: (value) {
-                          _cityController.text = (value ?? '').trim();
+                          setState(() {
+                            _selectedDistrict = value;
+                            _cityController.text = value ?? '';
+                          });
                         },
                         validator: (value) =>
                             (value == null || value.trim().isEmpty)
@@ -456,20 +505,6 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      _field(
-                        _postalCodeController,
-                        'Postal Code',
-                        Icons.local_post_office_outlined,
-                        validator: (value) {
-                          final text = (value ?? '').trim();
-                          if (text.isEmpty) return 'Postal code is required';
-                          if (!_postalRegex.hasMatch(text)) {
-                            return 'Postal code must be 5 digits';
-                          }
-                          return null;
-                        },
                       ),
                     ],
                   ),

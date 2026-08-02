@@ -14,7 +14,7 @@ class DioClient {
     if (kIsWeb) {
       final host = Uri.base.host;
       if (host.isNotEmpty) {
-        return "http://$host:5400/api";
+        return "http://$host:5200/api";
       }
     }
 

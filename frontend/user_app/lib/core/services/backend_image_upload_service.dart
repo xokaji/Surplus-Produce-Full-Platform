@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../network/dio_client.dart';
@@ -23,9 +24,16 @@ class BackendImageUploadService {
     required String purpose,
   }) async {
     final bytes = await file.readAsBytes();
+    final filename = file.name.isEmpty ? 'upload.jpg' : file.name;
+    final ext = filename.split('.').last.toLowerCase();
+    String mimeType = 'image/jpeg';
+    if (ext == 'png') mimeType = 'image/png';
+    if (ext == 'webp') mimeType = 'image/webp';
+
     final multipart = MultipartFile.fromBytes(
       bytes,
-      filename: file.name.isEmpty ? 'upload' : file.name,
+      filename: filename,
+      contentType: MediaType.parse(mimeType),
     );
 
     final response = await _dio.post(
