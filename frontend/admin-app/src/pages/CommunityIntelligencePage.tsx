@@ -143,22 +143,38 @@ function SummaryCards({
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Areas" value={totalAreas} prefix={<TeamOutlined />} />
+            <Statistic
+              title="Areas"
+              value={totalAreas}
+              prefix={<TeamOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Total Orders" value={totalOrders} prefix={<ShoppingCartOutlined />} />
+            <Statistic
+              title="Total Orders"
+              value={totalOrders}
+              prefix={<ShoppingCartOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Total Buyers" value={totalBuyers} prefix={<TeamOutlined />} />
+            <Statistic
+              title="Total Buyers"
+              value={totalBuyers}
+              prefix={<TeamOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Seller Stores" value={totalStores} prefix={<ShopOutlined />} />
+            <Statistic
+              title="Seller Stores"
+              value={totalStores}
+              prefix={<ShopOutlined />}
+            />
           </Card>
         </Col>
       </Row>
@@ -176,7 +192,11 @@ function SummaryCards({
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Seller Stores" value={totalStores} prefix={<ShopOutlined />} />
+            <Statistic
+              title="Seller Stores"
+              value={totalStores}
+              prefix={<ShopOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={6}>
@@ -186,7 +206,11 @@ function SummaryCards({
         </Col>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Total Orders" value={totalOrders} prefix={<ShoppingCartOutlined />} />
+            <Statistic
+              title="Total Orders"
+              value={totalOrders}
+              prefix={<ShoppingCartOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={6}>
@@ -209,7 +233,8 @@ function SummaryCards({
     const totalDelivered = delivery.reduce((s, r) => s + r.deliveredOrders, 0);
     const avgDist =
       delivery.length > 0
-        ? delivery.reduce((s, r) => s + r.averageDistanceKm, 0) / delivery.length
+        ? delivery.reduce((s, r) => s + r.averageDistanceKm, 0) /
+          delivery.length
         : 0;
     const totalFees = delivery.reduce((s, r) => s + r.deliveryFees, 0);
 
@@ -217,7 +242,11 @@ function SummaryCards({
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} sm={6}>
           <Card loading={loading}>
-            <Statistic title="Delivery Orders" value={totalDelivery} prefix={<CarOutlined />} />
+            <Statistic
+              title="Delivery Orders"
+              value={totalDelivery}
+              prefix={<CarOutlined />}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={6}>
@@ -264,12 +293,19 @@ function SummaryCards({
         </Col>
         <Col xs={24} sm={8}>
           <Card loading={loading}>
-            <Statistic title="Total Shortage" value={Number(totalShortage).toFixed(1)} />
+            <Statistic
+              title="Total Shortage"
+              value={Number(totalShortage).toFixed(1)}
+            />
           </Card>
         </Col>
         <Col xs={24} sm={8}>
           <Card loading={loading}>
-            <Statistic title="Affected Buyers" value={totalAffected} prefix={<TeamOutlined />} />
+            <Statistic
+              title="Affected Buyers"
+              value={totalAffected}
+              prefix={<TeamOutlined />}
+            />
           </Card>
         </Col>
       </Row>
@@ -564,7 +600,13 @@ function CommunityTable({
       }
     >
       <Table<any>
-          rowKey={(row) => row.produceId ?? row.storeId ?? `${Object.values(row as object).slice(0, 2).join("-")}`}
+        rowKey={(row) =>
+          row.produceId ??
+          row.storeId ??
+          `${Object.values(row as object)
+            .slice(0, 2)
+            .join("-")}`
+        }
         dataSource={result}
         loading={loading}
         columns={columns}
