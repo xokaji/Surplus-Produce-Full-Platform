@@ -56,6 +56,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
   final _phoneController = TextEditingController();
   final _addressLine1Controller = TextEditingController();
   final _cityController = TextEditingController();
+  final _postalCodeController = TextEditingController();
   final _photoUrlController = TextEditingController();
 
   // Track selected district separately to avoid DropdownButtonFormField value mismatch
@@ -100,6 +101,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         'profileImageUrl',
         'avatarUrl',
       ]);
+      _postalCodeController.text = _value(profile, const ['postalCode']);
       final createdAt = _value(profile, const ['createdAt']);
       _memberSince = DateTime.tryParse(createdAt);
     } catch (e) {
@@ -116,7 +118,11 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
           // New user – show empty form
           try {
             final me = await _userRepository.getCurrentUser();
-            _nameController.text = _value(me, const ['name', 'displayName', 'fullName']);
+            _nameController.text = _value(me, const [
+              'name',
+              'displayName',
+              'fullName',
+            ]);
             _emailController.text = _value(me, const ['email']);
           } catch (_) {}
           if (mounted) setState(() => _loading = false);
@@ -141,7 +147,9 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         }
       }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(message)));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -180,7 +188,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         addressLine1: _addressLine1Controller.text.trim(),
         city: _cityController.text.trim(),
         country: 'Sri Lanka',
-        postalCode: '00000', // not shown in UI, using default
+        postalCode: _postalCodeController.text.trim(),
         profileImageUrl: _photoUrlController.text.trim().isEmpty
             ? null
             : _photoUrlController.text.trim(),
@@ -247,9 +255,9 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not pick image: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not pick image: $e')));
       return;
     }
 
@@ -279,13 +287,12 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
           }
         } else {
           // Network-level error (e.g. CORS on web / no connection)
-          msg = 'Upload failed: could not reach the server. '
+          msg =
+              'Upload failed: could not reach the server. '
               'Make sure the backend is running and accessible.';
         }
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg)),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);
     }
@@ -298,6 +305,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     _phoneController.dispose();
     _addressLine1Controller.dispose();
     _cityController.dispose();
+    _postalCodeController.dispose();
     _photoUrlController.dispose();
     super.dispose();
   }
@@ -467,7 +475,7 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        value: _selectedDistrict,
+                        initialValue: _selectedDistrict,
                         decoration: InputDecoration(
                           labelText: 'District',
                           prefixIcon: const Icon(Icons.location_city_outlined),
@@ -505,6 +513,19 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                             borderRadius: BorderRadius.circular(12),
                           ),
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      _field(
+                        _postalCodeController,
+                        'Postal Code',
+                        Icons.markunread_mailbox_outlined,
+                        validator: (value) {
+                          final text = (value ?? '').trim();
+                          if (!RegExp(r'^\d{5}$').hasMatch(text)) {
+                            return 'Enter a valid 5-digit postal code';
+                          }
+                          return null;
+                        },
                       ),
                     ],
                   ),

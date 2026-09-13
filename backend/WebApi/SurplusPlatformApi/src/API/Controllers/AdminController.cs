@@ -51,6 +51,13 @@ public class AdminController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [HttpGet("community-analytics")]
+    public async Task<IActionResult> GetCommunityAnalytics([FromQuery] int days = 30)
+    {
+        return Ok(await _adminService.GetCommunityAnalyticsAsync(days));
+    }
+
+    [Authorize(Roles = "Admin")]
     [HttpPut("suspend/{id}")]
     public async Task<IActionResult> Suspend(Guid id)
     {

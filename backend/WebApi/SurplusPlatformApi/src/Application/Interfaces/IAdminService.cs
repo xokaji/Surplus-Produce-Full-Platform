@@ -7,6 +7,7 @@ namespace SurplusPlatformApi.src.Application.Interfaces
     {
         Task SwitchUserModeAsync(string firebaseUid, string mode);
         Task<List<User>> GetAllUsersAsync();
+        Task<AdminCommunityAnalyticsDto> GetCommunityAnalyticsAsync(int days);
         Task SuspendUserAsync(Guid userId);
         Task ActivateUserAsync(Guid userId);
         Task<IReadOnlyList<DriverProfileResponseDto>> GetAllDriversAsync();

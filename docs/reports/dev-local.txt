@@ -27,3 +27,11 @@ flutter run -d R9HR309QD7J --dart-define=API_BASE_URL=http://192.168.1.36:5200/a
  10.143.237.99
 
  dotnet run --launch-profile http
+
+ 192.168.171.99
+  
+  192.168.171.99
+
+  192.168.171.99
+
+  flutter run --dart-define=API_BASE_URL=http://192.168.171.99:5200/api 

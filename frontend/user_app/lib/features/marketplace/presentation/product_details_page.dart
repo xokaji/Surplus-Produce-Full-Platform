@@ -230,7 +230,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(
-        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        leading: AppBackButton(
+          onFallback: () => context.go('/dashboard/buyer'),
+        ),
         title: const Text('Product Details'),
       ),
       bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 0),
@@ -403,7 +405,7 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                         if (product.stockQuantity != null)
                           _detailRow(
                             'Stock',
-                            product.stockQuantity!.toStringAsFixed(0),
+                            '${_formatQuantity(product.stockQuantity!)} ${product.unit}',
                           ),
                         if (product.expiryDate != null)
                           _detailRow(
@@ -483,6 +485,12 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         },
       ),
     );
+  }
+
+  String _formatQuantity(double quantity) {
+    return quantity == quantity.truncateToDouble()
+        ? quantity.toStringAsFixed(0)
+        : quantity.toStringAsFixed(2);
   }
 
   Widget _detailRow(String label, String value) {

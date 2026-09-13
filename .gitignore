@@ -154,3 +154,20 @@ SurplusPlatformApi/uploads/
 *.png
 *.webp
 *.gif
+
+
+# .NET
+**/bin/
+**/obj/
+
+# Temporary build output
+**/temp-build*/
+**/temp-build-*/
+
+# Node
+**/node_modules/
+**/dist/
+
+# Flutter
+**/.dart_tool/
+**/build/

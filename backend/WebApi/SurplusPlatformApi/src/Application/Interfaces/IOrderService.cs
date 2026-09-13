@@ -5,6 +5,7 @@ namespace SurplusPlatformApi.src.Application.Interfaces
     public interface IOrderService
     {
         Task<OrderResponseDto> PlaceOrderFromCartAsync(string firebaseUid, PlaceOrderRequestDto? request);
+        Task<DeliveryFeePreviewDto> PreviewDeliveryFeeAsync(string firebaseUid, double deliveryLat, double deliveryLng);
         Task<IReadOnlyList<OrderResponseDto>> GetMyOrdersAsync(string firebaseUid);
         Task<IReadOnlyList<OrderResponseDto>> GetMyStoreOrdersAsync(string firebaseUid);
         Task<OrderResponseDto> RetryDriverSearchAsync(Guid orderId, string firebaseUid);

@@ -75,6 +75,22 @@ class MarketplaceRepository {
     return '';
   }
 
+  Future<double> previewDeliveryFee({
+    required double deliveryLat,
+    required double deliveryLng,
+  }) async {
+    final response = await _dio.get(
+      '/orders/delivery-fee-preview',
+      queryParameters: {'deliveryLat': deliveryLat, 'deliveryLng': deliveryLng},
+    );
+    if (response.data is Map) {
+      final value = (response.data as Map)['deliveryFee'];
+      if (value is num) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? 0;
+    }
+    throw Exception('Invalid delivery fee response.');
+  }
+
   Future<List<MarketplaceOrder>> getMyOrders() async {
     final response = await _dio.get('/orders/my');
     final rows = _extractList(response.data);

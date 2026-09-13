@@ -38,12 +38,7 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
 
   @override
   Widget build(BuildContext context) {
-    const tabs = [
-      MarketplaceShopTab(),
-      OrdersTab(),
-      CartView(),
-      ProfileTab(),
-    ];
+    const tabs = [MarketplaceShopTab(), OrdersTab(), CartView(), ProfileTab()];
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
@@ -67,7 +62,7 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
             child: AnimatedBuilder(
               animation: MarketplaceStore.instance,
               builder: (context, _) => IconButton(
-                onPressed: () => setState(() => _currentIndex = 3),
+                onPressed: () => setState(() => _currentIndex = 2),
                 icon: Badge.count(
                   count: MarketplaceStore.instance.cartCount,
                   isLabelVisible: MarketplaceStore.instance.cartCount > 0,

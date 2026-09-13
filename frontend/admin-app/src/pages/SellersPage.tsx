@@ -8,75 +8,74 @@ import {
   Space,
   Table,
   Tag,
-  Typography,
   message,
-} from 'antd'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
-import { useAuth } from '../auth/AuthContext'
-import { approveStore, getStores, rejectStore } from '../api/seller'
-import type { SellerStore } from '../api/types'
+} from "antd";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useAuth } from "../auth/AuthContext";
+import { approveStore, getStores, rejectStore } from "../api/seller";
+import type { SellerStore } from "../api/types";
 
 const statusOptions = [
-  { label: 'All', value: 'All' },
-  { label: 'Pending', value: 'Pending' },
-  { label: 'Approved', value: 'Approved' },
-  { label: 'Rejected', value: 'Rejected' },
-]
+  { label: "All", value: "All" },
+  { label: "Pending", value: "Pending" },
+  { label: "Approved", value: "Approved" },
+  { label: "Rejected", value: "Rejected" },
+];
 
 function statusTag(status: number) {
-  if (status === 0) return <Tag color="gold">Pending</Tag>
-  if (status === 1) return <Tag color="green">Approved</Tag>
-  if (status === 2) return <Tag color="red">Rejected</Tag>
-  return <Tag>Unknown</Tag>
+  if (status === 0) return <Tag color="gold">Pending</Tag>;
+  if (status === 1) return <Tag color="green">Approved</Tag>;
+  if (status === 2) return <Tag color="red">Rejected</Tag>;
+  return <Tag>Unknown</Tag>;
 }
 
 function businessTypeLabel(t: number) {
-  if (t === 0) return 'HomeFarmer'
-  if (t === 1) return 'HomeBaker'
-  if (t === 2) return 'DairySupplier'
-  if (t === 3) return 'GroceryReseller'
-  return String(t)
+  if (t === 0) return "HomeFarmer";
+  if (t === 1) return "HomeBaker";
+  if (t === 2) return "DairySupplier";
+  if (t === 3) return "GroceryReseller";
+  return String(t);
 }
 
 export function SellersPage() {
-  const { idToken } = useAuth()
-  if (!idToken) throw new Error('Missing auth token')
-  const qc = useQueryClient()
+  const { idToken } = useAuth();
+  if (!idToken) throw new Error("Missing auth token");
+  const qc = useQueryClient();
 
-  const [status, setStatus] = useState<string>('All')
-  const [selected, setSelected] = useState<SellerStore | null>(null)
+  const [status, setStatus] = useState<string>("All");
+  const [selected, setSelected] = useState<SellerStore | null>(null);
 
   const storesQuery = useQuery({
-    queryKey: ['stores', status],
-    queryFn: () => getStores(idToken, status === 'All' ? undefined : status),
-  })
+    queryKey: ["stores", status],
+    queryFn: () => getStores(idToken, status === "All" ? undefined : status),
+  });
 
   const approveMutation = useMutation({
     mutationFn: (id: string) => approveStore(idToken, id),
     onSuccess: async () => {
-      message.success('Store approved')
-      await qc.invalidateQueries({ queryKey: ['stores'] })
+      message.success("Store approved");
+      await qc.invalidateQueries({ queryKey: ["stores"] });
     },
-  })
+  });
 
   const rejectMutation = useMutation({
     mutationFn: (id: string) => rejectStore(idToken, id),
     onSuccess: async () => {
-      message.success('Store rejected')
-      await qc.invalidateQueries({ queryKey: ['stores'] })
+      message.success("Store rejected");
+      await qc.invalidateQueries({ queryKey: ["stores"] });
     },
-  })
+  });
 
-  const data = useMemo(() => storesQuery.data ?? [], [storesQuery.data])
+  const data = useMemo(() => storesQuery.data ?? [], [storesQuery.data]);
 
   return (
     <div>
       <div
         style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
         }}
       >
         {/* <Typography.Title level={3} style={{ marginTop: 0 }}>
@@ -99,10 +98,10 @@ export function SellersPage() {
           onClick: () => setSelected(s),
         })}
         columns={[
-          { title: 'Store', dataIndex: 'storeName' },
-          { title: 'Owner', dataIndex: 'ownerFullName' },
+          { title: "Store", dataIndex: "storeName" },
+          { title: "Owner", dataIndex: "ownerFullName" },
           {
-            title: 'Profile',
+            title: "Profile",
             render: (_, s) =>
               s.sellerProfileImageUrl ? (
                 <Image
@@ -110,31 +109,31 @@ export function SellersPage() {
                   height={40}
                   src={s.sellerProfileImageUrl}
                   alt="Seller"
-                  style={{ borderRadius: 20, objectFit: 'cover' }}
+                  style={{ borderRadius: 20, objectFit: "cover" }}
                 />
               ) : (
                 <Tag>None</Tag>
               ),
           },
-          { title: 'Email', dataIndex: 'email' },
-          { title: 'Phone', dataIndex: 'phoneNumber' },
-          { title: 'City', dataIndex: 'city' },
-          { title: 'District', dataIndex: 'district' },
+          { title: "Email", dataIndex: "email" },
+          { title: "Phone", dataIndex: "phoneNumber" },
+          { title: "City", dataIndex: "city" },
+          { title: "District", dataIndex: "district" },
           {
-            title: 'Business',
-            dataIndex: 'businessType',
+            title: "Business",
+            dataIndex: "businessType",
             render: (v) => businessTypeLabel(v),
           },
-          { title: 'Status', dataIndex: 'status', render: (v) => statusTag(v) },
+          { title: "Status", dataIndex: "status", render: (v) => statusTag(v) },
           {
-            title: 'Created',
-            dataIndex: 'createdAt',
+            title: "Created",
+            dataIndex: "createdAt",
             render: (v) => new Date(v).toLocaleString(),
           },
           {
-            title: 'Actions',
+            title: "Actions",
             render: (_, s) => (
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: "flex", gap: 8 }}>
                 <Popconfirm
                   title="Approve this store?"
                   onConfirm={() => approveMutation.mutate(s.id)}
@@ -144,7 +143,7 @@ export function SellersPage() {
                     disabled={s.status === 1}
                     loading={approveMutation.isPending}
                     onClick={(e) => {
-                      e.stopPropagation()
+                      e.stopPropagation();
                     }}
                   >
                     Approve
@@ -161,7 +160,7 @@ export function SellersPage() {
                     disabled={s.status === 2}
                     loading={rejectMutation.isPending}
                     onClick={(e) => {
-                      e.stopPropagation()
+                      e.stopPropagation();
                     }}
                   >
                     Reject
@@ -211,7 +210,7 @@ export function SellersPage() {
         }
       >
         {selected ? (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
+          <Space direction="vertical" size={16} style={{ width: "100%" }}>
             <Descriptions bordered size="small" column={1}>
               <Descriptions.Item label="ID">{selected.id}</Descriptions.Item>
               <Descriptions.Item label="Status">
@@ -224,32 +223,48 @@ export function SellersPage() {
                 {selected.storeDescription}
               </Descriptions.Item>
 
-              <Descriptions.Item label="Owner">{selected.ownerFullName}</Descriptions.Item>
-              <Descriptions.Item label="Seller profile image URL">
-                {selected.sellerProfileImageUrl ?? '-'}
+              <Descriptions.Item label="Owner">
+                {selected.ownerFullName}
               </Descriptions.Item>
-              <Descriptions.Item label="Email">{selected.email}</Descriptions.Item>
-              <Descriptions.Item label="Phone">{selected.phoneNumber}</Descriptions.Item>
+              <Descriptions.Item label="Seller profile image URL">
+                {selected.sellerProfileImageUrl ?? "-"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Email">
+                {selected.email}
+              </Descriptions.Item>
+              <Descriptions.Item label="Phone">
+                {selected.phoneNumber}
+              </Descriptions.Item>
 
               <Descriptions.Item label="Address">
                 {selected.streetAddress}
               </Descriptions.Item>
-              <Descriptions.Item label="City">{selected.city}</Descriptions.Item>
-              <Descriptions.Item label="District">{selected.district}</Descriptions.Item>
-              <Descriptions.Item label="Country">{selected.country}</Descriptions.Item>
+              <Descriptions.Item label="City">
+                {selected.city}
+              </Descriptions.Item>
+              <Descriptions.Item label="District">
+                {selected.district}
+              </Descriptions.Item>
+              <Descriptions.Item label="Country">
+                {selected.country}
+              </Descriptions.Item>
               <Descriptions.Item label="Google maps pin">
-                {selected.googleMapsPin ?? '-'}
+                {selected.googleMapsPin ?? "-"}
               </Descriptions.Item>
 
               <Descriptions.Item label="Business type">
                 {businessTypeLabel(selected.businessType)}
               </Descriptions.Item>
-              <Descriptions.Item label="NIC">{selected.nicNumber ?? '-'}</Descriptions.Item>
+              <Descriptions.Item label="NIC">
+                {selected.nicNumber ?? "-"}
+              </Descriptions.Item>
               <Descriptions.Item label="Business registration">
-                {selected.businessRegistration ?? '-'}
+                {selected.businessRegistration ?? "-"}
               </Descriptions.Item>
               <Descriptions.Item label="Food safety agreement">
-                {selected.foodSafetyAgreementAccepted ? 'Accepted' : 'Not accepted'}
+                {selected.foodSafetyAgreementAccepted
+                  ? "Accepted"
+                  : "Not accepted"}
               </Descriptions.Item>
 
               <Descriptions.Item label="Created">
@@ -289,5 +304,5 @@ export function SellersPage() {
         ) : null}
       </Drawer>
     </div>
-  )
+  );
 }

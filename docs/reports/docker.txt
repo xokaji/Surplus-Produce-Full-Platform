@@ -14,3 +14,7 @@ Admin App    http://localhost:3000
 PostgreSQL   localhost:5433
 
 dotnet run --launch-profile http
+
+192.168.171.99
+
+flutter build apk --dart-define=API_BASE_URL=http://192.168.171.99:5200/api

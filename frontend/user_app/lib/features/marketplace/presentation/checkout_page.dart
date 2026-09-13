@@ -11,11 +11,10 @@ import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/marketplace_store.dart';
 import '../data/marketplace_repository.dart';
+import '../../user/data/user_repository.dart';
 import 'widgets/marketplace_bottom_nav.dart';
 
 enum FulfillmentType { delivery, pickup }
-
-enum PaymentMethod { cash, card }
 
 class CheckoutPage extends StatefulWidget {
   const CheckoutPage({super.key});
@@ -30,20 +29,57 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _repository = MarketplaceRepository();
 
   FulfillmentType _fulfillment = FulfillmentType.delivery;
-  PaymentMethod _payment = PaymentMethod.cash;
 
   final _street = TextEditingController();
   final _phone = TextEditingController();
   double? _deliveryLat;
   double? _deliveryLng;
+  double _deliveryFee = 60;
+  String? _profileCity;
+  bool _loadingProfile = true;
 
   bool _placing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBuyerProfile();
+  }
 
   @override
   void dispose() {
     _street.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadBuyerProfile() async {
+    try {
+      final profile = await UserRepository().getProfile();
+      if (!mounted) return;
+      setState(() {
+        _street.text = (profile['addressLine1'] ?? '').toString();
+        _phone.text = (profile['phone'] ?? profile['phoneNumber'] ?? '')
+            .toString();
+        _profileCity = (profile['city'] ?? '').toString().trim();
+        _loadingProfile = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingProfile = false);
+    }
+  }
+
+  Future<void> _refreshDeliveryFee() async {
+    if (_deliveryLat == null || _deliveryLng == null) return;
+    try {
+      final fee = await _repository.previewDeliveryFee(
+        deliveryLat: _deliveryLat!,
+        deliveryLng: _deliveryLng!,
+      );
+      if (mounted) setState(() => _deliveryFee = fee);
+    } catch (_) {
+      if (mounted) setState(() => _deliveryFee = 60);
+    }
   }
 
   String? _required(String? value, String label) {
@@ -69,13 +105,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
       return;
     }
 
-    if (_payment == PaymentMethod.card) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Card payment is not available yet.')),
-      );
-      return;
-    }
-
     final cartStoreIds = store.cartItems
         .map((item) => item.sellerStoreId?.trim())
         .whereType<String>()
@@ -97,6 +126,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       if (!ok) return;
       if (_deliveryLat == null || _deliveryLng == null) {
         await _captureDeliveryLocation();
+        if (!mounted) return;
       }
       if (_deliveryLat == null || _deliveryLng == null) {
         if (!mounted) return;
@@ -107,6 +137,28 @@ class _CheckoutPageState extends State<CheckoutPage> {
         );
         return;
       }
+      if (_loadingProfile || _profileCity == null || _profileCity!.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please complete your profile city before delivery.'),
+          ),
+        );
+        return;
+      }
+    }
+
+    final unavailable = store.cartItems.where((item) {
+      final stock = item.stockQuantity;
+      return stock != null &&
+          (stock <= 0 || store.cartQuantity(item.id) > stock.floor());
+    }).toList();
+    if (unavailable.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Some cart quantities exceed current stock.'),
+        ),
+      );
+      return;
     }
 
     setState(() => _placing = true);
@@ -116,7 +168,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
         deliveryStreet: _fulfillment == FulfillmentType.delivery
             ? _street.text.trim()
             : null,
-        deliveryCity: null,
+        deliveryCity: _fulfillment == FulfillmentType.delivery
+            ? _profileCity
+            : null,
         contactPhone: _fulfillment == FulfillmentType.delivery
             ? _phone.text.trim()
             : null,
@@ -183,6 +237,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _deliveryLat = position.latitude;
       _deliveryLng = position.longitude;
     });
+    await _refreshDeliveryFee();
   }
 
   String? _errorMessage(Object error) {
@@ -230,9 +285,8 @@ class _CheckoutPageState extends State<CheckoutPage> {
           );
           // Mirrors backend DeliveryFeeConfig (appsettings.json)
           // BaseFee=40, MinimumFee=60, MaximumFee=500, PerKmRate=30
-          const double minimumFee = 60.0;
           final double deliveryFee = _fulfillment == FulfillmentType.delivery
-              ? minimumFee
+              ? _deliveryFee
               : 0.0;
           final double grandTotal = subtotal + deliveryFee;
 
@@ -327,7 +381,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Min. LKR 60 · Final fee based on distance (LKR 30/km)',
+                          'Estimated from your saved delivery location and distance',
                           style: TextStyle(
                             fontSize: 11,
                             color: Color(0xFF94A3B8),
@@ -447,44 +501,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
-                PremiumSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Payment',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 10),
-                      DropdownButtonFormField<PaymentMethod>(
-                        key: ValueKey('${_payment.name}-${_fulfillment.name}'),
-                        initialValue: _payment,
-                        decoration: const InputDecoration(
-                          labelText: 'Payment method',
-                          prefixIcon: Icon(Icons.payments_outlined),
-                        ),
-                        items: [
-                          DropdownMenuItem(
-                            value: PaymentMethod.cash,
-                            child: Text(
-                              _fulfillment == FulfillmentType.delivery
-                                  ? 'Cash on delivery'
-                                  : 'Cash on pickup',
-                            ),
-                          ),
-                          const DropdownMenuItem(
-                            value: PaymentMethod.card,
-                            child: Text('Card (coming soon)'),
-                          ),
-                        ],
-                        onChanged: (v) {
-                          if (v == null) return;
-                          setState(() => _payment = v);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: AppSpacing.lg),
                 PremiumPrimaryButton(
                   label: 'Place Order',

@@ -14,7 +14,9 @@ class CartPage extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(
-        leading: AppBackButton(onFallback: () => context.go('/dashboard/buyer')),
+        leading: AppBackButton(
+          onFallback: () => context.go('/dashboard/buyer'),
+        ),
         title: const Text('My Cart'),
       ),
       bottomNavigationBar: const MarketplaceBottomNav(selectedIndex: 3),
@@ -79,7 +81,11 @@ class CartView extends StatelessWidget {
                         ),
                         Text('$qty'),
                         IconButton(
-                          onPressed: () => store.addToCart(item.id),
+                          onPressed:
+                              item.stockQuantity != null &&
+                                  qty >= item.stockQuantity!.floor()
+                              ? null
+                              : () => store.addToCart(item.id),
                           icon: const Icon(Icons.add_circle_outline),
                         ),
                       ],

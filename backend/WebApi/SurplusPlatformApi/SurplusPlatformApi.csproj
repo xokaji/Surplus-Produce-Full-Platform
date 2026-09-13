@@ -45,4 +45,16 @@
     <Folder Include="src\Shared\" />
   </ItemGroup>
 
+  <!-- Exclude leftover temp-build folders from all MSBuild item groups -->
+  <ItemGroup>
+    <Content Remove="temp-build\**" />
+    <Content Remove="temp-build-*\**" />
+    <None Remove="temp-build\**" />
+    <None Remove="temp-build-*\**" />
+    <Compile Remove="temp-build\**" />
+    <Compile Remove="temp-build-*\**" />
+    <EmbeddedResource Remove="temp-build\**" />
+    <EmbeddedResource Remove="temp-build-*\**" />
+  </ItemGroup>
+
 </Project>

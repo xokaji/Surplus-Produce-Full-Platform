@@ -1604,7 +1604,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           icon: Icons.person_outline,
           title: 'Open Driver Profile',
           subtitle: 'View driver stats and account information',
-          onTap: () => context.push('/driver?tab=profile'),
+          onTap: () => context.push('/profile/driver'),
         ),
         const SizedBox(height: AppSpacing.sm),
         _actionTile(

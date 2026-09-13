@@ -44,6 +44,27 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [HttpGet("delivery-fee-preview")]
+        public async Task<IActionResult> PreviewDeliveryFee([FromQuery] double deliveryLat, [FromQuery] double deliveryLng)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _orderService.PreviewDeliveryFeeAsync(firebaseUid, deliveryLat, deliveryLng));
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         [HttpGet("my")]
         public async Task<IActionResult> GetMyOrders()
         {

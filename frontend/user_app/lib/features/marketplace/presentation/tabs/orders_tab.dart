@@ -346,6 +346,7 @@ class _OrdersTabState extends State<OrdersTab> {
 
   bool _isCompleted(MarketplaceOrderStatus status) {
     return status == MarketplaceOrderStatus.completed ||
+        status == MarketplaceOrderStatus.delivered ||
         status == MarketplaceOrderStatus.pickedUp;
   }
 

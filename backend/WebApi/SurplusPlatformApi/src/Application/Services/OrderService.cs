@@ -197,6 +197,53 @@ namespace SurplusPlatformApi.src.Application.Services
             return MapToDto(saved);
         }
 
+        public async Task<DeliveryFeePreviewDto> PreviewDeliveryFeeAsync(
+            string firebaseUid,
+            double deliveryLat,
+            double deliveryLng)
+        {
+            if (deliveryLat is < -90 or > 90)
+                throw new InvalidOperationException("Delivery latitude must be between -90 and 90.");
+            if (deliveryLng is < -180 or > 180)
+                throw new InvalidOperationException("Delivery longitude must be between -180 and 180.");
+
+            var buyer = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+            var cartItems = await _cartRepository.GetByUserIdAsync(buyer.Id);
+            if (cartItems.Count == 0)
+                throw new InvalidOperationException("Your cart is empty.");
+
+            var produceIds = cartItems.Select(c => c.ProduceId).ToList();
+            var produces = await _produceRepository.GetByIdsWithSellerStoreAsync(produceIds);
+            var produceById = produces.ToDictionary(p => p.Id, p => p);
+            var sellerStoreIds = cartItems
+                .Where(c => produceById.ContainsKey(c.ProduceId))
+                .Select(c => produceById[c.ProduceId].SellerStoreId)
+                .Distinct()
+                .ToList();
+            if (sellerStoreIds.Count != 1)
+                throw new InvalidOperationException("Your cart must contain items from one store.");
+
+            var sellerStore = await _sellerStoreRepository.GetByIdAsync(sellerStoreIds[0])
+                ?? throw new KeyNotFoundException("Seller store not found.");
+            if (!GeoUtils.TryParseLatLng(sellerStore.GoogleMapsPin, out var pickupLat, out var pickupLng))
+                throw new InvalidOperationException("Seller store location is required for delivery orders.");
+
+            var distanceKm = GeoUtils.HaversineDistanceKm(
+                pickupLat,
+                pickupLng,
+                deliveryLat,
+                deliveryLng);
+            if (distanceKm > 5d)
+                throw new InvalidOperationException("Delivery location must be within 5km of the seller store.");
+
+            return new DeliveryFeePreviewDto
+            {
+                DistanceKm = distanceKm,
+                DeliveryFee = CalculateDeliveryFee(distanceKm),
+            };
+        }
+
         public async Task<IReadOnlyList<OrderResponseDto>> GetMyOrdersAsync(string firebaseUid)
         {
             var buyer = await _userRepository.GetByFirebaseUidAsync(firebaseUid);

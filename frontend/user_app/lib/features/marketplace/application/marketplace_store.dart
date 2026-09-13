@@ -29,6 +29,7 @@ class MarketplaceStore extends ChangeNotifier {
   DateTime? _lastLiveRefreshAt;
 
   final Map<String, int> _cartByProductId = {};
+  final Map<String, MarketplaceProduct> _cartProductsById = {};
   final Map<String, Timer> _cartSyncTimersByProductId = {};
 
   List<MarketplaceProduct> get products => _products;
@@ -178,32 +179,34 @@ class MarketplaceStore extends ChangeNotifier {
             distanceFilter: 15,
           );
 
-    _positionStreamSub = Geolocator.getPositionStream(
-      locationSettings: locationSettings,
-    ).listen((position) {
-      final nextLat = position.latitude;
-      final nextLng = position.longitude;
-      final hasMeaningfulChange =
-          _userLat == null ||
-          _userLng == null ||
-          (nextLat - _userLat!).abs() > 0.00005 ||
-          (nextLng - _userLng!).abs() > 0.00005;
+    _positionStreamSub =
+        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
+          (position) {
+            final nextLat = position.latitude;
+            final nextLng = position.longitude;
+            final hasMeaningfulChange =
+                _userLat == null ||
+                _userLng == null ||
+                (nextLat - _userLat!).abs() > 0.00005 ||
+                (nextLng - _userLng!).abs() > 0.00005;
 
-      if (!hasMeaningfulChange) return;
+            if (!hasMeaningfulChange) return;
 
-      _userLat = nextLat;
-      _userLng = nextLng;
-      _isManualLocation = false;
-      notifyListeners();
+            _userLat = nextLat;
+            _userLng = nextLng;
+            _isManualLocation = false;
+            notifyListeners();
 
-      final now = DateTime.now();
-      if (_lastLiveRefreshAt != null &&
-          now.difference(_lastLiveRefreshAt!) < const Duration(seconds: 8)) {
-        return;
-      }
-      _lastLiveRefreshAt = now;
-      unawaited(loadProducts(force: true));
-    });
+            final now = DateTime.now();
+            if (_lastLiveRefreshAt != null &&
+                now.difference(_lastLiveRefreshAt!) <
+                    const Duration(seconds: 8)) {
+              return;
+            }
+            _lastLiveRefreshAt = now;
+            unawaited(loadProducts(force: true));
+          },
+        );
   }
 
   Future<void> _stopLiveLocationStream() async {
@@ -236,6 +239,11 @@ class MarketplaceStore extends ChangeNotifier {
             )
           : await _repository.getProducts();
       _products = next;
+      for (final product in next) {
+        if (_cartByProductId.containsKey(product.id)) {
+          _cartProductsById[product.id] = product;
+        }
+      }
     } catch (e) {
       _errorMessage = 'Failed to load products';
     } finally {
@@ -252,6 +260,9 @@ class MarketplaceStore extends ChangeNotifier {
       _products = next;
     } else {
       _products = [product, ..._products];
+    }
+    if (_cartByProductId.containsKey(product.id)) {
+      _cartProductsById[product.id] = product;
     }
     notifyListeners();
   }
@@ -304,12 +315,21 @@ class MarketplaceStore extends ChangeNotifier {
     int quantity, {
     bool syncToBackend = true,
   }) {
-    final nextQty = quantity < 0 ? 0 : quantity;
+    final product =
+        _cartProductsById[productId] ??
+        _products.where((item) => item.id == productId).firstOrNull;
+    final stockLimit = product?.stockQuantity?.floor();
+    final cappedQuantity = stockLimit == null
+        ? quantity
+        : quantity.clamp(0, stockLimit);
+    final nextQty = cappedQuantity < 0 ? 0 : cappedQuantity;
 
     if (nextQty <= 0) {
       _cartByProductId.remove(productId);
+      _cartProductsById.remove(productId);
     } else {
       _cartByProductId[productId] = nextQty;
+      if (product != null) _cartProductsById[productId] = product;
     }
 
     notifyListeners();
@@ -333,11 +353,19 @@ class MarketplaceStore extends ChangeNotifier {
     }
     _cartSyncTimersByProductId.clear();
     _cartByProductId.clear();
+    _cartProductsById.clear();
     notifyListeners();
   }
 
   List<MarketplaceProduct> get cartItems {
-    return products.where((p) => _cartByProductId.containsKey(p.id)).toList();
+    return _cartByProductId.keys
+        .map(
+          (id) =>
+              _cartProductsById[id] ??
+              products.where((p) => p.id == id).firstOrNull,
+        )
+        .whereType<MarketplaceProduct>()
+        .toList();
   }
 
   @override
