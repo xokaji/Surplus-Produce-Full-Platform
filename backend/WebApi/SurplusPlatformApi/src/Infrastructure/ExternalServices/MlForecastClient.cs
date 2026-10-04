@@ -14,6 +14,9 @@ namespace SurplusPlatformApi.src.Infrastructure.ExternalServices
         public Task<MlDemandPredictResponseDto> PredictDemandAsync(MlDemandPredictRequestDto request)
             => PostAsync<MlDemandPredictRequestDto, MlDemandPredictResponseDto>("/api/v1/demand/predict", request);
 
+        public Task<MlPricePredictResponseDto> PredictPriceAsync(MlPricePredictRequestDto request)
+            => PostAsync<MlPricePredictRequestDto, MlPricePredictResponseDto>("/api/v1/price/predict", request);
+
         public Task<MlSpoilagePredictResponseDto> PredictSpoilageAsync(MlSpoilagePredictRequestDto request)
             => PostAsync<MlSpoilagePredictRequestDto, MlSpoilagePredictResponseDto>("/api/v1/spoilage/predict", request);
 

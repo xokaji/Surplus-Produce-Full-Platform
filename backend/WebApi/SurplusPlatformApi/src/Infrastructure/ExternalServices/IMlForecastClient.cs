@@ -6,6 +6,8 @@ namespace SurplusPlatformApi.src.Infrastructure.ExternalServices
     {
         Task<MlDemandPredictResponseDto> PredictDemandAsync(MlDemandPredictRequestDto request);
 
+        Task<MlPricePredictResponseDto> PredictPriceAsync(MlPricePredictRequestDto request);
+
         Task<MlSpoilagePredictResponseDto> PredictSpoilageAsync(MlSpoilagePredictRequestDto request);
 
         Task<MlSurplusDetectResponseDto> DetectSurplusAsync(MlSurplusDetectRequestDto request);

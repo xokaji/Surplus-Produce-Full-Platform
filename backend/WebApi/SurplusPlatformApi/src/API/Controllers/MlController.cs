@@ -24,6 +24,13 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(result);
         }
 
+        [HttpPost("price/predict")]
+        public async Task<IActionResult> PredictPrice([FromBody] MlPricePredictRequestDto request)
+        {
+            var result = await _mlForecastClient.PredictPriceAsync(request);
+            return Ok(result);
+        }
+
         [HttpPost("spoilage/predict")]
         public async Task<IActionResult> PredictSpoilage([FromBody] MlSpoilagePredictRequestDto request)
         {
