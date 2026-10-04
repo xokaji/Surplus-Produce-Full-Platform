@@ -428,4 +428,16 @@ class SellerDashboardStore extends ChangeNotifier {
       stock: stock,
     );
   }
+
+  Future<SellerPriceRecommendation?> recommendPriceForDraft({
+    required String productName,
+    String? category,
+    double? currentPrice,
+  }) {
+    return _repository.predictPriceForDraft(
+      productName: productName,
+      category: category,
+      currentPrice: currentPrice,
+    );
+  }
 }

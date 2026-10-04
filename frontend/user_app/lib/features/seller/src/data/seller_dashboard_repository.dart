@@ -243,6 +243,50 @@ class SellerDashboardRepository {
     }
   }
 
+  Future<SellerPriceRecommendation?> predictPriceForDraft({
+    required String productName,
+    String? category,
+    double? currentPrice,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'item_name': productName,
+        if (currentPrice != null && currentPrice > 0) 'prev_price': currentPrice,
+        'month': DateTime.now().month,
+        'day_of_week': DateTime.now().weekday - 1,
+      };
+
+      final response = await _dio.post('/ml/price/predict', data: payload);
+      final map = _extractMap(response.data);
+      if (map.isEmpty) return null;
+
+      final range = _extractMap(map['recommended_price_range']);
+      final bench = _extractMap(map['reference_benchmark']);
+
+      return SellerPriceRecommendation(
+        item: (map['item'] ?? productName).toString(),
+        category: (map['category'] ?? category ?? '').toString(),
+        unit: (map['unit'] ?? 'LKR per kg').toString(),
+        predictedPriceLkr:
+            (map['predicted_price_lkr'] as num?)?.toDouble() ?? 0.0,
+        minPriceLkr: (range['min_lkr'] as num?)?.toDouble() ?? 0.0,
+        maxPriceLkr: (range['max_lkr'] as num?)?.toDouble() ?? 0.0,
+        latestObservedPriceLkr:
+            (bench['latest_observed_price_lkr'] as num?)?.toDouble() ?? 0.0,
+        rollingAvg7dLkr:
+            (bench['rolling_avg_7d_lkr'] as num?)?.toDouble() ?? 0.0,
+        rollingAvg30dLkr:
+            (bench['rolling_avg_30d_lkr'] as num?)?.toDouble() ?? 0.0,
+        priceTrendPct: (bench['price_trend_pct'] as num?)?.toDouble() ?? 0.0,
+        lastReportedDate: (bench['last_reported_date'] ?? '').toString(),
+        season: (map['season'] ?? '').toString(),
+        modelName: (map['model_name'] ?? '').toString(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   SellerDashboardStats computeStats({
     required List<SellerProduct> products,
     required List<SellerOrder> orders,

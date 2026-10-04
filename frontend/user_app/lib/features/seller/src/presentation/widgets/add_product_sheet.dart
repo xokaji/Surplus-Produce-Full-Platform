@@ -14,6 +14,7 @@ class AddProductSheet extends StatefulWidget {
     required this.onSubmit,
     required this.catalogItems,
     this.onDemandPreview,
+    this.onPriceRecommend,
   });
 
   final Future<bool> Function(Map<String, dynamic> payload) onSubmit;
@@ -23,8 +24,12 @@ class AddProductSheet extends StatefulWidget {
     required String category,
     required double price,
     required double stock,
-  })?
-  onDemandPreview;
+  })? onDemandPreview;
+  final Future<SellerPriceRecommendation?> Function({
+    required String productName,
+    required String category,
+    double? currentPrice,
+  })? onPriceRecommend;
 
   @override
   State<AddProductSheet> createState() => _AddProductSheetState();
@@ -55,6 +60,11 @@ class _AddProductSheetState extends State<AddProductSheet> {
   double _suggestedPrice = 0;
   double _marketMin = 0;
   double _marketMax = 0;
+  double _benchmarkPrice = 0;
+  double _trendPct = 0;
+  String _priceUnit = 'kg';
+  String _season = 'Maha';
+  String _modelName = 'ML Price Model';
   String _confidence = 'High';
   SellerDemandSuggestion? _demandSuggestion;
   bool _submitting = false;
@@ -404,34 +414,80 @@ class _AddProductSheetState extends State<AddProductSheet> {
     }
   }
 
-  Future<void> _optimizePriceWithMockAi() async {
+  Future<void> _optimizePriceWithAi() async {
     if (_optimizingPrice || _submitting) return;
-    final basePrice = double.tryParse(_price.text.trim());
-    if (basePrice == null || basePrice <= 0) {
+
+    final productName = _title.text.trim();
+    if (productName.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Enter a valid price first')),
+        const SnackBar(
+          content: Text(
+            'Please select or enter a produce name first (e.g. Tomato, Carrot)',
+          ),
+        ),
       );
       return;
     }
 
+    final categoryLabel = _category == 1 ? 'Fruits' : 'Vegetables';
+    final currentPrice = double.tryParse(_price.text.trim());
+
     setState(() => _optimizingPrice = true);
-    await Future<void>.delayed(const Duration(milliseconds: 900));
 
-    final stock = double.tryParse(_stock.text.trim()) ?? 0;
-    final suggested = (basePrice * 0.84);
-    final low = (basePrice * 0.76);
-    final high = (basePrice * 0.92);
+    try {
+      SellerPriceRecommendation? rec;
+      if (widget.onPriceRecommend != null) {
+        rec = await widget.onPriceRecommend!(
+          productName: productName,
+          category: categoryLabel,
+          currentPrice: currentPrice,
+        );
+      }
 
-    if (!mounted) return;
-    setState(() {
-      _suggestedPrice = double.parse(suggested.toStringAsFixed(2));
-      _marketMin = double.parse(low.toStringAsFixed(2));
-      _marketMax = double.parse(high.toStringAsFixed(2));
-      _confidence = stock <= 20 ? 'High' : 'Medium';
-      _showAiSuggestion = false;
-      _optimizingPrice = false;
-    });
+      if (!mounted) return;
 
+      if (rec != null && rec.predictedPriceLkr > 0) {
+        _suggestedPrice = rec.predictedPriceLkr;
+        _marketMin = rec.minPriceLkr;
+        _marketMax = rec.maxPriceLkr;
+        _benchmarkPrice = rec.latestObservedPriceLkr;
+        _trendPct = rec.priceTrendPct;
+        _priceUnit = rec.unit;
+        _season = rec.season;
+        _modelName = rec.modelName;
+        _confidence = 'High';
+      } else {
+        // Fallback calculation if offline or server unreachable
+        final base =
+            (currentPrice != null && currentPrice > 0) ? currentPrice : 150.0;
+        _suggestedPrice = double.parse((base * 0.88).toStringAsFixed(2));
+        _marketMin = double.parse((base * 0.78).toStringAsFixed(2));
+        _marketMax = double.parse((base * 0.95).toStringAsFixed(2));
+        _benchmarkPrice = base;
+        _trendPct = 0.0;
+        _priceUnit = 'LKR per kg';
+        _season = 'Maha';
+        _modelName = 'HARTI Baseline';
+        _confidence = 'Medium';
+      }
+
+      setState(() {
+        _showAiSuggestion = false;
+        _optimizingPrice = false;
+      });
+
+      _showPriceRecommendationModal();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _optimizingPrice = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Price recommendation failed: ')),
+        );
+      }
+    }
+  }
+
+  void _showPriceRecommendationModal() {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -456,30 +512,46 @@ class _AddProductSheetState extends State<AddProductSheet> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Row(
               children: [
                 Container(
                   padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFE8F5E9),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
-                    Icons.analytics_outlined,
-                    color: Colors.blue,
+                    Icons.auto_graph_rounded,
+                    color: Color(0xFF2E7D32),
+                    size: 24,
                   ),
                 ),
-                const SizedBox(width: 16),
-                const Expanded(
-                  child: Text(
-                    'Price Optimization',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'AI Price Recommendation',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      Text(
+                        '$_modelName • HARTI Peliyagoda Wholesale Market',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 20),
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -492,99 +564,200 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Suggested Price',
-                        style: TextStyle(color: Colors.black54, fontSize: 16),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Recommended Price',
+                            style: TextStyle(
+                              color: Colors.black54,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            _priceUnit,
+                            style: const TextStyle(
+                              color: Colors.black45,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ),
                       Text(
-                        'Rs $_suggestedPrice',
+                        'Rs ${_suggestedPrice.toStringAsFixed(2)}',
                         style: const TextStyle(
-                          fontSize: 20,
+                          fontSize: 22,
                           fontWeight: FontWeight.bold,
-                          color: Colors.blue,
+                          color: Color(0xFF16A34A),
                         ),
                       ),
                     ],
                   ),
-                  const Divider(height: 32),
+                  const Divider(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Market Range'),
+                      const Text(
+                        'Recommended Range',
+                        style: TextStyle(fontSize: 13, color: Colors.black87),
+                      ),
                       Text(
-                        'Rs $_marketMin - Rs $_marketMax',
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                        'Rs ${_marketMin.toStringAsFixed(2)} - Rs ${_marketMax.toStringAsFixed(2)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  if (_benchmarkPrice > 0) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Market Benchmark (HARTI)',
+                          style: TextStyle(fontSize: 13, color: Colors.black87),
+                        ),
+                        Text(
+                          'Rs ${_suggestedPrice.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('Confidence Level'),
+                      const Text(
+                        '7-Day Market Trend',
+                        style: TextStyle(fontSize: 13, color: Colors.black87),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8,
-                          vertical: 4,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: _confidence == 'High'
+                          color: _trendPct >= 0
                               ? Colors.green.shade50
-                              : Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(8),
+                              : Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(6),
                         ),
-                        child: Text(
-                          _confidence,
-                          style: TextStyle(
-                            color: _confidence == 'High'
-                                ? Colors.green.shade700
-                                : Colors.orange.shade700,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _trendPct >= 0
+                                  ? Icons.trending_up
+                                  : Icons.trending_down,
+                              size: 14,
+                              color: _trendPct >= 0
+                                  ? Colors.green.shade700
+                                  : Colors.red.shade700,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '%',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _trendPct >= 0
+                                    ? Colors.green.shade700
+                                    : Colors.red.shade700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
+                  if (_season.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Harvest Season',
+                          style: TextStyle(fontSize: 13, color: Colors.black87),
+                        ),
+                        Text(
+                          '$_season Season',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.blue.shade700,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (_confidence.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Model Confidence',
+                          style: TextStyle(fontSize: 13, color: Colors.black87),
+                        ),
+                        Text(
+                          _confidence,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.green.shade700,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: 24),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
                     onPressed: () => Navigator.of(context).pop(),
                     style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: const Text('Cancel', style: TextStyle(fontSize: 16)),
+                    child: const Text('Cancel', style: TextStyle(fontSize: 15)),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
-                  child: FilledButton(
+                  child: FilledButton.icon(
                     onPressed: () {
                       Navigator.of(context).pop();
                       _acceptSuggestion();
                     },
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text(
+                      'Apply Price',
+                      style: TextStyle(fontSize: 15),
+                    ),
                     style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      backgroundColor: const Color(0xFF16A34A),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
-                    ),
-                    child: const Text(
-                      'Apply Price',
-                      style: TextStyle(fontSize: 16),
                     ),
                   ),
                 ),
               ],
             ),
-            SizedBox(height: MediaQuery.paddingOf(context).bottom),
+            SizedBox(height: MediaQuery.paddingOf(context).bottom + 8),
           ],
         ),
       ),
@@ -1033,7 +1206,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                           suffixIcon: TextButton.icon(
                             onPressed: _optimizingPrice
                                 ? null
-                                : _optimizePriceWithMockAi,
+                                : _optimizePriceWithAi,
                             icon: _optimizingPrice
                                 ? const SizedBox(
                                     height: 14,

@@ -256,3 +256,35 @@ class SellerProduceCatalogItem {
   final String categoryLabel;
   final List<String> subTypes;
 }
+
+class SellerPriceRecommendation {
+  const SellerPriceRecommendation({
+    required this.item,
+    required this.category,
+    required this.unit,
+    required this.predictedPriceLkr,
+    required this.minPriceLkr,
+    required this.maxPriceLkr,
+    required this.latestObservedPriceLkr,
+    required this.rollingAvg7dLkr,
+    required this.rollingAvg30dLkr,
+    required this.priceTrendPct,
+    required this.lastReportedDate,
+    required this.season,
+    required this.modelName,
+  });
+
+  final String item;
+  final String category;
+  final String unit;
+  final double predictedPriceLkr;
+  final double minPriceLkr;
+  final double maxPriceLkr;
+  final double latestObservedPriceLkr;
+  final double rollingAvg7dLkr;
+  final double rollingAvg30dLkr;
+  final double priceTrendPct;
+  final String lastReportedDate;
+  final String season;
+  final String modelName;
+}

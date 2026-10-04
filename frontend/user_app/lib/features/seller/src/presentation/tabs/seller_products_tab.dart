@@ -276,6 +276,17 @@ class SellerProductsTab extends StatelessWidget {
                   stock: stock,
                 );
               },
+              onPriceRecommend: ({
+                required String productName,
+                required String category,
+                double? currentPrice,
+              }) {
+                return store.recommendPriceForDraft(
+                  productName: productName,
+                  category: category,
+                  currentPrice: currentPrice,
+                );
+              },
             ),
           ),
         );
