@@ -5,7 +5,7 @@ Sri Lanka Home Farming Surplus Management — ML API
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from api.routes import demand, spoilage, surplus
+from api.routes import demand, spoilage, surplus, price
 
 app = FastAPI(
     title="🌾 SL Home Farming Surplus — ML API",
@@ -14,6 +14,7 @@ app = FastAPI(
         "surplus management.\n\n"
         "| Route prefix | Component |\n"
         "|---|---|\n"
+        "| `/api/v1/price` | Price Recommendation |\n"
         "| `/api/v1/demand` | Demand Prediction |\n"
         "| `/api/v1/spoilage` | Spoilage Prediction |\n"
         "| `/api/v1/surplus` | Surplus Detection |\n"
@@ -29,6 +30,7 @@ app.add_middleware(
 )
 
 # ── Mount routers ─────────────────────────────────────────────────────────────
+app.include_router(price.router,   prefix="/api/v1/price",    tags=[" Price Recommendation"])
 app.include_router(demand.router,   prefix="/api/v1/demand",   tags=[" Demand Prediction"])
 app.include_router(spoilage.router, prefix="/api/v1/spoilage", tags=[" Spoilage Prediction"])
 app.include_router(surplus.router,  prefix="/api/v1/surplus",  tags=[" Surplus Detection"])
@@ -45,6 +47,7 @@ def root():
         "message": "🌾 SL Home Farming ML API",
         "docs": "/docs",
         "endpoints": {
+            "price":    "/api/v1/price/predict",
             "demand":   "/api/v1/demand/predict",
             "spoilage": "/api/v1/spoilage/predict",
             "surplus":  "/api/v1/surplus/detect",
