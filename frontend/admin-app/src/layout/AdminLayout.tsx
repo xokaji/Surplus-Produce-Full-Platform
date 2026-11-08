@@ -1,538 +1,1097 @@
 import {
-  Layout,
-  Menu,
-  Typography,
-  Avatar,
-  Dropdown,
-  Badge,
-  Input,
-  Space,
-  Tooltip,
-} from "antd";
-import {
-  DashboardOutlined,
-  TeamOutlined,
-  ShopOutlined,
-  CarOutlined,
-  PictureOutlined,
-  LogoutOutlined,
-  MessageOutlined,
+  AlertOutlined,
+  AppstoreOutlined,
   BellOutlined,
-  UserOutlined,
+  BulbFilled,
+  BulbOutlined,
+  CarOutlined,
+  CheckCircleOutlined,
+  DashboardOutlined,
   DownOutlined,
-  EnvironmentOutlined,
-  SearchOutlined,
+  ExclamationCircleOutlined,
   LineChartOutlined,
-} from "@ant-design/icons";
-import { useLocation, useNavigate, Outlet } from "react-router-dom";
-import { useAuth } from "../auth/AuthContext";
-import { useState } from "react";
+  LogoutOutlined,
+  MenuOutlined,
+  MessageOutlined,
+  PictureOutlined,
+  RightOutlined,
+  SearchOutlined,
+  ShopOutlined,
+  ShoppingCartOutlined,
+  StarOutlined,
+  TeamOutlined,
+  UserOutlined,
+} from '@ant-design/icons'
+import { useQuery } from '@tanstack/react-query'
+import {
+  Avatar,
+  Badge,
+  Button,
+  Drawer,
+  Dropdown,
+  Grid,
+  Input,
+  Layout,
+  List,
+  Menu,
+  Modal,
+  Popover,
+  Space,
+  Tag,
+  Tooltip,
+  Typography,
+} from 'antd'
+import type { MenuProps } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { getDashboardSummary } from '../api/admin'
+import { useThemeMode } from '../app/theme'
+import surplifyLogo from '../assets/logo.png'
+import { useAuth } from '../auth/AuthContext'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 
-const { Sider, Content } = Layout;
+const { Sider, Content } = Layout
+const { useBreakpoint } = Grid
 
-/* ── Route → Page title map ──────────────────────────── */
 const PAGE_TITLES: Record<string, string> = {
-  "/": "Dashboard",
-  "/users": "Users",
-  "/sellers": "Seller Stores",
-  "/drivers": "Drivers",
-  "/shop-banners": "Shop Banners",
-  "/support-tickets": "Support Tickets",
-  "/community-intelligence/demand": "Most Demanded Produce",
-  "/community-intelligence/supply-gaps": "Supply Gaps",
-  "/community-intelligence/areas": "Area Activity",
-  "/community-intelligence/sellers": "Seller Activity",
-  "/community-intelligence/delivery": "Delivery Activity",
-};
+  '/': 'Executive Dashboard',
+  '/orders': 'Orders & Disputes Console',
+  '/produce': 'Produce Catalog & Rescue Inventory',
+  '/reviews': 'Ratings & Reviews Moderation',
+  '/sellers': 'Seller Stores & KYC',
+  '/drivers': 'Driver Fleet & KYC',
+  '/users': 'Users & Access Control',
+  '/shop-banners': 'Shop Banners & Promotions',
+  '/support-tickets': 'Support Desk & Triage',
+  '/community-intelligence/demand': 'Community Intelligence - Most Demanded Produce',
+  '/community-intelligence/supply-gaps': 'Community Intelligence - Supply Gaps',
+  '/community-intelligence/areas': 'Community Intelligence - Area Activity',
+  '/community-intelligence/sellers': 'Community Intelligence - Seller Activity',
+  '/community-intelligence/delivery': 'Community Intelligence - Delivery Activity',
+}
+
+type QuickJumpItem = {
+  key: string
+  title: string
+  subtitle: string
+  category: string
+  path: string
+  keywords: string
+}
+
+const QUICK_JUMP_ITEMS: QuickJumpItem[] = [
+  {
+    key: 'dashboard',
+    title: 'Executive Dashboard',
+    subtitle: 'GMV, sustainability impact (kg rescued / CO₂e), trends & inventory health',
+    category: 'Overview',
+    path: '/',
+    keywords: 'home overview metrics kpi revenue gmv co2 rescued chart',
+  },
+  {
+    key: 'orders-all',
+    title: 'Orders & Disputes Console',
+    subtitle: 'Inspect marketplace orders, COD status, delivery tracking & disputes',
+    category: 'Operations',
+    path: '/orders',
+    keywords: 'orders delivery pickup cod checkout transactions',
+  },
+  {
+    key: 'orders-disputed',
+    title: 'Disputed Orders (Requires Admin Review)',
+    subtitle: 'Resolve post-pickup cancellations, re-broadcast driver or refund stock',
+    category: 'Operations',
+    path: '/orders?tab=disputed',
+    keywords: 'dispute review problem issue cancel restock driver',
+  },
+  {
+    key: 'orders-no-driver',
+    title: 'Driver-Unavailable Orders',
+    subtitle: 'Delivery orders where no nearby driver accepted within broadcast window',
+    category: 'Operations',
+    path: '/orders?tab=driver-unavailable',
+    keywords: 'driver unavailable searching broadcast dispatch',
+  },
+  {
+    key: 'produce-catalog',
+    title: 'Produce Catalog & Near-Expiry Deals',
+    subtitle: 'View all published, near-expiry (-20%/-50%), draft, out-of-stock & expired items',
+    category: 'Operations',
+    path: '/produce',
+    keywords: 'produce products listings inventory expiry discount organic vegetables fruits',
+  },
+  {
+    key: 'reviews',
+    title: 'Ratings & Reviews Moderation',
+    subtitle: 'Audit buyer product reviews and remove abusive or invalid ratings',
+    category: 'Operations',
+    path: '/reviews',
+    keywords: 'reviews ratings stars comments moderation feedback',
+  },
+  {
+    key: 'sellers-all',
+    title: 'Seller Stores & KYC Approvals',
+    subtitle: 'Review store applications, business registration & food safety agreements',
+    category: 'Governance & KYC',
+    path: '/sellers',
+    keywords: 'sellers stores farmers shops kyc approve reject',
+  },
+  {
+    key: 'sellers-pending',
+    title: 'Pending Seller Store Applications',
+    subtitle: 'Stores awaiting administrator KYC verification',
+    category: 'Governance & KYC',
+    path: '/sellers?status=Pending',
+    keywords: 'pending sellers stores approval queue',
+  },
+  {
+    key: 'drivers-all',
+    title: 'Driver Fleet & NIC KYC Inspection',
+    subtitle: 'Verify driver NIC front/back scans, vehicle photos, license & status',
+    category: 'Governance & KYC',
+    path: '/drivers',
+    keywords: 'drivers fleet delivery kyc nic license vehicle approve suspend',
+  },
+  {
+    key: 'drivers-pending',
+    title: 'Pending Driver KYC Applications',
+    subtitle: 'Drivers awaiting NIC & license verification',
+    category: 'Governance & KYC',
+    path: '/drivers?status=Pending',
+    keywords: 'pending drivers kyc nic approval',
+  },
+  {
+    key: 'users',
+    title: 'Users & Access Governance',
+    subtitle: 'Manage buyer, seller & driver accounts, profile status and suspensions',
+    category: 'Governance & KYC',
+    path: '/users',
+    keywords: 'users accounts suspend activate buyers',
+  },
+  {
+    key: 'shop-banners',
+    title: 'Shop Banners & Campaigns',
+    subtitle: 'Manage promotional banners displayed on the mobile marketplace home tab',
+    category: 'Engagement & Support',
+    path: '/shop-banners',
+    keywords: 'banners promotions marketing carousel images',
+  },
+  {
+    key: 'support-tickets',
+    title: 'Support Desk & Ticket Triage',
+    subtitle: 'Respond to buyer, seller and driver support tickets & order issues',
+    category: 'Engagement & Support',
+    path: '/support-tickets',
+    keywords: 'support tickets helpdesk issues bugs urgent reply',
+  },
+  {
+    key: 'ci-demand',
+    title: 'Community Intelligence - Most Demanded Produce',
+    subtitle: 'Demand volume, buyer reach and category demand trends',
+    category: 'Overview',
+    path: '/community-intelligence/demand',
+    keywords: 'analytics demand intelligence forecast popular produce',
+  },
+  {
+    key: 'ci-gaps',
+    title: 'Community Intelligence - Supply Gaps & Shortages',
+    subtitle: 'Identify high-demand items with low local supply & production recommendations',
+    category: 'Overview',
+    path: '/community-intelligence/supply-gaps',
+    keywords: 'supply gaps shortage recommendations surplus',
+  },
+  {
+    key: 'ci-areas',
+    title: 'Community Intelligence - Area Activity',
+    subtitle: 'Regional order volume, buyer density and community support priorities',
+    category: 'Overview',
+    path: '/community-intelligence/areas',
+    keywords: 'areas cities districts regional activity',
+  },
+]
 
 function usePageTitle() {
-  const location = useLocation();
-  return PAGE_TITLES[location.pathname] ?? "Dashboard";
+  const location = useLocation()
+  return PAGE_TITLES[location.pathname] ?? 'Executive Dashboard'
 }
 
 function useSelectedKey() {
-  const location = useLocation();
-  if (location.pathname === "/") return "dashboard";
-  if (location.pathname.startsWith("/community-intelligence/")) {
-    return location.pathname.split("/").pop() ?? "community-intelligence";
+  const location = useLocation()
+  if (location.pathname === '/') return 'dashboard'
+  if (location.pathname.startsWith('/community-intelligence/')) {
+    return `ci-${location.pathname.split('/').pop() ?? 'demand'}`
   }
-  const firstPart = location.pathname.split("/").find((p) => p.length > 0);
-  return firstPart ?? "dashboard";
+  const firstPart = location.pathname.split('/').find((p) => p.length > 0)
+  return firstPart ?? 'dashboard'
 }
 
-/* ── Sidebar width constants ─────────────────────────── */
-const SIDER_WIDTH = 220;
-const SIDER_COLLAPSED = 72;
+const SIDER_WIDTH = 248
+const SIDER_COLLAPSED = 76
+
+function NavCountBadge({
+  count,
+  color = '#f59e0b',
+}: {
+  count?: number
+  color?: string
+}) {
+  if (!count || count <= 0) return null
+  return (
+    <Badge
+      count={count}
+      size="small"
+      style={{
+        backgroundColor: color,
+        color: '#fff',
+        fontWeight: 700,
+        boxShadow: 'none',
+      }}
+    />
+  )
+}
 
 export function AdminLayout() {
-  const navigate = useNavigate();
-  const selectedKey = useSelectedKey();
-  const pageTitle = usePageTitle();
-  const { signOut, user } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
-  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const navigate = useNavigate()
+  const location = useLocation()
+  const screens = useBreakpoint()
+  const isDesktop = screens.lg !== false
+  const selectedKey = useSelectedKey()
+  const pageTitle = usePageTitle()
+  const { signOut, user, idToken } = useAuth()
+  const { mode, toggleMode } = useThemeMode()
+
+  const [collapsed, setCollapsed] = useState(false)
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false)
+  const [commandModalOpen, setCommandModalOpen] = useState(false)
+  const [commandQuery, setCommandQuery] = useState('')
+  const [triagePopoverOpen, setTriagePopoverOpen] = useState(false)
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
+
+  // Close mobile drawer on route change
+  useEffect(() => {
+    setMobileDrawerOpen(false)
+  }, [location.pathname, location.search])
+
+  // Global Ctrl+K / Cmd+K shortcut for Quick-Jump Command Search
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setCommandModalOpen((prev) => !prev)
+      }
+    }
+    globalThis.addEventListener('keydown', onKeyDown)
+    return () => globalThis.removeEventListener('keydown', onKeyDown)
+  }, [])
+
+  // Live summary query for sidebar badges & Operations Triage Popover
+  const summaryQuery = useQuery({
+    queryKey: ['dashboard-summary', 30],
+    queryFn: () => getDashboardSummary(idToken!, 30),
+    enabled: Boolean(idToken),
+    refetchInterval: 60_000,
+  })
+
+  const summary = summaryQuery.data
+
+  const orderAttentionCount =
+    (summary?.disputedOrders ?? 0) + (summary?.driverUnavailableOrders ?? 0)
+  const pendingSellersCount = summary?.pendingStores ?? 0
+  const pendingDriversCount = summary?.pendingDrivers ?? 0
+  const openTicketsCount = summary?.openSupportTickets ?? 0
+  const urgentTicketsCount = summary?.urgentSupportTickets ?? 0
+
+  const totalTriageBadgeCount =
+    (summary?.disputedOrders ?? 0) +
+    (summary?.driverUnavailableOrders ?? 0) +
+    pendingSellersCount +
+    pendingDriversCount +
+    urgentTicketsCount
 
   const handleSignOut = async () => {
-    setIsLoggingOut(true);
-    setTimeout(async () => {
-      await signOut();
-      navigate("/login");
-    }, 1500);
-  };
+    setIsLoggingOut(true)
+    try {
+      await signOut()
+      navigate('/login', { replace: true })
+    } finally {
+      setIsLoggingOut(false)
+    }
+  }
 
-  /* ── Avatar dropdown items ───────────────────────── */
-  const avatarMenuItems = [
+  const avatarMenuItems: MenuProps['items'] = [
     {
-      key: "email",
+      key: 'email',
       label: (
-        <div style={{ padding: "4px 0" }}>
-          <Typography.Text style={{ color: "#606C62", fontSize: 12 }}>
-            Signed in as
+        <div style={{ padding: '4px 0' }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Signed in as Administrator
           </Typography.Text>
           <br />
-          <Typography.Text strong style={{ color: "#1C281F", fontSize: 13 }}>
-            {user?.email ?? "Admin"}
+          <Typography.Text strong style={{ fontSize: 13 }}>
+            {user?.email ?? 'Admin'}
           </Typography.Text>
         </div>
       ),
       disabled: true,
     },
-    { type: "divider" as const },
+    { type: 'divider' },
     {
-      key: "logout",
-      icon: <LogoutOutlined style={{ color: "#C0392B" }} />,
-      label: (
-        <Typography.Text style={{ color: "#C0392B" }}>Sign Out</Typography.Text>
-      ),
+      key: 'theme',
+      icon: mode === 'dark' ? <BulbFilled style={{ color: '#fbbf24' }} /> : <BulbOutlined />,
+      label: mode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+      onClick: toggleMode,
+    },
+    { type: 'divider' },
+    {
+      key: 'logout',
+      icon: <LogoutOutlined style={{ color: '#dc2626' }} />,
+      label: <Typography.Text style={{ color: '#dc2626' }}>Sign Out</Typography.Text>,
       onClick: handleSignOut,
     },
-  ];
+  ]
 
-  /* ── Nav items (Reviews removed) ─────────────────── */
-  const menuItems = [
+  const renderMenuLabel = (text: string, badge?: React.ReactNode) => (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        width: '100%',
+        paddingRight: 4,
+      }}
+    >
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{text}</span>
+      {!collapsed && badge}
+    </div>
+  )
+
+  const menuItems: MenuProps['items'] = [
     {
-      key: "dashboard",
-      icon: <DashboardOutlined />,
-      label: "Dashboard",
-      onClick: () => navigate("/"),
-    },
-    {
-      key: "users",
-      icon: <TeamOutlined />,
-      label: "Users",
-      onClick: () => navigate("/users"),
-    },
-    {
-      key: "sellers",
-      icon: <ShopOutlined />,
-      label: "Seller Stores",
-      onClick: () => navigate("/sellers"),
-    },
-    {
-      key: "drivers",
-      icon: <CarOutlined />,
-      label: "Drivers",
-      onClick: () => navigate("/drivers"),
-    },
-    {
-      key: "shop-banners",
-      icon: <PictureOutlined />,
-      label: "Shop Banners",
-      onClick: () => navigate("/shop-banners"),
-    },
-    {
-      key: "support-tickets",
-      icon: <MessageOutlined />,
-      label: "Support Tickets",
-      onClick: () => navigate("/support-tickets"),
-    },
-    {
-      key: "community-intelligence",
-      icon: <LineChartOutlined />,
-      label: "Community",
+      type: 'group',
+      label: collapsed && isDesktop ? null : 'Overview',
       children: [
         {
-          key: "demand",
-          label: "Most Demanded ",
-          onClick: () => navigate("/community-intelligence/demand"),
+          key: 'dashboard',
+          icon: <DashboardOutlined />,
+          label: 'Executive Dashboard',
+          onClick: () => navigate('/'),
         },
         {
-          key: "supply-gaps",
-          label: "Supply Gaps",
-          onClick: () => navigate("/community-intelligence/supply-gaps"),
-        },
-        {
-          key: "areas",
-          label: "Area Activity",
-          onClick: () => navigate("/community-intelligence/areas"),
-        },
-        {
-          key: "sellers",
-          label: "Seller Activity",
-          onClick: () => navigate("/community-intelligence/sellers"),
-        },
-        {
-          key: "delivery",
-          label: "Delivery Activity",
-          onClick: () => navigate("/community-intelligence/delivery"),
+          key: 'community-intelligence',
+          icon: <LineChartOutlined />,
+          label: 'Community & AI Insights',
+          children: [
+            {
+              key: 'ci-demand',
+              label: 'Most Demanded',
+              onClick: () => navigate('/community-intelligence/demand'),
+            },
+            {
+              key: 'ci-supply-gaps',
+              label: 'Supply Gaps',
+              onClick: () => navigate('/community-intelligence/supply-gaps'),
+            },
+            {
+              key: 'ci-areas',
+              label: 'Area Activity',
+              onClick: () => navigate('/community-intelligence/areas'),
+            },
+            {
+              key: 'ci-sellers',
+              label: 'Seller Activity',
+              onClick: () => navigate('/community-intelligence/sellers'),
+            },
+            {
+              key: 'ci-delivery',
+              label: 'Delivery Activity',
+              onClick: () => navigate('/community-intelligence/delivery'),
+            },
+          ],
         },
       ],
     },
-  ];
+    {
+      type: 'group',
+      label: collapsed && isDesktop ? null : 'Marketplace Operations',
+      children: [
+        {
+          key: 'orders',
+          icon: <ShoppingCartOutlined />,
+          label: renderMenuLabel(
+            'Orders & Disputes',
+            <NavCountBadge
+              count={orderAttentionCount}
+              color={(summary?.disputedOrders ?? 0) > 0 ? '#dc2626' : '#f59e0b'}
+            />,
+          ),
+          onClick: () => navigate('/orders'),
+        },
+        {
+          key: 'produce',
+          icon: <AppstoreOutlined />,
+          label: 'Produce Catalog',
+          onClick: () => navigate('/produce'),
+        },
+        {
+          key: 'reviews',
+          icon: <StarOutlined />,
+          label: 'Ratings & Reviews',
+          onClick: () => navigate('/reviews'),
+        },
+      ],
+    },
+    {
+      type: 'group',
+      label: collapsed && isDesktop ? null : 'Governance & KYC',
+      children: [
+        {
+          key: 'sellers',
+          icon: <ShopOutlined />,
+          label: renderMenuLabel(
+            'Seller Stores',
+            <NavCountBadge count={pendingSellersCount} color="#f59e0b" />,
+          ),
+          onClick: () => navigate('/sellers'),
+        },
+        {
+          key: 'drivers',
+          icon: <CarOutlined />,
+          label: renderMenuLabel(
+            'Driver Fleet',
+            <NavCountBadge count={pendingDriversCount} color="#f59e0b" />,
+          ),
+          onClick: () => navigate('/drivers'),
+        },
+        {
+          key: 'users',
+          icon: <TeamOutlined />,
+          label: 'Users & Access',
+          onClick: () => navigate('/users'),
+        },
+      ],
+    },
+    {
+      type: 'group',
+      label: collapsed && isDesktop ? null : 'Engagement & Support',
+      children: [
+        {
+          key: 'shop-banners',
+          icon: <PictureOutlined />,
+          label: 'Shop Banners',
+          onClick: () => navigate('/shop-banners'),
+        },
+        {
+          key: 'support-tickets',
+          icon: <MessageOutlined />,
+          label: renderMenuLabel(
+            'Support Desk',
+            <NavCountBadge
+              count={openTicketsCount}
+              color={urgentTicketsCount > 0 ? '#dc2626' : '#0284c7'}
+            />,
+          ),
+          onClick: () => navigate('/support-tickets'),
+        },
+      ],
+    },
+  ]
 
-  return (
-    <Layout style={{ minHeight: "100%", background: "#F8F9FA" }}>
-      {/* ══ Fixed Sidebar ════════════════════════════════════════ */}
-      <Sider
-        className="admin-sidebar"
-        width={SIDER_WIDTH}
-        collapsedWidth={SIDER_COLLAPSED}
-        collapsible
-        collapsed={collapsed}
-        onCollapse={(value) => setCollapsed(value)}
-        theme="dark"
+  const filteredQuickJumpItems = useMemo(() => {
+    const q = commandQuery.trim().toLowerCase()
+    if (!q) return QUICK_JUMP_ITEMS
+    return QUICK_JUMP_ITEMS.filter((item) =>
+      `${item.title} ${item.subtitle} ${item.category} ${item.keywords}`
+        .toLowerCase()
+        .includes(q),
+    )
+  }, [commandQuery])
+
+  const triageItems = useMemo(
+    () => [
+      {
+        key: 'disputed-orders',
+        title: 'Disputed Orders (Admin Review)',
+        description: 'Orders flagged after driver cancellation or fulfillment conflict',
+        count: summary?.disputedOrders ?? 0,
+        color: 'red',
+        icon: <AlertOutlined style={{ color: '#dc2626' }} />,
+        path: '/orders?tab=disputed',
+      },
+      {
+        key: 'driver-unavailable',
+        title: 'Driver-Unavailable Orders',
+        description: 'Delivery orders needing re-broadcast or buyer pickup switch',
+        count: summary?.driverUnavailableOrders ?? 0,
+        color: 'orange',
+        icon: <CarOutlined style={{ color: '#d97706' }} />,
+        path: '/orders?tab=driver-unavailable',
+      },
+      {
+        key: 'pending-sellers',
+        title: 'Pending Seller Store KYC',
+        description: 'Seller stores awaiting business & food safety approval',
+        count: pendingSellersCount,
+        color: 'gold',
+        icon: <ShopOutlined style={{ color: '#d97706' }} />,
+        path: '/sellers?status=Pending',
+      },
+      {
+        key: 'pending-drivers',
+        title: 'Pending Driver Fleet KYC',
+        description: 'Driver applicants awaiting NIC & license verification',
+        count: pendingDriversCount,
+        color: 'gold',
+        icon: <CarOutlined style={{ color: '#0284c7' }} />,
+        path: '/drivers?status=Pending',
+      },
+      {
+        key: 'urgent-tickets',
+        title: 'Open / Urgent Support Tickets',
+        description: `${urgentTicketsCount} urgent • ${openTicketsCount} open tickets in queue`,
+        count: openTicketsCount,
+        color: urgentTicketsCount > 0 ? 'red' : 'blue',
+        icon: <ExclamationCircleOutlined style={{ color: '#dc2626' }} />,
+        path: urgentTicketsCount > 0 ? '/support-tickets?priority=Urgent' : '/support-tickets?status=Open',
+      },
+    ],
+    [
+      summary?.disputedOrders,
+      summary?.driverUnavailableOrders,
+      pendingSellersCount,
+      pendingDriversCount,
+      urgentTicketsCount,
+      openTicketsCount,
+    ],
+  )
+
+  const triagePopoverContent = (
+    <div style={{ width: 340 }}>
+      <div
         style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          height: "100vh",
-          zIndex: 100,
-          overflow: "hidden",
-          display: "flex",
-          flexDirection: "column",
-          background: "#1E4D2B",
-          boxShadow: "2px 0 12px rgba(0,0,0,0.12)",
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingBottom: 10,
+          borderBottom: '1px solid var(--color-border)',
+          marginBottom: 8,
         }}
       >
-        {/* Inner wrapper to enable flex column layout */}
-        <div
-          style={{ display: "flex", flexDirection: "column", height: "100%" }}
-        >
-          <div
+        <div>
+          <Typography.Text strong style={{ fontSize: 14 }}>
+            Operations Triage Queue
+          </Typography.Text>
+          <br />
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Live governance items requiring action
+          </Typography.Text>
+        </div>
+        {totalTriageBadgeCount === 0 ? (
+          <Tag color="success" icon={<CheckCircleOutlined />}>
+            All Clear
+          </Tag>
+        ) : (
+          <Tag color="warning">{totalTriageBadgeCount} Action Items</Tag>
+        )}
+      </div>
+
+      <List
+        size="small"
+        dataSource={triageItems}
+        renderItem={(item) => (
+          <List.Item
             style={{
-              padding: collapsed ? "20px 8px 12px" : "20px 16px 12px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: collapsed ? "center" : "flex-start",
-              gap: collapsed ? 0 : 10,
-              borderBottom: "1px solid rgba(255,255,255,0.08)",
-              flexShrink: 0,
+              cursor: 'pointer',
+              padding: '8px 10px',
+              borderRadius: 8,
+              transition: 'background 0.15s ease',
+            }}
+            onClick={() => {
+              setTriagePopoverOpen(false)
+              navigate(item.path)
             }}
           >
-            <div
+            <List.Item.Meta
+              avatar={
+                <div
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 8,
+                    background: 'var(--color-bg-subtle)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {item.icon}
+                </div>
+              }
+              title={
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <Typography.Text strong style={{ fontSize: 13 }}>
+                    {item.title}
+                  </Typography.Text>
+                  <Tag color={item.count > 0 ? item.color : 'default'} style={{ marginRight: 0 }}>
+                    {item.count}
+                  </Tag>
+                </div>
+              }
+              description={
+                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+                  {item.description}
+                </Typography.Text>
+              }
+            />
+          </List.Item>
+        )}
+      />
+    </div>
+  )
+
+  const sidebarContent = (isCollapsedView: boolean) => (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      {/* Brand Header */}
+      <div
+        onClick={() => navigate('/')}
+        style={{
+          padding: isCollapsedView ? '18px 8px 14px' : '18px 16px 14px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: isCollapsedView ? 'center' : 'flex-start',
+          gap: isCollapsedView ? 0 : 10,
+          borderBottom: '1px solid rgba(255,255,255,0.08)',
+          flexShrink: 0,
+          cursor: 'pointer',
+        }}
+      >
+        <div
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            background: '#ffffff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            padding: 3,
+            boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+          }}
+        >
+          <img
+            src={surplifyLogo}
+            alt="Surplify"
+            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          />
+        </div>
+        {!isCollapsedView && (
+          <div style={{ overflow: 'hidden' }}>
+            <Typography.Text
               style={{
-                width: 34,
-                height: 34,
-                borderRadius: 9,
-                background: "rgba(255,255,255,0.14)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                flexShrink: 0,
-                border: "1px solid rgba(255,255,255,0.18)",
+                color: '#ffffff',
+                fontFamily: "'Plus Jakarta Sans', sans-serif",
+                fontWeight: 800,
+                fontSize: 17,
+                letterSpacing: '-0.01em',
+                display: 'block',
+                lineHeight: 1.15,
               }}
             >
-              <EnvironmentOutlined style={{ color: "#D27D2D", fontSize: 16 }} />
-            </div>
-            {!collapsed && (
+              Surplify
+            </Typography.Text>
+            <Typography.Text
+              style={{
+                color: 'rgba(255,255,255,0.55)',
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: '0.04em',
+                textTransform: 'uppercase',
+              }}
+            >
+              Admin Console
+            </Typography.Text>
+          </div>
+        )}
+      </div>
+
+      {/* Navigation Menu */}
+      <div style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '6px 0' }}>
+        <Menu
+          theme="dark"
+          mode="inline"
+          selectedKeys={[selectedKey]}
+          defaultOpenKeys={
+            location.pathname.startsWith('/community-intelligence')
+              ? ['community-intelligence']
+              : []
+          }
+          items={menuItems}
+          style={{
+            background: 'transparent',
+            border: 'none',
+          }}
+        />
+      </div>
+
+      {/* Pinned Sign Out Footer */}
+      <div
+        style={{
+          padding: isCollapsedView ? '12px 8px' : '12px 14px',
+          borderTop: '1px solid rgba(255,255,255,0.08)',
+          flexShrink: 0,
+        }}
+      >
+        <Tooltip title={isCollapsedView ? 'Sign Out' : ''} placement="right">
+          <button
+            type="button"
+            onClick={handleSignOut}
+            style={{
+              width: '100%',
+              background: 'transparent',
+              border: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: isCollapsedView ? 'center' : 'flex-start',
+              gap: isCollapsedView ? 0 : 10,
+              padding: '10px 12px',
+              borderRadius: 10,
+              cursor: 'pointer',
+              color: 'rgba(255,255,255,0.68)',
+              transition: 'all 0.18s ease',
+            }}
+          >
+            <LogoutOutlined style={{ fontSize: 16 }} />
+            {!isCollapsedView && (
               <Typography.Text
                 style={{
-                  color: "#ffffff",
-                  fontFamily: "'Plus Jakarta Sans', sans-serif",
-                  fontWeight: 700,
-                  fontSize: 17,
-                  letterSpacing: "0.01em",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
+                  color: 'inherit',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  whiteSpace: 'nowrap',
                 }}
               >
-                Surplify
+                Sign Out
               </Typography.Text>
             )}
+          </button>
+        </Tooltip>
+      </div>
+    </div>
+  )
+
+  return (
+    <Layout style={{ minHeight: '100vh', background: 'var(--color-bg-layout)' }}>
+      {/* Desktop Fixed Sidebar */}
+      {isDesktop ? (
+        <Sider
+          className="admin-sidebar"
+          width={SIDER_WIDTH}
+          collapsedWidth={SIDER_COLLAPSED}
+          collapsible
+          collapsed={collapsed}
+          onCollapse={(value) => setCollapsed(value)}
+          theme="dark"
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            height: '100vh',
+            zIndex: 100,
+            overflow: 'hidden',
+            background: 'var(--color-primary-dark)',
+            boxShadow: '2px 0 12px rgba(0,0,0,0.12)',
+          }}
+        >
+          {sidebarContent(collapsed)}
+        </Sider>
+      ) : (
+        <Drawer
+          placement="left"
+          width={260}
+          open={mobileDrawerOpen}
+          onClose={() => setMobileDrawerOpen(false)}
+          closable={false}
+          styles={{
+            body: {
+              padding: 0,
+              background: 'var(--color-primary-dark)',
+              height: '100%',
+            },
+          }}
+        >
+          <div className="admin-sidebar" style={{ position: 'relative', height: '100%' }}>
+            {sidebarContent(false)}
           </div>
+        </Drawer>
+      )}
 
-          {/* Section label */}
-          {!collapsed && (
-            <div
-              style={{
-                padding: "16px 20px 6px",
-                flexShrink: 0,
-              }}
-            >
-              <Typography.Text
-                style={{
-                  color: "rgba(255,255,255,0.35)",
-                  fontSize: 10,
-                  fontWeight: 600,
-                  letterSpacing: "0.1em",
-                  textTransform: "uppercase",
-                }}
-              >
-                Management
-              </Typography.Text>
-            </div>
-          )}
-
-          {/* Nav menu — takes all remaining space */}
-          <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden" }}>
-            <Menu
-              theme="dark"
-              mode="inline"
-              selectedKeys={[selectedKey]}
-              items={menuItems}
-              style={{
-                background: "transparent",
-                border: "none",
-                padding: "0 8px",
-              }}
-            />
-          </div>
-
-          {/* Logout button — pinned at bottom */}
-          <div
-            style={{
-              padding: collapsed ? "12px 8px" : "12px 16px",
-              borderTop: "1px solid rgba(255,255,255,0.08)",
-              flexShrink: 0,
-            }}
-          >
-            <Tooltip title={collapsed ? "Sign Out" : ""} placement="right">
-              <div
-                onClick={handleSignOut}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: collapsed ? "center" : "flex-start",
-                  gap: collapsed ? 0 : 10,
-                  padding: "10px 12px",
-                  borderRadius: 10,
-                  cursor: "pointer",
-                  color: "rgba(255,255,255,0.60)",
-                  transition: "all 0.18s ease",
-                  userSelect: "none",
-                }}
-                onMouseEnter={(e) => {
-                  (e.currentTarget as HTMLDivElement).style.background =
-                    "rgba(192, 57, 43, 0.2)";
-                  (e.currentTarget as HTMLDivElement).style.color = "#ff7875";
-                }}
-                onMouseLeave={(e) => {
-                  (e.currentTarget as HTMLDivElement).style.background =
-                    "transparent";
-                  (e.currentTarget as HTMLDivElement).style.color =
-                    "rgba(255,255,255,0.60)";
-                }}
-              >
-                <LogoutOutlined style={{ fontSize: 16 }} />
-                {!collapsed && (
-                  <Typography.Text
-                    style={{
-                      color: "inherit",
-                      fontSize: 14,
-                      fontWeight: 500,
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    Sign Out
-                  </Typography.Text>
-                )}
-              </div>
-            </Tooltip>
-          </div>
-        </div>
-      </Sider>
-
-      {/* ══ Main area — offset by sidebar width ══════════════════ */}
+      {/* Main Content Layout */}
       <Layout
         style={{
-          marginLeft: collapsed ? SIDER_COLLAPSED : SIDER_WIDTH,
-          minHeight: "100vh",
-          background: "#F8F9FA",
-          transition: "margin-left 0.2s ease",
+          marginLeft: isDesktop ? (collapsed ? SIDER_COLLAPSED : SIDER_WIDTH) : 0,
+          minHeight: '100vh',
+          background: 'var(--color-bg-layout)',
+          transition: 'margin-left 0.2s ease',
         }}
       >
-        {/* ── Top Bar ───────────────────────────────────────────── */}
-        <div
+        {/* Sticky Top Header */}
+        <header
           className="admin-topbar"
           style={{
             height: 64,
-            background: "#ffffff",
-            borderBottom: "1px solid #E2E8E4",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "0 24px",
-            position: "sticky",
-            top: 0,
-            zIndex: 99,
-            boxShadow: "0 1px 0 #E2E8E4",
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: isDesktop ? '0 24px' : '0 14px',
+            gap: 12,
           }}
         >
-          {/* Left: page title */}
-          <Typography.Title
-            level={4}
+          {/* Left: Hamburger (mobile) + Page Title */}
+          <Space size={10} align="center" style={{ minWidth: 0 }}>
+            {!isDesktop && (
+              <Button
+                type="text"
+                icon={<MenuOutlined />}
+                onClick={() => setMobileDrawerOpen(true)}
+                aria-label="Open navigation menu"
+              />
+            )}
+            <Typography.Title
+              level={4}
+              style={{
+                margin: 0,
+                fontWeight: 700,
+                fontSize: isDesktop ? 18 : 15,
+                color: 'var(--color-text)',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {pageTitle}
+            </Typography.Title>
+          </Space>
+
+          {/* Center: Working Quick-Jump Command Bar (Ctrl+K) */}
+          <div
             style={{
-              margin: 0,
-              fontFamily: "'Plus Jakarta Sans', sans-serif",
-              fontWeight: 700,
-              fontSize: 18,
-              color: "#1C281F",
+              flex: isDesktop ? '0 1 360px' : '0 0 auto',
+              maxWidth: 360,
             }}
           >
-            {pageTitle}
-          </Typography.Title>
-
-          {/* Center: search bar */}
-          <div style={{ flex: "0 0 320px", maxWidth: 320 }}>
-            <Input
-              className="topbar-search"
-              placeholder="Search anything…"
-              prefix={<SearchOutlined style={{ color: "#B5BEB7" }} />}
-              style={{
-                borderRadius: 8,
-                background: "#F8F9FA",
-                borderColor: "#E2E8E4",
-                height: 38,
-              }}
-            />
-          </div>
-
-          {/* Right: Notifications + Avatar */}
-          <Space size={12}>
-            {/* Notification Bell */}
-            <Tooltip title="Notifications">
-              <Badge count={0} showZero={false}>
-                <div
+            {isDesktop ? (
+              <button
+                type="button"
+                onClick={() => setCommandModalOpen(true)}
+                style={{
+                  width: '100%',
+                  height: 38,
+                  padding: '0 12px',
+                  borderRadius: 9,
+                  border: '1px solid var(--color-border)',
+                  background: 'var(--color-bg-subtle)',
+                  color: 'var(--color-text-muted)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  cursor: 'pointer',
+                  fontSize: 13,
+                }}
+              >
+                <Space size={8}>
+                  <SearchOutlined />
+                  <span>Quick jump to module or queue...</span>
+                </Space>
+                <Tag
                   style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 9,
-                    border: "1px solid #E2E8E4",
-                    background: "#fff",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    cursor: "pointer",
-                    transition: "background 0.15s ease, box-shadow 0.15s ease",
-                  }}
-                  onMouseEnter={(e) => {
-                    (e.currentTarget as HTMLDivElement).style.background =
-                      "#F8F9FA";
-                    (e.currentTarget as HTMLDivElement).style.boxShadow =
-                      "0 1px 4px rgba(28,40,31,0.08)";
-                  }}
-                  onMouseLeave={(e) => {
-                    (e.currentTarget as HTMLDivElement).style.background =
-                      "#fff";
-                    (e.currentTarget as HTMLDivElement).style.boxShadow =
-                      "none";
+                    margin: 0,
+                    fontSize: 11,
+                    lineHeight: '18px',
+                    borderRadius: 5,
                   }}
                 >
-                  <BellOutlined style={{ fontSize: 16, color: "#606C62" }} />
-                </div>
-              </Badge>
+                  Ctrl K
+                </Tag>
+              </button>
+            ) : (
+              <Button
+                icon={<SearchOutlined />}
+                onClick={() => setCommandModalOpen(true)}
+                aria-label="Quick search"
+              />
+            )}
+          </div>
+
+          {/* Right: Theme Toggle + Live Triage Bell + Admin Profile */}
+          <Space size={10} align="center">
+            <Tooltip title={mode === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
+              <button
+                type="button"
+                className="admin-header-icon-btn"
+                onClick={toggleMode}
+                aria-label="Toggle color theme"
+              >
+                {mode === 'dark' ? (
+                  <BulbFilled style={{ fontSize: 16, color: '#fbbf24' }} />
+                ) : (
+                  <BulbOutlined style={{ fontSize: 16 }} />
+                )}
+              </button>
             </Tooltip>
 
-            {/* Admin avatar dropdown */}
+            <Popover
+              content={triagePopoverContent}
+              trigger="click"
+              placement="bottomRight"
+              open={triagePopoverOpen}
+              onOpenChange={setTriagePopoverOpen}
+            >
+              <Badge count={totalTriageBadgeCount} overflowCount={99} size="small">
+                <button
+                  type="button"
+                  className="admin-header-icon-btn"
+                  aria-label="Operations triage notifications"
+                >
+                  <BellOutlined style={{ fontSize: 16 }} />
+                </button>
+              </Badge>
+            </Popover>
+
             <Dropdown
               menu={{ items: avatarMenuItems }}
-              trigger={["click"]}
+              trigger={['click']}
               placement="bottomRight"
             >
-              <div className="admin-avatar-btn">
+              <div className="admin-avatar-btn" role="button" tabIndex={0}>
                 <Avatar
                   size={30}
                   style={{
-                    background: "#1E4D2B",
-                    color: "#fff",
+                    background: '#166534',
+                    color: '#fff',
                     fontSize: 13,
-                    fontWeight: 600,
+                    fontWeight: 700,
                   }}
                   icon={<UserOutlined />}
                 >
                   {user?.email?.[0]?.toUpperCase()}
                 </Avatar>
-                <Typography.Text
-                  style={{
-                    color: "#1C281F",
-                    fontSize: 13,
-                    fontWeight: 500,
-                    maxWidth: 140,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {user?.email ?? "Admin"}
-                </Typography.Text>
-                <DownOutlined style={{ color: "#B5BEB7", fontSize: 10 }} />
+                {isDesktop && (
+                  <Typography.Text
+                    style={{
+                      color: 'var(--color-text)',
+                      fontSize: 13,
+                      fontWeight: 600,
+                      maxWidth: 145,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {user?.email ?? 'Admin'}
+                  </Typography.Text>
+                )}
+                <DownOutlined style={{ color: 'var(--color-text-muted)', fontSize: 10 }} />
               </div>
             </Dropdown>
           </Space>
-        </div>
+        </header>
 
-        {/* ── Page content ──────────────────────────────────────── */}
+        {/* Page Content wrapped in ErrorBoundary */}
         <Content
           style={{
-            padding: "24px",
-            minHeight: "calc(100vh - 64px)",
+            padding: isDesktop ? 24 : 14,
+            minHeight: 'calc(100vh - 64px)',
           }}
         >
-          <Outlet />
+          <ErrorBoundary>
+            <Outlet />
+          </ErrorBoundary>
         </Content>
       </Layout>
 
-      {/* ── Logout blur overlay ─────────────────────────────────── */}
+      {/* Quick-Jump Command Search Modal (Ctrl+K) */}
+      <Modal
+        title="Quick Jump & Operations Command Search"
+        open={commandModalOpen}
+        onCancel={() => {
+          setCommandModalOpen(false)
+          setCommandQuery('')
+        }}
+        footer={null}
+        width={580}
+        destroyOnClose
+      >
+        <Input
+          autoFocus
+          size="large"
+          allowClear
+          prefix={<SearchOutlined style={{ color: 'var(--color-text-muted)' }} />}
+          placeholder="Type a module, action, or queue (e.g., 'disputed orders', 'pending kyc', 'produce')..."
+          value={commandQuery}
+          onChange={(e) => setCommandQuery(e.target.value)}
+          style={{ marginBottom: 12 }}
+        />
+
+        <List
+          size="small"
+          style={{ maxHeight: 380, overflowY: 'auto' }}
+          dataSource={filteredQuickJumpItems}
+          locale={{ emptyText: 'No matching admin modules or queues found.' }}
+          renderItem={(item) => (
+            <List.Item
+              style={{
+                cursor: 'pointer',
+                padding: '10px 12px',
+                borderRadius: 8,
+              }}
+              onClick={() => {
+                setCommandModalOpen(false)
+                setCommandQuery('')
+                navigate(item.path)
+              }}
+            >
+              <List.Item.Meta
+                title={
+                  <Space size={8}>
+                    <Typography.Text strong>{item.title}</Typography.Text>
+                    <Tag style={{ fontSize: 11 }}>{item.category}</Tag>
+                  </Space>
+                }
+                description={
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {item.subtitle}
+                  </Typography.Text>
+                }
+              />
+              <RightOutlined style={{ color: 'var(--color-text-muted)', fontSize: 12 }} />
+            </List.Item>
+          )}
+        />
+      </Modal>
+
+      {/* Sign-out overlay */}
       {isLoggingOut && (
         <div
           style={{
-            position: "fixed",
+            position: 'fixed',
             inset: 0,
-            background: "rgba(28, 40, 31, 0.4)",
-            backdropFilter: "blur(16px)",
-            WebkitBackdropFilter: "blur(16px)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
+            background: 'rgba(15, 23, 42, 0.55)',
+            backdropFilter: 'blur(12px)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
             zIndex: 9999,
-            animation: "fadeIn 0.3s ease-out forwards",
           }}
         >
-          <div style={{ textAlign: "center" }}>
-            <EnvironmentOutlined
-              style={{
-                fontSize: 48,
-                color: "#D27D2D",
-                animation: "pulseGreen 2s infinite",
-                marginBottom: 16,
-              }}
-            />
-            <Typography.Title
-              level={4}
-              style={{
-                color: "#ffffff",
-                margin: 0,
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
-                fontWeight: 700,
-              }}
-            >
-              Securing your session...
-            </Typography.Title>
-            <Typography.Text
-              style={{
-                color: "rgba(255, 255, 255, 0.7)",
-                fontSize: 14,
-                marginTop: 8,
-                display: "block",
-              }}
-            >
-              Safely signing you out of Surplify
-            </Typography.Text>
-          </div>
+          <Typography.Title level={4} style={{ color: '#ffffff', margin: 0 }}>
+            Securing your session...
+          </Typography.Title>
+          <Typography.Text style={{ color: 'rgba(255,255,255,0.75)', marginTop: 6 }}>
+            Clearing cached data and signing out of Surplify Admin
+          </Typography.Text>
         </div>
       )}
     </Layout>
-  );
+  )
 }

@@ -49,6 +49,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
@@ -62,6 +63,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(await _produceService.GetCatalogAsync());
         }
 
+        [AllowAnonymous]
         [HttpGet("nearby")]
         public async Task<IActionResult> GetNearby(
             [FromQuery] double lat,
@@ -104,6 +106,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [AllowAnonymous]
         [HttpGet("{id:guid}")]
         public async Task<IActionResult> GetById(Guid id)
         {

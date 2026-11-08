@@ -64,6 +64,7 @@ android/app/build/
 #################################
 bin/
 obj/
+/publish/
 *.dll
 *.exe
 *.pdb
@@ -139,11 +140,9 @@ Desktop.ini
 Thumbs.db
 .DS_Store
 
-
-
-
 # Ignore uploaded images
 uploads/
+**/uploads/
 
 # Or if uploads is inside SurplusPlatformApi
 SurplusPlatformApi/uploads/
@@ -154,7 +153,9 @@ SurplusPlatformApi/uploads/
 *.png
 *.webp
 *.gif
-
+!frontend/admin-app/src/assets/**
+!frontend/admin-app/public/**
+!frontend/user_app/assets/**
 
 # .NET
 **/bin/

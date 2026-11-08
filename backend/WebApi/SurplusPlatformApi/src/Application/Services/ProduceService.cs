@@ -35,7 +35,8 @@ namespace SurplusPlatformApi.src.Application.Services
                 request.Price,
                 request.StockQuantity,
                 request.ExpiryDate,
-                request.MainImageUrl
+                request.MainImageUrl,
+                requirePositiveStock: true
             );
 
             var sellerStore = await GetApprovedStoreForUser(userId);
@@ -52,7 +53,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 SubType = request.SubType?.Trim(),
                 Price = request.Price,
                 Unit = request.Unit,
-                StockQuantity = request.StockQuantity,
+                StockQuantity = Math.Round(request.StockQuantity, 2),
                 ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Utc),
                 HarvestDate = request.HarvestDate.HasValue
                     ? DateTime.SpecifyKind(request.HarvestDate.Value, DateTimeKind.Utc)
@@ -61,13 +62,14 @@ namespace SurplusPlatformApi.src.Application.Services
                 MainImageUrl = request.MainImageUrl.Trim(),
                 GalleryImageUrls = request.GalleryImageUrls ?? Array.Empty<string>(),
                 VisibilityStatus = request.VisibilityStatus,
+                IsDeleted = false,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
 
             await _produceRepository.AddAsync(produce);
 
-            return MapToDto(produce);
+            return MapToDto(produce, isOwnedByCurrentUser: true);
         }
 
         public Task<IEnumerable<ProduceCatalogItemDto>> GetCatalogAsync()
@@ -84,7 +86,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 .Where(p => p.VisibilityStatus == ProduceVisibilityStatus.Published)
                 .Where(p => p.StockQuantity > 0)
                 .Where(p => p.ExpiryDate > now)
-                .Select(p => MapToDto(p));
+                .Select(p => MapToDto(p, nowUtc: now));
         }
 
         public async Task<IEnumerable<NearbyProduceResponseDto>> GetNearbyAsync(
@@ -105,6 +107,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 ? null
                 : await _userRepository.GetByFirebaseUidAsync(firebaseUid);
 
+            var now = DateTime.UtcNow;
             var produces = await _produceRepository.GetAvailableWithSellerStoreAsync();
 
             var results = new List<NearbyProduceResponseDto>();
@@ -129,7 +132,8 @@ namespace SurplusPlatformApi.src.Application.Services
                     storeLat,
                     storeLng,
                     distanceKm,
-                    isOwnedByCurrentUser
+                    isOwnedByCurrentUser,
+                    now
                 ));
             }
 
@@ -152,20 +156,26 @@ namespace SurplusPlatformApi.src.Application.Services
                 && produce.SellerStore.UserId == currentUser.Id;
 
             var now = DateTime.UtcNow;
-            var isHiddenFromPublic = produce.VisibilityStatus != ProduceVisibilityStatus.Published
+            var isStoreActive = produce.SellerStore != null
+                && produce.SellerStore.Status == SellerStatus.Approved
+                && (produce.SellerStore.User == null || !produce.SellerStore.User.IsSuspended);
+
+            var isHiddenFromPublic = !isStoreActive
+                || produce.VisibilityStatus != ProduceVisibilityStatus.Published
                 || produce.StockQuantity <= 0
                 || produce.ExpiryDate <= now;
             if (isHiddenFromPublic && !isOwnedByCurrentUser)
                 throw new KeyNotFoundException(ProduceNotFoundMessage);
 
-            return MapToDto(produce, isOwnedByCurrentUser);
+            return MapToDto(produce, isOwnedByCurrentUser, now);
         }
 
         public async Task<IEnumerable<ProduceResponseDto>> GetSellerProduceAsync(string userId)
         {
             var sellerStore = await GetApprovedStoreForUser(userId);
+            var now = DateTime.UtcNow;
             var produces = await _produceRepository.GetBySellerStoreIdAsync(sellerStore.Id);
-            return produces.Select(p => MapToDto(p));
+            return produces.Select(p => MapToDto(p, isOwnedByCurrentUser: true, nowUtc: now));
         }
 
         public async Task UpdateProduceAsync(Guid id, UpdateProduceRequest request, string userId)
@@ -188,8 +198,9 @@ namespace SurplusPlatformApi.src.Application.Services
                 request.StockQuantity,
                 request.ExpiryDate,
                 request.MainImageUrl,
-                produce.Title,
-                produce.Category
+                existingTitle: produce.Title,
+                existingCategory: produce.Category,
+                existingExpiryDate: produce.ExpiryDate
             );
 
             produce.Title = request.Title.Trim();
@@ -198,7 +209,7 @@ namespace SurplusPlatformApi.src.Application.Services
             produce.SubType = request.SubType?.Trim();
             produce.Price = request.Price;
             produce.Unit = request.Unit;
-            produce.StockQuantity = request.StockQuantity;
+            produce.StockQuantity = Math.Round(request.StockQuantity, 2);
             produce.ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Utc);
             produce.HarvestDate = request.HarvestDate.HasValue
                 ? DateTime.SpecifyKind(request.HarvestDate.Value, DateTimeKind.Utc)
@@ -238,8 +249,9 @@ namespace SurplusPlatformApi.src.Application.Services
                 request.StockQuantity,
                 request.ExpiryDate,
                 request.MainImageUrl,
-                produce.Title,
-                produce.Category
+                existingTitle: produce.Title,
+                existingCategory: produce.Category,
+                existingExpiryDate: produce.ExpiryDate
             );
 
             produce.Title = request.Title.Trim();
@@ -248,7 +260,7 @@ namespace SurplusPlatformApi.src.Application.Services
             produce.SubType = request.SubType?.Trim();
             produce.Price = request.Price;
             produce.Unit = request.Unit;
-            produce.StockQuantity = request.StockQuantity;
+            produce.StockQuantity = Math.Round(request.StockQuantity, 2);
             produce.ExpiryDate = DateTime.SpecifyKind(request.ExpiryDate, DateTimeKind.Utc);
             produce.HarvestDate = request.HarvestDate.HasValue
                 ? DateTime.SpecifyKind(request.HarvestDate.Value, DateTimeKind.Utc)
@@ -308,7 +320,9 @@ namespace SurplusPlatformApi.src.Application.Services
             DateTime expiryDate,
             string mainImageUrl,
             string? existingTitle = null,
-            ProduceCategory? existingCategory = null
+            ProduceCategory? existingCategory = null,
+            DateTime? existingExpiryDate = null,
+            bool requirePositiveStock = false
         )
         {
             if (string.IsNullOrWhiteSpace(title))
@@ -329,23 +343,38 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new ArgumentException("Description is required.");
             if (price <= 0)
                 throw new ArgumentException("Price must be greater than zero.");
+            if (requirePositiveStock && stockQuantity < 1)
+                throw new ArgumentException("Initial stock quantity must be at least 1.");
             if (stockQuantity < 0)
                 throw new ArgumentException("Stock quantity cannot be negative.");
             if (expiryDate == default)
                 throw new ArgumentException("Expiry date is required.");
+
             var expiryUtcDate = DateTime.SpecifyKind(expiryDate, DateTimeKind.Utc).Date;
             var todayUtc = DateTime.UtcNow.Date;
             var maxAllowedUtc = todayUtc.AddDays(30);
-            if (expiryUtcDate < todayUtc)
+            var isUnchangedExpiry = existingExpiryDate.HasValue
+                && DateTime.SpecifyKind(existingExpiryDate.Value, DateTimeKind.Utc).Date == expiryUtcDate;
+
+            if (!isUnchangedExpiry && expiryUtcDate < todayUtc)
                 throw new ArgumentException("Expiry date cannot be in the past.");
-            if (expiryUtcDate > maxAllowedUtc)
+            if (!isUnchangedExpiry && expiryUtcDate > maxAllowedUtc)
                 throw new ArgumentException("Expiry date cannot be more than 30 days from today.");
             if (string.IsNullOrWhiteSpace(mainImageUrl))
                 throw new ArgumentException("Main image URL is required.");
         }
 
-        private static ProduceResponseDto MapToDto(Produce produce, bool isOwnedByCurrentUser = false)
+        private static ProduceResponseDto MapToDto(
+            Produce produce,
+            bool isOwnedByCurrentUser = false,
+            DateTime? nowUtc = null)
         {
+            var now = nowUtc ?? DateTime.UtcNow;
+            var (effectivePrice, discountPercent) = PricingCalculator.CalculateEffectivePrice(
+                produce.Price,
+                produce.ExpiryDate,
+                now);
+
             return new ProduceResponseDto
             {
                 Id = produce.Id,
@@ -356,6 +385,8 @@ namespace SurplusPlatformApi.src.Application.Services
                 Category = produce.Category,
                 SubType = produce.SubType,
                 Price = produce.Price,
+                EffectivePrice = effectivePrice,
+                DiscountPercent = discountPercent,
                 Unit = produce.Unit,
                 StockQuantity = produce.StockQuantity,
                 ExpiryDate = produce.ExpiryDate,
@@ -376,9 +407,15 @@ namespace SurplusPlatformApi.src.Application.Services
             double storeLat,
             double storeLng,
             double distanceKm,
-            bool isOwnedByCurrentUser
+            bool isOwnedByCurrentUser,
+            DateTime nowUtc
         )
         {
+            var (effectivePrice, discountPercent) = PricingCalculator.CalculateEffectivePrice(
+                produce.Price,
+                produce.ExpiryDate,
+                nowUtc);
+
             return new NearbyProduceResponseDto
             {
                 Id = produce.Id,
@@ -389,6 +426,8 @@ namespace SurplusPlatformApi.src.Application.Services
                 Category = produce.Category,
                 SubType = produce.SubType,
                 Price = produce.Price,
+                EffectivePrice = effectivePrice,
+                DiscountPercent = discountPercent,
                 Unit = produce.Unit,
                 StockQuantity = produce.StockQuantity,
                 ExpiryDate = produce.ExpiryDate,

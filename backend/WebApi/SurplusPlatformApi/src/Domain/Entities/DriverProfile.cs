@@ -18,6 +18,8 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public string VehicleRegistrationNumber { get; set; } = string.Empty;
 
         public bool IsApproved { get; set; } = false;
+        public DriverApprovalStatus Status { get; set; } = DriverApprovalStatus.Pending;
+        public string? RejectionReason { get; set; }
         public bool IsAvailable { get; set; } = false;
 
         public double CurrentLatitude { get; set; }
@@ -28,6 +30,7 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public int CompletedDeliveriesCount { get; set; } = 0;
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
         public ICollection<DeliveryRequest> DeliveryRequests { get; set; } = new List<DeliveryRequest>();
     }

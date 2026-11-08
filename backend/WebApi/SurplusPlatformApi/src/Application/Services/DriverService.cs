@@ -44,6 +44,7 @@ namespace SurplusPlatformApi.src.Application.Services
             if (existing != null)
                 throw new InvalidOperationException("Driver profile already exists.");
 
+            var now = DateTime.UtcNow;
             var profile = new DriverProfile
             {
                 Id = Guid.NewGuid(),
@@ -56,17 +57,52 @@ namespace SurplusPlatformApi.src.Application.Services
                 NicBackImageUrl = dto.NicBackImageUrl.Trim(),
                 VehicleRegistrationNumber = dto.VehicleRegistrationNumber.Trim(),
                 IsApproved = false,
+                Status = DriverApprovalStatus.Pending,
+                RejectionReason = null,
                 IsAvailable = false,
                 CurrentLatitude = dto.CurrentLatitude ?? 0d,
                 CurrentLongitude = dto.CurrentLongitude ?? 0d,
                 MaxDeliveryRadiusKm = dto.MaxDeliveryRadiusKm ?? 5d,
                 Rating = 0d,
                 CompletedDeliveriesCount = 0,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = now,
+                UpdatedAt = now
             };
 
             await _driverProfileRepository.AddAsync(profile);
             return "Pending approval";
+        }
+
+        public async Task<DriverProfileResponseDto> ResubmitAsync(string firebaseUid, DriverApplyRequestDto dto)
+        {
+            ValidateApplyRequest(dto);
+
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            if (profile.Status == DriverApprovalStatus.Suspended)
+                throw new InvalidOperationException("Suspended driver profiles cannot resubmit without contacting support.");
+
+            profile.VehicleType = dto.VehicleType;
+            profile.VehicleYear = dto.VehicleYear;
+            profile.VehicleImageUrl = dto.VehicleImageUrl.Trim();
+            profile.LicenseNumber = dto.LicenseNumber.Trim();
+            profile.NicFrontImageUrl = dto.NicFrontImageUrl.Trim();
+            profile.NicBackImageUrl = dto.NicBackImageUrl.Trim();
+            profile.VehicleRegistrationNumber = dto.VehicleRegistrationNumber.Trim();
+            if (dto.CurrentLatitude.HasValue)
+                profile.CurrentLatitude = dto.CurrentLatitude.Value;
+            if (dto.CurrentLongitude.HasValue)
+                profile.CurrentLongitude = dto.CurrentLongitude.Value;
+            if (dto.MaxDeliveryRadiusKm.HasValue)
+                profile.MaxDeliveryRadiusKm = dto.MaxDeliveryRadiusKm.Value;
+
+            profile.IsApproved = false;
+            profile.IsAvailable = false;
+            profile.Status = DriverApprovalStatus.Pending;
+            profile.RejectionReason = null;
+            profile.UpdatedAt = DateTime.UtcNow;
+
+            await _driverProfileRepository.UpdateAsync(profile);
+            return MapToDto(profile);
         }
 
         public async Task<DriverProfileResponseDto> GetMeAsync(string firebaseUid)
@@ -85,6 +121,7 @@ namespace SurplusPlatformApi.src.Application.Services
             var profile = await GetDriverProfileForUserAsync(firebaseUid);
             profile.CurrentLatitude = dto.Latitude;
             profile.CurrentLongitude = dto.Longitude;
+            profile.UpdatedAt = DateTime.UtcNow;
 
             await _driverProfileRepository.UpdateAsync(profile);
             return MapToDto(profile);
@@ -94,13 +131,14 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             var profile = await GetDriverProfileForUserAsync(firebaseUid);
 
-            if (dto.IsAvailable && !profile.IsApproved)
+            if (dto.IsAvailable && (!profile.IsApproved || profile.Status == DriverApprovalStatus.Suspended || profile.Status == DriverApprovalStatus.Rejected))
                 throw new InvalidOperationException("Only approved drivers can become available.");
 
             if (dto.IsAvailable && await _orderRepository.HasActiveDeliveryForDriverAsync(profile.Id))
                 throw new InvalidOperationException("You already have an active assigned delivery.");
 
             profile.IsAvailable = dto.IsAvailable;
+            profile.UpdatedAt = DateTime.UtcNow;
             await _driverProfileRepository.UpdateAsync(profile);
             return MapToDto(profile);
         }
@@ -111,19 +149,41 @@ namespace SurplusPlatformApi.src.Application.Services
             var now = DateTime.UtcNow;
             var requests = await _deliveryRequestRepository.GetPendingForDriverAsync(profile.Id, now);
 
-            return requests.Select(r => new DeliveryRequestResponseDto
+            return requests.Select(r =>
             {
-                Id = r.Id,
-                OrderId = r.OrderId,
-                Status = r.Status,
-                CreatedAt = r.CreatedAt,
-                ExpiresAt = r.ExpiresAt,
-                SellerStoreName = r.Order.SellerStore?.StoreName ?? string.Empty,
-                DeliveryStreet = r.Order.DeliveryStreet,
-                DeliveryCity = r.Order.DeliveryCity,
-                DeliveryDistrict = r.Order.DeliveryDistrict,
-                ContactPhone = r.Order.ContactPhone,
-                TotalAmount = r.Order.TotalAmount
+                var items = r.Order.Items?.ToList() ?? new List<OrderItem>();
+                var itemCount = items.Sum(i => i.Quantity);
+                var itemSummary = items.Count == 0
+                    ? "Produce order"
+                    : string.Join(", ", items.Take(3).Select(i => $"{i.Produce?.Title ?? "Item"} ×{i.Quantity}"))
+                      + (items.Count > 3 ? $" +{items.Count - 3} more" : string.Empty);
+
+                return new DeliveryRequestResponseDto
+                {
+                    Id = r.Id,
+                    OrderId = r.OrderId,
+                    Status = r.Status,
+                    CreatedAt = r.CreatedAt,
+                    ExpiresAt = r.ExpiresAt,
+                    SellerStoreName = r.Order.SellerStore?.StoreName ?? string.Empty,
+                    SellerStreetAddress = r.Order.SellerStore?.StreetAddress,
+                    SellerCity = r.Order.SellerStore?.City,
+                    SellerPhone = r.Order.SellerStore?.PhoneNumber,
+                    PickupLat = r.Order.PickupLat,
+                    PickupLng = r.Order.PickupLng,
+                    DeliveryLat = r.Order.DeliveryLat,
+                    DeliveryLng = r.Order.DeliveryLng,
+                    DeliveryDistanceKm = r.Order.DeliveryDistanceKm,
+                    DeliveryStreet = r.Order.DeliveryStreet,
+                    DeliveryCity = r.Order.DeliveryCity,
+                    DeliveryDistrict = r.Order.DeliveryDistrict,
+                    ContactPhone = r.Order.ContactPhone,
+                    DeliveryFee = r.Order.DeliveryFee,
+                    TotalAmount = r.Order.TotalAmount,
+                    ItemCount = itemCount > 0 ? itemCount : 1,
+                    ItemSummary = itemSummary,
+                    PaymentMethod = r.Order.PaymentMethod
+                };
             }).ToList();
         }
 
@@ -131,7 +191,7 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             var profile = await GetDriverProfileForUserAsync(firebaseUid);
 
-            if (!profile.IsApproved || !profile.IsAvailable)
+            if (!profile.IsApproved || !profile.IsAvailable || profile.Status == DriverApprovalStatus.Suspended || profile.Status == DriverApprovalStatus.Rejected)
                 throw new InvalidOperationException("Driver must be approved and available.");
 
             if (await _orderRepository.HasActiveDeliveryForDriverAsync(profile.Id))
@@ -184,12 +244,15 @@ namespace SurplusPlatformApi.src.Application.Services
             }
 
             profile.IsAvailable = false;
+            profile.UpdatedAt = now;
             _context.DriverProfiles.Update(profile);
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
 
             var order = await _orderRepository.GetByIdAsync(request.OrderId)
                 ?? throw new KeyNotFoundException("Order not found.");
+
+            await _context.Entry(order).ReloadAsync();
 
             return OrderService.MapToDto(order);
         }
@@ -213,6 +276,8 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.FulfillmentType != OrderFulfillmentType.Delivery)
                 throw new InvalidOperationException("Only delivery orders can be updated by drivers.");
 
+            var now = DateTime.UtcNow;
+
             switch (dto.DeliveryStatus)
             {
                 case DeliveryStatus.PickedUp:
@@ -226,8 +291,10 @@ namespace SurplusPlatformApi.src.Application.Services
                         throw new InvalidOperationException("Order must be picked up before delivery.");
                     order.DeliveryStatus = DeliveryStatus.Delivered;
                     order.Status = OrderStatus.Delivered;
+                    order.CompletedAt ??= now;
                     profile.IsAvailable = true;
                     profile.CompletedDeliveriesCount += 1;
+                    profile.UpdatedAt = now;
                     _context.DriverProfiles.Update(profile);
                     break;
 
@@ -239,6 +306,7 @@ namespace SurplusPlatformApi.src.Application.Services
                         order.DeliveryStatus = DeliveryStatus.SearchingDriver;
                         order.Status = OrderStatus.SellerConfirmed;
                         profile.IsAvailable = true;
+                        profile.UpdatedAt = now;
                         _context.DriverProfiles.Update(profile);
                         _context.Orders.Update(order);
                         await _context.SaveChangesAsync();
@@ -258,6 +326,7 @@ namespace SurplusPlatformApi.src.Application.Services
                         order.AssignedDriverId = null;
                         order.Status = OrderStatus.SellerConfirmed;
                         profile.IsAvailable = true;
+                        profile.UpdatedAt = now;
                         _context.DriverProfiles.Update(profile);
                     }
                     else
@@ -270,7 +339,7 @@ namespace SurplusPlatformApi.src.Application.Services
                     throw new InvalidOperationException("Drivers can only set PickedUp, Delivered, or Cancelled.");
             }
 
-            order.UpdatedAt = DateTime.UtcNow;
+            order.UpdatedAt = now;
             _context.Orders.Update(order);
             await _context.SaveChangesAsync();
 
@@ -286,8 +355,12 @@ namespace SurplusPlatformApi.src.Application.Services
                 ?? throw new KeyNotFoundException("Driver profile not found.");
         }
 
-        private static DriverProfileResponseDto MapToDto(DriverProfile profile)
+        public static DriverProfileResponseDto MapToDto(DriverProfile profile)
         {
+            var effectiveStatus = profile.IsApproved && profile.Status == DriverApprovalStatus.Pending
+                ? DriverApprovalStatus.Approved
+                : profile.Status;
+
             return new DriverProfileResponseDto
             {
                 Id = profile.Id,
@@ -304,13 +377,16 @@ namespace SurplusPlatformApi.src.Application.Services
                 NicBackImageUrl = profile.NicBackImageUrl,
                 VehicleRegistrationNumber = profile.VehicleRegistrationNumber,
                 IsApproved = profile.IsApproved,
+                Status = effectiveStatus,
+                RejectionReason = profile.RejectionReason,
                 IsAvailable = profile.IsAvailable,
                 CurrentLatitude = profile.CurrentLatitude,
                 CurrentLongitude = profile.CurrentLongitude,
                 MaxDeliveryRadiusKm = profile.MaxDeliveryRadiusKm,
                 Rating = profile.Rating,
                 CompletedDeliveriesCount = profile.CompletedDeliveriesCount,
-                CreatedAt = profile.CreatedAt
+                CreatedAt = profile.CreatedAt,
+                UpdatedAt = profile.UpdatedAt
             };
         }
 
@@ -318,8 +394,8 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             if (!Enum.IsDefined(dto.VehicleType))
                 throw new ArgumentException("Vehicle type must be Bicycle, Bike, Car, or Van.");
-            if (dto.VehicleYear < 1990 || dto.VehicleYear > DateTime.UtcNow.Year)
-                throw new ArgumentException($"Vehicle year must be between 1990 and {DateTime.UtcNow.Year}.");
+            if (dto.VehicleYear < 1990 || dto.VehicleYear > DateTime.UtcNow.Year + 1)
+                throw new ArgumentException($"Vehicle year must be between 1990 and {DateTime.UtcNow.Year + 1}.");
             if (string.IsNullOrWhiteSpace(dto.VehicleImageUrl))
                 throw new ArgumentException("Vehicle image is required.");
             if (string.IsNullOrWhiteSpace(dto.LicenseNumber))

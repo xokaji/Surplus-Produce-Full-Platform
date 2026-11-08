@@ -314,8 +314,9 @@ class SellerDashboardStore extends ChangeNotifier {
 
   Future<void> updateOrderStatus(
     String orderId,
-    SellerOrderStatus status,
-  ) async {
+    SellerOrderStatus status, {
+    String? reason,
+  }) async {
     final index = orders.indexWhere((o) => o.id == orderId);
     if (index == -1) return;
     if (_updatingOrderIds.contains(orderId)) return;
@@ -323,14 +324,18 @@ class SellerDashboardStore extends ChangeNotifier {
     final old = orders[index];
     orders = [
       ...orders.take(index),
-      old.copyWith(status: status),
+      old.copyWith(
+        status: status,
+        rejectionReason:
+            status == SellerOrderStatus.rejected ? reason : old.rejectionReason,
+      ),
       ...orders.skip(index + 1),
     ];
     _updatingOrderIds.add(orderId);
     notifyListeners();
 
     try {
-      final updated = await _applyRemoteStatus(orderId, status);
+      final updated = await _applyRemoteStatus(orderId, status, reason: reason);
       final nextIndex = orders.indexWhere((o) => o.id == orderId);
       if (nextIndex != -1) {
         orders = [
@@ -358,14 +363,15 @@ class SellerDashboardStore extends ChangeNotifier {
 
   Future<SellerOrder> _applyRemoteStatus(
     String orderId,
-    SellerOrderStatus status,
-  ) {
+    SellerOrderStatus status, {
+    String? reason,
+  }) {
     switch (status) {
       case SellerOrderStatus.accepted:
       case SellerOrderStatus.sellerConfirmed:
         return _repository.acceptOrder(orderId);
       case SellerOrderStatus.rejected:
-        return _repository.rejectOrder(orderId);
+        return _repository.rejectOrder(orderId, reason: reason);
       case SellerOrderStatus.dispatched:
         return _repository.dispatchOrder(orderId);
       case SellerOrderStatus.delivered:

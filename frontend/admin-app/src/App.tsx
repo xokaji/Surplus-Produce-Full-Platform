@@ -4,36 +4,38 @@ import { useThemeMode } from './app/theme'
 
 export function App() {
   const { mode } = useThemeMode()
+  const isDark = mode === 'dark'
 
   return (
     <ConfigProvider
       theme={{
-        algorithm:
-          mode === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
-          // Primary palette
-          colorPrimary: '#1E4D2B',
-          colorSuccess: '#4E805B',
-          colorWarning: '#D27D2D',
-          colorError: '#C0392B',
-          colorInfo: '#4E805B',
+          // Primary sustainability emerald palette
+          colorPrimary: isDark ? '#22c55e' : '#166534',
+          colorSuccess: '#16a34a',
+          colorWarning: '#d97706',
+          colorError: '#dc2626',
+          colorInfo: '#0284c7',
 
           // Backgrounds
-          colorBgLayout: '#F8F9FA',
-          colorBgContainer: '#FFFFFF',
+          colorBgLayout: isDark ? '#0f172a' : '#f8fafc',
+          colorBgContainer: isDark ? '#1e293b' : '#ffffff',
+          colorBgElevated: isDark ? '#1e293b' : '#ffffff',
 
           // Text
-          colorText: '#1C281F',
-          colorTextSecondary: '#606C62',
-          colorTextTertiary: '#8E9B90',
-          colorTextQuaternary: '#B5BEB7',
+          colorText: isDark ? '#f8fafc' : '#0f172a',
+          colorTextSecondary: isDark ? '#94a3b8' : '#475569',
+          colorTextTertiary: isDark ? '#64748b' : '#64748b',
+          colorTextQuaternary: isDark ? '#475569' : '#94a3b8',
 
           // Borders
-          colorBorder: '#E2E8E4',
-          colorBorderSecondary: '#EDF1EE',
+          colorBorder: isDark ? '#334155' : '#e2e8f0',
+          colorBorderSecondary: isDark ? '#1e293b' : '#f1f5f9',
 
           // Typography
-          fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+          fontFamily:
+            "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
           fontSize: 14,
           fontSizeLG: 16,
           fontSizeXL: 20,
@@ -46,26 +48,21 @@ export function App() {
           // Motion
           motionDurationMid: '0.2s',
           motionDurationSlow: '0.3s',
-
-          // Shadows
-          boxShadow:
-            '0 1px 3px rgba(28, 40, 31, 0.07), 0 4px 12px rgba(28, 40, 31, 0.04)',
-          boxShadowSecondary:
-            '0 4px 16px rgba(28, 40, 31, 0.12), 0 8px 32px rgba(28, 40, 31, 0.06)',
         },
         components: {
           Layout: {
-            siderBg: '#1E4D2B',
+            siderBg: '#163A24',
             triggerBg: 'rgba(0,0,0,0.25)',
-            triggerColor: 'rgba(255,255,255,0.7)',
-            headerBg: '#FFFFFF',
+            triggerColor: 'rgba(255,255,255,0.75)',
+            headerBg: isDark ? '#1e293b' : '#ffffff',
             headerHeight: 64,
+            bodyBg: isDark ? '#0f172a' : '#f8fafc',
           },
           Menu: {
             darkItemBg: 'transparent',
             darkSubMenuItemBg: 'transparent',
-            darkItemSelectedBg: 'rgba(78, 128, 91, 0.30)',
-            darkItemColor: 'rgba(255,255,255,0.72)',
+            darkItemSelectedBg: 'rgba(34, 197, 94, 0.22)',
+            darkItemColor: 'rgba(255,255,255,0.78)',
             darkItemSelectedColor: '#FFFFFF',
             darkItemHoverBg: 'rgba(255,255,255,0.09)',
             darkItemHoverColor: '#FFFFFF',
@@ -73,37 +70,34 @@ export function App() {
           },
           Button: {
             primaryColor: '#FFFFFF',
-            borderRadius: 10,
+            borderRadius: 9,
             fontWeight: 600,
           },
           Input: {
             borderRadius: 8,
-            activeBorderColor: '#4E805B',
-            hoverBorderColor: '#4E805B',
-            activeShadow: '0 0 0 2px rgba(78, 128, 91, 0.15)',
+            activeBorderColor: isDark ? '#22c55e' : '#15803d',
+            hoverBorderColor: isDark ? '#22c55e' : '#15803d',
           },
           Card: {
             borderRadius: 14,
-            boxShadow:
-              '0 1px 3px rgba(28, 40, 31, 0.07), 0 4px 12px rgba(28, 40, 31, 0.04)',
           },
           Table: {
-            headerBg: '#F4F6F5',
-            headerColor: '#606C62',
-            borderColor: '#E2E8E4',
-            rowHoverBg: '#F8FAF8',
+            headerBg: isDark ? '#0f172a' : '#f8fafc',
+            headerColor: isDark ? '#94a3b8' : '#475569',
+            borderColor: isDark ? '#334155' : '#e2e8f0',
+            rowHoverBg: isDark ? 'rgba(34, 197, 94, 0.08)' : '#f0fdf4',
           },
           Segmented: {
-            itemSelectedBg: '#1E4D2B',
+            itemSelectedBg: isDark ? '#166534' : '#166534',
             itemSelectedColor: '#FFFFFF',
-            trackBg: '#EDF1EE',
+            trackBg: isDark ? '#0f172a' : '#f1f5f9',
           },
           Tag: {
             borderRadius: 6,
           },
           Statistic: {
             titleFontSize: 13,
-            contentFontSize: 28,
+            contentFontSize: 26,
           },
         },
       }}

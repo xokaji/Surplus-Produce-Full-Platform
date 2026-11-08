@@ -17,15 +17,15 @@ class AuthRepository {
       throw Exception('Firebase login failed.');
     }
 
-    final token = await firebaseUser.getIdToken(true);
-
-    final response = await _dio.get(
-      '/users/me',
-      options: Options(headers: {'Authorization': 'Bearer $token'}),
-    );
+    // DioClient's AuthInterceptor attaches the cached ID token (`getIdToken(false)`)
+    // and automatically retries once with `getIdToken(true)` on 401.
+    final response = await _dio.get('/users/me');
 
     if (response.data is Map<String, dynamic>) {
       return response.data as Map<String, dynamic>;
+    }
+    if (response.data is Map) {
+      return Map<String, dynamic>.from(response.data as Map);
     }
 
     throw Exception('Unexpected response format from /users/me.');
@@ -52,7 +52,8 @@ class AuthRepository {
       throw Exception('Firebase user creation failed.');
     }
 
-    // Force-refresh the token so the email claim is populated on Web
+    // Force-refresh the token on brand-new user creation so the email claim is
+    // populated immediately on Web/Mobile.
     String? token;
     try {
       token = await user.getIdToken(true);

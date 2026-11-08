@@ -93,39 +93,72 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
     final value =
         _firstValue(_storeProfile, 'averageRating') ??
         _firstValue(_storeProfile, 'rating');
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
+    double? r;
+    if (value is num) r = value.toDouble();
+    if (value is String) r = double.tryParse(value);
+    if (r != null && r > 0) return r;
+
+    final ratedProducts = widget.store.products.where((p) {
+      final pr = (p.raw['averageRating'] as num?)?.toDouble() ?? 0.0;
+      return pr > 0;
+    }).toList();
+    if (ratedProducts.isNotEmpty) {
+      final sum = ratedProducts.fold<double>(
+        0.0,
+        (s, p) => s + ((p.raw['averageRating'] as num?)?.toDouble() ?? 0.0),
+      );
+      return sum / ratedProducts.length;
+    }
+    return r ?? 0.0;
   }
 
   int? _reviewCount() {
-    final value = _firstValue(_storeProfile, 'reviewCount');
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    if (value is String) return int.tryParse(value);
-    return null;
+    final value =
+        _firstValue(_storeProfile, 'reviewCount') ??
+        _firstValue(_storeProfile, 'totalReviews');
+    int? c;
+    if (value is int) c = value;
+    if (value is num) c = value.toInt();
+    if (value is String) c = int.tryParse(value);
+    if (c != null && c > 0) return c;
+
+    final sum = widget.store.products.fold<int>(
+      0,
+      (s, p) => s + ((p.raw['reviewCount'] as num?)?.toInt() ?? 0),
+    );
+    if (sum > 0) return sum;
+    return c ?? 0;
   }
 
   int? _totalSales() {
-    final value = _firstValue(_storeProfile, 'totalSales');
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-    if (value is String) return int.tryParse(value);
-    return null;
+    final value =
+        _firstValue(_storeProfile, 'totalSales') ??
+        _firstValue(_storeProfile, 'ordersCount') ??
+        _firstValue(_storeProfile, 'sales');
+    int? s;
+    if (value is int) s = value;
+    if (value is num) s = value.toInt();
+    if (value is String) s = int.tryParse(value);
+    if (s != null && s > 0) return s;
+
+    final activeCount = widget.store.orders
+        .where((o) => o.status != SellerOrderStatus.rejected)
+        .length;
+    if (activeCount > 0) return activeCount;
+    return s ?? 0;
   }
 
   String _ratingSummary() {
     final rating = _rating();
     final reviews = _reviewCount() ?? 0;
     if (rating == null || rating <= 0 || reviews <= 0) {
-      return 'No ratings yet';
+      return 'Rating: 0.0 (0 reviews)';
     }
     return 'Rating: ${rating.toStringAsFixed(1)} ($reviews reviews)';
   }
 
   String _salesSummary() {
     final sales = _totalSales() ?? 0;
-    if (sales <= 0) return 'No sales yet';
     return 'Total Sales: $sales';
   }
 

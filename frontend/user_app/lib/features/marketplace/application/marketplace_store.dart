@@ -1,7 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/network/api_error_formatter.dart';
+import '../../../core/services/auth_session_service.dart';
 import '../data/marketplace_repository.dart';
 import '../domain/marketplace_product.dart';
 import '../domain/marketplace_shop_banner.dart';
@@ -18,9 +22,12 @@ class MarketplaceStore extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   String? _locationMessage;
+  String? _lastCartSyncError;
 
   bool _prefsLoaded = false;
   bool _isLocating = false;
+  bool _cartHydrated = false;
+  bool _hydratingCart = false;
   double _radiusKm = 2;
   double? _userLat;
   double? _userLng;
@@ -38,12 +45,21 @@ class MarketplaceStore extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   String? get locationMessage => _locationMessage;
+  String? get lastCartSyncError => _lastCartSyncError;
 
   double get radiusKm => _radiusKm;
   double? get userLatitude => _userLat;
   double? get userLongitude => _userLng;
   bool get hasUserLocation => _userLat != null && _userLng != null;
   bool get isManualLocation => _isManualLocation;
+
+  /// Consumes and clears the latest cart sync error so the UI can show a
+  /// SnackBar once without repeating on unrelated rebuilds.
+  String? consumeCartSyncError() {
+    final msg = _lastCartSyncError;
+    _lastCartSyncError = null;
+    return msg;
+  }
 
   List<String> get categories {
     final set = <String>{};
@@ -61,8 +77,6 @@ class MarketplaceStore extends ChangeNotifier {
     if (_radiusKm < 2) _radiusKm = 2;
     if (_radiusKm > 5) _radiusKm = 5;
 
-    // Do not persist location coordinates across launches; stale browser/device
-    // geolocation can make users appear stuck at an old point.
     _userLat = null;
     _userLng = null;
     _isManualLocation = false;
@@ -71,6 +85,48 @@ class MarketplaceStore extends ChangeNotifier {
     await prefs.remove('marketplace.isManualLocation');
 
     _prefsLoaded = true;
+  }
+
+  /// Hydrates the local cart from `GET /cart` so items persist across app
+  /// restarts and sessions.
+  Future<void> hydrateCart({bool force = false}) async {
+    if (_hydratingCart) return;
+    if (_cartHydrated && !force) return;
+    if (AuthSessionService.currentUser == null) return;
+
+    _hydratingCart = true;
+    try {
+      final serverItems = await _repository.getCart();
+      _cartByProductId.clear();
+
+      final missingIds = <String>[];
+      for (final item in serverItems) {
+        _cartByProductId[item.productId] = item.quantity;
+        final existing =
+            _products.where((p) => p.id == item.productId).firstOrNull ??
+            _cartProductsById[item.productId] ??
+            item.productSnapshot;
+        if (existing != null) {
+          _cartProductsById[item.productId] = existing;
+        } else {
+          missingIds.add(item.productId);
+        }
+      }
+
+      for (final id in missingIds) {
+        try {
+          final loaded = await _repository.getProductById(id: id);
+          _cartProductsById[id] = loaded;
+        } catch (_) {}
+      }
+
+      _cartHydrated = true;
+      notifyListeners();
+    } catch (_) {
+      // Non-fatal on cold start; will retry on next refresh.
+    } finally {
+      _hydratingCart = false;
+    }
   }
 
   Future<void> setRadiusKm(double km) async {
@@ -129,23 +185,23 @@ class MarketplaceStore extends ChangeNotifier {
           ? WebSettings(
               accuracy: LocationAccuracy.bestForNavigation,
               maximumAge: Duration.zero,
-              timeLimit: Duration(seconds: 15),
+              timeLimit: Duration(seconds: 12),
             )
           : const LocationSettings(
               accuracy: LocationAccuracy.bestForNavigation,
-              timeLimit: Duration(seconds: 15),
+              timeLimit: Duration(seconds: 12),
             );
 
       final position = await Geolocator.getCurrentPosition(
         locationSettings: locationSettings,
-      );
+      ).timeout(const Duration(seconds: 12));
 
       _userLat = position.latitude;
       _userLng = position.longitude;
       _isManualLocation = false;
       if (kIsWeb) {
         _locationMessage =
-            'Using browser location. If inaccurate, disable VPN/proxy and allow precise location in browser/site settings.';
+            'Using browser location. Long-press map to adjust pin.';
       } else {
         _locationMessage = null;
       }
@@ -155,7 +211,7 @@ class MarketplaceStore extends ChangeNotifier {
       if (refreshAfterUpdate) {
         await loadProducts(force: true);
       }
-    } catch (e) {
+    } catch (_) {
       await _stopLiveLocationStream();
       _locationMessage = 'Enable location for nearby results';
       notifyListeners();
@@ -171,12 +227,12 @@ class MarketplaceStore extends ChangeNotifier {
     final locationSettings = kIsWeb
         ? WebSettings(
             accuracy: LocationAccuracy.bestForNavigation,
-            distanceFilter: 15,
-            maximumAge: const Duration(seconds: 2),
+            distanceFilter: 25,
+            maximumAge: const Duration(seconds: 4),
           )
         : const LocationSettings(
             accuracy: LocationAccuracy.bestForNavigation,
-            distanceFilter: 15,
+            distanceFilter: 25,
           );
 
     _positionStreamSub =
@@ -187,8 +243,8 @@ class MarketplaceStore extends ChangeNotifier {
             final hasMeaningfulChange =
                 _userLat == null ||
                 _userLng == null ||
-                (nextLat - _userLat!).abs() > 0.00005 ||
-                (nextLng - _userLng!).abs() > 0.00005;
+                (nextLat - _userLat!).abs() > 0.0001 ||
+                (nextLng - _userLng!).abs() > 0.0001;
 
             if (!hasMeaningfulChange) return;
 
@@ -200,12 +256,13 @@ class MarketplaceStore extends ChangeNotifier {
             final now = DateTime.now();
             if (_lastLiveRefreshAt != null &&
                 now.difference(_lastLiveRefreshAt!) <
-                    const Duration(seconds: 8)) {
+                    const Duration(seconds: 12)) {
               return;
             }
             _lastLiveRefreshAt = now;
             unawaited(loadProducts(force: true));
           },
+          onError: (_) {},
         );
   }
 
@@ -216,6 +273,9 @@ class MarketplaceStore extends ChangeNotifier {
 
   Future<void> loadProducts({bool force = false}) async {
     await _ensurePrefsLoaded();
+    if (!_cartHydrated) {
+      unawaited(hydrateCart());
+    }
     if (_isLoading) return;
     if (!force && _products.isNotEmpty) return;
 
@@ -245,7 +305,10 @@ class MarketplaceStore extends ChangeNotifier {
         }
       }
     } catch (e) {
-      _errorMessage = 'Failed to load products';
+      _errorMessage = ApiErrorFormatter.format(
+        e,
+        fallback: 'Failed to load products.',
+      );
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -269,6 +332,7 @@ class MarketplaceStore extends ChangeNotifier {
 
   Future<void> refreshProducts() async {
     await _ensurePrefsLoaded();
+    unawaited(hydrateCart(force: true));
     if (!_isManualLocation) {
       await tryUseDeviceLocation(refreshAfterUpdate: false);
     }
@@ -277,6 +341,7 @@ class MarketplaceStore extends ChangeNotifier {
 
   Future<void> refreshForShopOpen() async {
     await _ensurePrefsLoaded();
+    unawaited(hydrateCart(force: true));
     if (!_isManualLocation) {
       await tryUseDeviceLocation(refreshAfterUpdate: false);
       if (!hasUserLocation) {
@@ -291,7 +356,26 @@ class MarketplaceStore extends ChangeNotifier {
 
   int cartQuantity(String productId) => _cartByProductId[productId] ?? 0;
 
-  void _scheduleCartSync(String productId) {
+  double get cartOriginalSubtotal {
+    return cartItems.fold<double>(
+      0,
+      (sum, item) => sum + item.price * cartQuantity(item.id),
+    );
+  }
+
+  double get cartEffectiveSubtotal {
+    return cartItems.fold<double>(
+      0,
+      (sum, item) => sum + item.effectivePrice * cartQuantity(item.id),
+    );
+  }
+
+  double get cartTotalDiscountSaved {
+    final saved = cartOriginalSubtotal - cartEffectiveSubtotal;
+    return saved > 0 ? saved : 0.0;
+  }
+
+  void _scheduleCartSync(String productId, int previousQty) {
     _cartSyncTimersByProductId[productId]?.cancel();
 
     _cartSyncTimersByProductId[productId] = Timer(
@@ -303,8 +387,18 @@ class MarketplaceStore extends ChangeNotifier {
             productId: productId,
             quantity: qty,
           );
-        } catch (_) {
-          // Keep UI optimistic; we'll re-sync on next change.
+        } catch (e) {
+          _lastCartSyncError = ApiErrorFormatter.format(
+            e,
+            fallback: 'Could not sync cart item with server.',
+          );
+          if (previousQty <= 0) {
+            _cartByProductId.remove(productId);
+            _cartProductsById.remove(productId);
+          } else {
+            _cartByProductId[productId] = previousQty;
+          }
+          notifyListeners();
         }
       },
     );
@@ -315,9 +409,17 @@ class MarketplaceStore extends ChangeNotifier {
     int quantity, {
     bool syncToBackend = true,
   }) {
+    final previousQty = cartQuantity(productId);
     final product =
         _cartProductsById[productId] ??
         _products.where((item) => item.id == productId).firstOrNull;
+
+    if (product != null && product.isOwnedByCurrentUser && quantity > 0) {
+      _lastCartSyncError = "You can't add your own store's produce to the cart.";
+      notifyListeners();
+      return;
+    }
+
     final stockLimit = product?.stockQuantity?.floor();
     final cappedQuantity = stockLimit == null
         ? quantity
@@ -335,7 +437,7 @@ class MarketplaceStore extends ChangeNotifier {
     notifyListeners();
 
     if (syncToBackend) {
-      _scheduleCartSync(productId);
+      _scheduleCartSync(productId, previousQty);
     }
   }
 
@@ -354,6 +456,23 @@ class MarketplaceStore extends ChangeNotifier {
     _cartSyncTimersByProductId.clear();
     _cartByProductId.clear();
     _cartProductsById.clear();
+    notifyListeners();
+  }
+
+  /// Completely clears user session state on logout so User B never inherits
+  /// User A's cart, products, or active location stream.
+  void resetSession() {
+    for (final t in _cartSyncTimersByProductId.values) {
+      t.cancel();
+    }
+    _cartSyncTimersByProductId.clear();
+    _cartByProductId.clear();
+    _cartProductsById.clear();
+    _products = const [];
+    _errorMessage = null;
+    _lastCartSyncError = null;
+    _cartHydrated = false;
+    unawaited(_stopLiveLocationStream());
     notifyListeners();
   }
 

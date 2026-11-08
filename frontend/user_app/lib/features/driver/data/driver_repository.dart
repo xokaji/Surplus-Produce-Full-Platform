@@ -36,6 +36,36 @@ class DriverRepository {
     );
   }
 
+  Future<DriverProfile> resubmit({
+    required DriverVehicleType vehicleType,
+    required int vehicleYear,
+    required String vehicleImageUrl,
+    required String licenseNumber,
+    required String nicFrontImageUrl,
+    required String nicBackImageUrl,
+    required String vehicleRegistrationNumber,
+    required double latitude,
+    required double longitude,
+    double maxDeliveryRadiusKm = 5,
+  }) async {
+    final response = await _dio.put(
+      '/driver/resubmit',
+      data: {
+        'vehicleType': vehicleType.apiValue,
+        'vehicleYear': vehicleYear,
+        'vehicleImageUrl': vehicleImageUrl,
+        'licenseNumber': licenseNumber,
+        'nicFrontImageUrl': nicFrontImageUrl,
+        'nicBackImageUrl': nicBackImageUrl,
+        'vehicleRegistrationNumber': vehicleRegistrationNumber,
+        'currentLatitude': latitude,
+        'currentLongitude': longitude,
+        'maxDeliveryRadiusKm': maxDeliveryRadiusKm,
+      },
+    );
+    return DriverProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
   Future<DriverProfile?> getMeOrNull() async {
     try {
       final response = await _dio.get('/driver/me');

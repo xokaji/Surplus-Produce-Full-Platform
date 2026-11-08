@@ -24,6 +24,10 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? BusinessRegistration { get; set; }
         public bool FoodSafetyAgreementAccepted { get; set; }
         public SellerStatus Status { get; set; }
+        public string? RejectionReason { get; set; }
+        public double AverageRating { get; set; }
+        public int ReviewCount { get; set; }
+        public int TotalSales { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime UpdatedAt { get; set; }
     }

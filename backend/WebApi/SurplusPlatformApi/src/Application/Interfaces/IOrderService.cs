@@ -8,10 +8,11 @@ namespace SurplusPlatformApi.src.Application.Interfaces
         Task<DeliveryFeePreviewDto> PreviewDeliveryFeeAsync(string firebaseUid, double deliveryLat, double deliveryLng);
         Task<IReadOnlyList<OrderResponseDto>> GetMyOrdersAsync(string firebaseUid);
         Task<IReadOnlyList<OrderResponseDto>> GetMyStoreOrdersAsync(string firebaseUid);
+        Task<OrderResponseDto> CancelMyOrderAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> RetryDriverSearchAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> ConfirmDeliveryReceivedAsync(Guid orderId, string firebaseUid);
         Task<OrderResponseDto> AcceptOrderAsync(Guid orderId, string firebaseUid);
-        Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid);
+        Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid, string? rejectionReason = null);
         Task<OrderResponseDto> SwitchToPickupAsync(Guid orderId, string firebaseUid);
 
         Task<OrderResponseDto> MarkDispatchedAsync(Guid orderId, string firebaseUid);

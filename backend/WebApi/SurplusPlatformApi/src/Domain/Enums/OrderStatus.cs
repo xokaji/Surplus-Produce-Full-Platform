@@ -17,6 +17,7 @@ namespace SurplusPlatformApi.src.Domain.Enums
 
         // New delivery workflow (v2)
         PendingSellerConfirmation = 8,
-        SellerConfirmed = 9
+        SellerConfirmed = 9,
+        Cancelled = 10
     }
 }

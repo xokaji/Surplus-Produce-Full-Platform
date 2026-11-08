@@ -10,16 +10,17 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-const STORAGE_KEY = 'admin-app.theme'
+const STORAGE_KEY = 'surplify.admin.theme.v2'
 
 function getInitialMode(): ThemeMode {
-  const stored = globalThis.localStorage?.getItem(STORAGE_KEY)
-  if (stored === 'light' || stored === 'dark') return stored
-
-  const prefersDark =
-    globalThis.window?.matchMedia?.('(prefers-color-scheme: dark)')?.matches
-
-  return prefersDark ? 'dark' : 'light'
+  try {
+    const stored = globalThis.localStorage?.getItem(STORAGE_KEY)
+    if (stored === 'light' || stored === 'dark') return stored
+  } catch {
+    // Ignore storage read errors
+  }
+  // Default to crisp enterprise Light theme so OS dark-mode never creates unreadable contrast clashes
+  return 'light'
 }
 
 export function ThemeProvider({
@@ -29,7 +30,11 @@ export function ThemeProvider({
 
   const setModeAndPersist = (next: ThemeMode) => {
     setMode(next)
-    globalThis.localStorage?.setItem(STORAGE_KEY, next)
+    try {
+      globalThis.localStorage?.setItem(STORAGE_KEY, next)
+    } catch {
+      // Ignore storage write errors
+    }
   }
 
   const toggleMode = () => {

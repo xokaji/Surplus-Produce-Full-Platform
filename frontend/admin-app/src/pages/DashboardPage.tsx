@@ -1,74 +1,150 @@
-import { Pie } from '@ant-design/plots'
+import { Area, Column, Pie } from '@ant-design/plots'
 import {
+  AlertOutlined,
+  AppstoreOutlined,
+  ArrowDownOutlined,
+  ArrowRightOutlined,
+  ArrowUpOutlined,
+  CarOutlined,
+  CheckCircleOutlined,
+  DollarCircleOutlined,
+  EnvironmentOutlined,
+  ExclamationCircleOutlined,
+  ReloadOutlined,
+  ShopOutlined,
+  ShoppingCartOutlined,
+} from '@ant-design/icons'
+import { useQuery } from '@tanstack/react-query'
+import {
+  Alert,
+  Button,
   Card,
   Col,
+  Empty,
   Row,
   Segmented,
+  Skeleton,
   Space,
   Table,
   Tag,
   Typography,
 } from 'antd'
-import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { getDashboardSummary } from '../api/admin'
+import { getAdminOrders } from '../api/orders'
+import type { AdminOrder } from '../api/types'
+import { useThemeMode } from '../app/theme'
 import { useAuth } from '../auth/AuthContext'
-import { getAllUsers } from '../api/admin'
-import { getAllProduce } from '../api/produce'
-import { getStores } from '../api/seller'
-import type { ApiUser, SellerStore } from '../api/types'
-import {
-  TeamOutlined,
-  StopOutlined,
-  AppstoreOutlined,
-  CheckCircleOutlined,
-  ClockCircleOutlined,
-  CloseCircleOutlined,
-  ShopOutlined,
-  RiseOutlined,
-} from '@ant-design/icons'
 
-type StoreStatusFilter = 'all' | 0 | 1 | 2
-type DaysFilter = 7 | 30 | 90
-type PlotLike = {
-  on: (event: string, handler: (evt: unknown) => void) => void
+type DaysFilter = 7 | 14 | 30 | 90
+type TrendMetric = 'revenue' | 'orders' | 'rescued'
+
+function formatLkr(value: number): string {
+  return `LKR ${Number(value || 0).toLocaleString('en-LK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
 }
 
-/* ── Metric Card Component ───────────────────────────── */
-interface MetricCardProps {
-  label: string
-  value: number | string
+function formatCompactLkr(value: number): string {
+  if (value >= 1_000_000) {
+    return `LKR ${(value / 1_000_000).toFixed(2)}M`
+  }
+  if (value >= 100_000) {
+    return `LKR ${(value / 1_000).toFixed(1)}K`
+  }
+  return `LKR ${Number(value || 0).toLocaleString('en-LK', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  })}`
+}
+
+function computeDeltaPercent(current: number, previous: number): number | null {
+  if (previous <= 0) {
+    return current > 0 ? 100 : null
+  }
+  return ((current - previous) / previous) * 100
+}
+
+function DeltaPill({ current, previous }: { current: number; previous: number }) {
+  const delta = computeDeltaPercent(current, previous)
+  if (delta === null) {
+    return <Tag style={{ margin: 0, fontSize: 11 }}>No prior baseline</Tag>
+  }
+  const isPositive = delta >= 0
+  return (
+    <Tag
+      color={isPositive ? 'success' : 'error'}
+      icon={isPositive ? <ArrowUpOutlined /> : <ArrowDownOutlined />}
+      style={{ margin: 0, fontSize: 11, fontWeight: 600 }}
+    >
+      {isPositive ? '+' : ''}
+      {delta.toFixed(1)}% vs prev period
+    </Tag>
+  )
+}
+
+interface ExecutiveKpiCardProps {
+  title: string
+  value: string
+  subtitle: React.ReactNode
+  badge?: React.ReactNode
   icon: React.ReactNode
   iconBg: string
   iconColor: string
-  accent?: string
-  delay?: number
+  highlightBorder?: string
+  onClick?: () => void
 }
 
-function MetricCard({ label, value, icon, iconBg, iconColor, delay = 0 }: MetricCardProps) {
+function ExecutiveKpiCard({
+  title,
+  value,
+  subtitle,
+  badge,
+  icon,
+  iconBg,
+  iconColor,
+  highlightBorder,
+  onClick,
+}: ExecutiveKpiCardProps) {
   return (
     <Card
       className="metric-card animate-fadeInUp"
-      style={{
-        animationDelay: `${delay}ms`,
-        background: '#ffffff',
-      }}
+      hoverable={Boolean(onClick)}
+      onClick={onClick}
+      style={
+        highlightBorder
+          ? {
+              borderTop: `3px solid ${highlightBorder}`,
+            }
+          : undefined
+      }
+      styles={{ body: { padding: '18px 20px' } }}
     >
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
+        <div style={{ minWidth: 0, flex: 1 }}>
           <Typography.Text
-            style={{ color: '#606C62', fontSize: 12, fontWeight: 500, textTransform: 'uppercase', letterSpacing: '0.06em' }}
+            style={{
+              color: 'var(--color-text-muted)',
+              fontSize: 11,
+              fontWeight: 700,
+              textTransform: 'uppercase',
+              letterSpacing: '0.06em',
+              display: 'block',
+            }}
           >
-            {label}
+            {title}
           </Typography.Text>
           <Typography.Title
-            level={2}
+            level={3}
+            className="tabular-nums"
             style={{
-              margin: '6px 0 0',
-              fontFamily: "'Plus Jakarta Sans', sans-serif",
-              fontSize: 32,
+              margin: '6px 0 8px',
               fontWeight: 800,
-              color: '#1C281F',
-              lineHeight: 1,
+              fontSize: 25,
+              color: 'var(--color-text)',
+              lineHeight: 1.15,
             }}
           >
             {value}
@@ -81,155 +157,168 @@ function MetricCard({ label, value, icon, iconBg, iconColor, delay = 0 }: Metric
           {icon}
         </div>
       </div>
-    </Card>
-  )
-}
 
-/* ── Farmer Activity Stat Pill ───────────────────────── */
-interface FarmerStatProps {
-  label: string
-  value: number
-  accentColor: string
-  icon: React.ReactNode
-}
-
-function FarmerStatPill({ label, value, accentColor, icon }: FarmerStatProps) {
-  return (
-    <div
-      className="farmer-stat-card"
-      style={{ borderLeft: `4px solid ${accentColor}` }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        <span style={{ color: accentColor, fontSize: 18 }}>{icon}</span>
-        <Typography.Text style={{ color: '#606C62', fontSize: 12, fontWeight: 500 }}>
-          {label}
-        </Typography.Text>
-      </div>
-      <Typography.Title
-        level={3}
-        style={{
-          margin: 0,
-          fontFamily: "'Plus Jakarta Sans', sans-serif",
-          fontWeight: 800,
-          fontSize: 28,
-          color: '#1C281F',
-        }}
-      >
-        {value}
-      </Typography.Title>
-    </div>
-  )
-}
-
-/* ── Dashboard Page ──────────────────────────────────── */
-export function DashboardPage() {
-  const { idToken } = useAuth()
-  if (!idToken) throw new Error('Missing auth token')
-  const [windowDays, setWindowDays] = useState<DaysFilter>(30)
-  const [storeStatusFilter, setStoreStatusFilter] = useState<StoreStatusFilter>('all')
-
-  const usersQuery = useQuery({
-    queryKey: ['users'],
-    queryFn: () => getAllUsers(idToken),
-  })
-
-  const produceQuery = useQuery({
-    queryKey: ['produce'],
-    queryFn: () => getAllProduce(idToken),
-  })
-
-  const storesQuery = useQuery({
-    queryKey: ['stores'],
-    queryFn: () => getStores(idToken),
-  })
-
-  const users   = usersQuery.data ?? []
-  const produce = produceQuery.data ?? []
-  const stores  = storesQuery.data ?? []
-
-  /* ── Date window ─────────────────────────────────── */
-  const windowStart = useMemo(() => {
-    const now   = new Date()
-    const start = new Date(now)
-    start.setHours(0, 0, 0, 0)
-    start.setDate(start.getDate() - (windowDays - 1))
-    return start
-  }, [windowDays])
-
-  const isInWindow = (isoDate: string) => {
-    const t = Date.parse(isoDate)
-    if (Number.isNaN(t)) return false
-    return t >= windowStart.getTime()
-  }
-
-  const usersInWindow   = useMemo(() => users.filter((u) => isInWindow(u.createdAt)),   [users, windowStart])
-  const produceInWindow = useMemo(() => produce.filter((p) => isInWindow(p.createdAt)), [produce, windowStart])
-  const storesInWindow  = useMemo(() => stores.filter((s) => isInWindow(s.createdAt)),  [stores, windowStart])
-
-  /* ── Metrics ─────────────────────────────────────── */
-  const suspendedUsers   = usersInWindow.filter((u) => u.isSuspended).length
-  const publishedProduce = produceInWindow.filter((p) => p.visibilityStatus === 1).length
-  const pendingStores    = storesInWindow.filter((s) => s.status === 0).length
-  const approvedStores   = storesInWindow.filter((s) => s.status === 1).length
-  const rejectedStores   = storesInWindow.filter((s) => s.status === 2).length
-
-  /* ── Store pie data ──────────────────────────────── */
-  const storePieData = useMemo(
-    () => [
-      { label: 'Pending',  value: pendingStores,  status: 0, color: '#D27D2D' },
-      { label: 'Approved', value: approvedStores, status: 1, color: '#4E805B' },
-      { label: 'Rejected', value: rejectedStores, status: 2, color: '#C0392B' },
-    ],
-    [pendingStores, approvedStores, rejectedStores],
-  )
-
-  /* ── Surplus stock donut (replaces Category Bar) ─── */
-  const surplusStockData = useMemo(() => {
-    const published    = produceInWindow.filter((p) => p.visibilityStatus === 1).length
-    const draft        = produceInWindow.filter((p) => p.visibilityStatus === 0).length
-    const outOfStock   = produceInWindow.filter((p) => p.visibilityStatus === 2).length
-    const unpublished  = produceInWindow.filter((p) => p.visibilityStatus === 3).length
-    return [
-      { label: 'Published',   value: published,   color: '#4E805B' },
-      { label: 'Draft',       value: draft,       color: '#D27D2D' },
-      { label: 'Out of Stock',value: outOfStock,  color: '#C0392B' },
-      { label: 'Unpublished', value: unpublished, color: '#8E9B90' },
-    ]
-  }, [produceInWindow])
-
-  /* ── Latest users table ──────────────────────────── */
-  const latestUsers = useMemo(() => {
-    const sorted = [...usersInWindow]
-    sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-    return sorted.slice(0, 5)
-  }, [usersInWindow])
-
-  /* ── Store table ─────────────────────────────────── */
-  const filteredStoreRows = useMemo(() => {
-    const list =
-      storeStatusFilter === 'all'
-        ? storesInWindow
-        : storesInWindow.filter((s) => s.status === storeStatusFilter)
-    return list
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
-      .slice(0, 5)
-  }, [storesInWindow, storeStatusFilter])
-
-  const storeStatusTitle = (() => {
-    if (storeStatusFilter === 'all') return 'Latest Seller Stores'
-    if (storeStatusFilter === 0)     return 'Pending Seller Stores'
-    if (storeStatusFilter === 1)     return 'Approved Seller Stores'
-    return 'Rejected Seller Stores'
-  })()
-
-  return (
-    <div>
-      {/* ── Header row ─────────────────────────────── */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 6,
+          marginTop: 4,
+        }}
+      >
+        <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{subtitle}</div>
+        {badge}
+      </div>
+    </Card>
+  )
+}
+
+export function DashboardPage() {
+  const { idToken } = useAuth()
+  const navigate = useNavigate()
+  const { mode } = useThemeMode()
+  const [windowDays, setWindowDays] = useState<DaysFilter>(30)
+  const [trendMetric, setTrendMetric] = useState<TrendMetric>('revenue')
+
+  const summaryQuery = useQuery({
+    queryKey: ['dashboard-summary', windowDays],
+    queryFn: () => getDashboardSummary(idToken!, windowDays),
+    enabled: Boolean(idToken),
+  })
+
+  const recentOrdersQuery = useQuery({
+    queryKey: ['admin-orders', 'recent-dashboard'],
+    queryFn: () => getAdminOrders(idToken!),
+    enabled: Boolean(idToken),
+  })
+
+  const summary = summaryQuery.data
+  const recentOrders = useMemo(
+    () => (recentOrdersQuery.data ?? []).slice(0, 6),
+    [recentOrdersQuery.data],
+  )
+
+  const handleRefreshAll = () => {
+    void summaryQuery.refetch()
+    void recentOrdersQuery.refetch()
+  }
+
+  const completionRate = useMemo(() => {
+    if (!summary || summary.periodOrders <= 0) return 0
+    return (summary.periodCompletedOrders / summary.periodOrders) * 100
+  }, [summary])
+
+  const needsAttentionCount = useMemo(() => {
+    if (!summary) return 0
+    return (
+      summary.pendingStores +
+      summary.pendingDrivers +
+      summary.disputedOrders +
+      summary.urgentSupportTickets
+    )
+  }, [summary])
+
+  const inventoryBreakdown = useMemo(() => {
+    if (!summary) return []
+    const regularPublished = Math.max(
+      0,
+      summary.publishedListings - summary.nearExpiryListings,
+    )
+    return [
+      {
+        category: 'Published Active',
+        count: regularPublished,
+        color: '#16a34a',
+      },
+      {
+        category: 'Near-Expiry Rescue',
+        count: summary.nearExpiryListings,
+        color: '#f59e0b',
+      },
+      {
+        category: 'Out of Stock',
+        count: summary.outOfStockListings,
+        color: '#dc2626',
+      },
+      {
+        category: 'Draft',
+        count: summary.draftListings,
+        color: '#0284c7',
+      },
+      {
+        category: 'Expired',
+        count: summary.expiredListings,
+        color: '#9333ea',
+      },
+      {
+        category: 'Unpublished',
+        count: summary.unpublishedListings,
+        color: '#64748b',
+      },
+    ]
+  }, [summary])
+
+  const totalInventoryListings = useMemo(
+    () => inventoryBreakdown.reduce((acc, item) => acc + item.count, 0),
+    [inventoryBreakdown],
+  )
+
+  const nonZeroInventoryBreakdown = useMemo(
+    () => inventoryBreakdown.filter((item) => item.count > 0),
+    [inventoryBreakdown],
+  )
+
+  const trendChartData = useMemo(() => {
+    const points = summary?.dailyTrends ?? []
+    return points.map((pt) => {
+      const shortDate = pt.date.length >= 10 ? pt.date.slice(5) : pt.date
+      if (trendMetric === 'revenue') {
+        return {
+          date: shortDate,
+          value: Number(pt.revenueLkr ?? 0),
+          metric: 'Revenue (LKR)',
+        }
+      }
+      if (trendMetric === 'rescued') {
+        return {
+          date: shortDate,
+          value: Number(Number(pt.rescuedKg ?? 0).toFixed(2)),
+          metric: 'Food Rescued (kg)',
+        }
+      }
+      return {
+        date: shortDate,
+        value: Number(pt.orders ?? 0),
+        metric: 'Orders',
+      }
+    })
+  }, [summary?.dailyTrends, trendMetric])
+
+  const ordersComparisonData = useMemo(() => {
+    const points = summary?.dailyTrends ?? []
+    return points.flatMap((pt) => {
+      const shortDate = pt.date.length >= 10 ? pt.date.slice(5) : pt.date
+      return [
+        { date: shortDate, type: 'Total Orders', count: pt.orders },
+        { date: shortDate, type: 'Completed', count: pt.completedOrders },
+      ]
+    })
+  }, [summary?.dailyTrends])
+
+  const chartTheme = mode === 'dark' ? 'classicDark' : 'classic'
+
+  return (
+    <div>
+      {/* Header Toolbar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 12,
           marginBottom: 20,
         }}
       >
@@ -238,306 +327,551 @@ export function DashboardPage() {
             level={3}
             style={{
               margin: 0,
-              fontFamily: "'Plus Jakarta Sans', sans-serif",
               fontWeight: 800,
-              color: '#1C281F',
+              color: 'var(--color-text)',
             }}
           >
-            Platform Overview
+            Executive Command Center
           </Typography.Title>
-          <Typography.Text style={{ color: '#606C62', fontSize: 13 }}>
-            Real-time metrics for your surplus produce platform
+          <Typography.Text style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
+            Real-time marketplace GMV, food-waste rescue impact, live inventory health & KYC governance
           </Typography.Text>
         </div>
 
-        <Space align="center">
-          <Typography.Text style={{ color: '#606C62', fontSize: 13 }}>
-            Activity window
-          </Typography.Text>
+        <Space wrap>
           <Segmented<DaysFilter>
             options={[
-              { label: '7 days',  value: 7  },
-              { label: '30 days', value: 30 },
-              { label: '90 days', value: 90 },
+              { label: '7d', value: 7 },
+              { label: '14d', value: 14 },
+              { label: '30d', value: 30 },
+              { label: '90d', value: 90 },
             ]}
             value={windowDays}
             onChange={(v) => setWindowDays(v)}
-            style={{ borderRadius: 8 }}
           />
+          <Button
+            icon={<ReloadOutlined spin={summaryQuery.isFetching || recentOrdersQuery.isFetching} />}
+            onClick={handleRefreshAll}
+          >
+            Refresh
+          </Button>
         </Space>
       </div>
 
-      {/* ── Metric cards ───────────────────────────── */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={12} lg={8}>
-          <MetricCard
-            label="Total Users"
-            value={usersInWindow.length}
-            icon={<TeamOutlined />}
-            iconBg="rgba(30,77,43,0.1)"
-            iconColor="#1E4D2B"
-            delay={0}
-          />
-        </Col>
-        <Col xs={24} sm={12} lg={8}>
-          <MetricCard
-            label="Suspended Users"
-            value={suspendedUsers}
-            icon={<StopOutlined />}
-            iconBg="rgba(192,57,43,0.1)"
-            iconColor="#C0392B"
-            delay={60}
-          />
-        </Col>
-        <Col xs={24} sm={12} lg={8}>
-          <MetricCard
-            label="Produce Listings"
-            value={produceInWindow.length}
-            icon={<AppstoreOutlined />}
-            iconBg="rgba(78,128,91,0.1)"
-            iconColor="#4E805B"
-            delay={120}
-          />
-        </Col>
-        <Col xs={24} sm={12} lg={8}>
-          <MetricCard
-            label="Published Produce"
-            value={publishedProduce}
-            icon={<RiseOutlined />}
-            iconBg="rgba(210,125,45,0.1)"
-            iconColor="#D27D2D"
-            delay={180}
-          />
-        </Col>
-        <Col xs={24} sm={12} lg={8}>
-          <MetricCard
-            label="Pending Stores"
-            value={pendingStores}
-            icon={<ClockCircleOutlined />}
-            iconBg="rgba(210,125,45,0.1)"
-            iconColor="#D27D2D"
-            delay={240}
-          />
-        </Col>
-        <Col xs={24} sm={12} lg={8}>
-          <MetricCard
-            label="Stores (Approved / Rejected)"
-            value={`${approvedStores} / ${rejectedStores}`}
-            icon={<CheckCircleOutlined />}
-            iconBg="rgba(78,128,91,0.1)"
-            iconColor="#4E805B"
-            delay={300}
-          />
-        </Col>
-      </Row>
+      {summaryQuery.isError && (
+        <Alert
+          type="error"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Failed to load executive dashboard summary"
+          description={
+            summaryQuery.error instanceof Error
+              ? summaryQuery.error.message
+              : 'Check your network connection or backend service availability.'
+          }
+          action={
+            <Button size="small" danger onClick={() => void summaryQuery.refetch()}>
+              Retry
+            </Button>
+          }
+        />
+      )}
 
-      {/* ── Charts row ─────────────────────────────── */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        {/* Store Status Pie */}
-        <Col xs={24} lg={12}>
+      {/* Top Row: 6 Executive KPI Cards */}
+      {summaryQuery.isLoading || !summary ? (
+        <Row gutter={[16, 16]} style={{ marginBottom: 18 }}>
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <Col xs={24} sm={12} xl={8} key={idx}>
+              <Card>
+                <Skeleton active paragraph={{ rows: 2 }} />
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      ) : (
+        <Row gutter={[16, 16]} style={{ marginBottom: 18 }}>
+          <Col xs={24} sm={12} xl={8}>
+            <ExecutiveKpiCard
+              title={`${windowDays}-Day Gross Merchandise Value`}
+              value={formatCompactLkr(summary.periodGmvLkr)}
+              subtitle={`All-time GMV: ${formatLkr(summary.totalGmvLkr)}`}
+              badge={
+                <DeltaPill
+                  current={summary.periodGmvLkr}
+                  previous={summary.previousPeriodGmvLkr}
+                />
+              }
+              icon={<DollarCircleOutlined />}
+              iconBg="rgba(22, 101, 52, 0.12)"
+              iconColor="#166534"
+              onClick={() => navigate('/orders')}
+            />
+          </Col>
+
+          <Col xs={24} sm={12} xl={8}>
+            <ExecutiveKpiCard
+              title={`${windowDays}-Day Marketplace Orders`}
+              value={summary.periodOrders.toLocaleString()}
+              subtitle={`${completionRate.toFixed(1)}% completion (${summary.periodCompletedOrders} completed • ${summary.totalOrdersAllTime} all-time)`}
+              badge={
+                <DeltaPill
+                  current={summary.periodOrders}
+                  previous={summary.previousPeriodOrders}
+                />
+              }
+              icon={<ShoppingCartOutlined />}
+              iconBg="rgba(2, 132, 199, 0.12)"
+              iconColor="#0284c7"
+              onClick={() => navigate('/orders')}
+            />
+          </Col>
+
+          <Col xs={24} sm={12} xl={8}>
+            <ExecutiveKpiCard
+              title="Food Rescued & Climate Impact"
+              value={`${summary.rescuedProduceKg.toFixed(1)} kg`}
+              subtitle={
+                <span>
+                  <strong>{summary.estimatedCo2SavedKg.toFixed(1)} kg CO₂e</strong> saved •{' '}
+                  {formatCompactLkr(summary.buyerDiscountSavingsLkr)} buyer savings
+                </span>
+              }
+              badge={<Tag color="green" style={{ margin: 0 }}>Sustainability KPI</Tag>}
+              icon={<EnvironmentOutlined />}
+              iconBg="rgba(22, 163, 74, 0.16)"
+              iconColor="#15803d"
+              highlightBorder="#16a34a"
+              onClick={() => navigate('/community-intelligence/demand')}
+            />
+          </Col>
+
+          <Col xs={24} sm={12} xl={8}>
+            <ExecutiveKpiCard
+              title="Approved Stores & Online Fleet"
+              value={`${summary.totalApprovedStores} Stores • ${summary.onlineDrivers} Online`}
+              subtitle={`${summary.totalUsers} users (${summary.suspendedUsers} suspended) • ${summary.totalApprovedDrivers} approved drivers`}
+              icon={<ShopOutlined />}
+              iconBg="rgba(13, 148, 136, 0.12)"
+              iconColor="#0d9488"
+              onClick={() => navigate('/sellers')}
+            />
+          </Col>
+
+          <Col xs={24} sm={12} xl={8}>
+            <ExecutiveKpiCard
+              title="True Live Inventory"
+              value={`${summary.publishedListings} Active`}
+              subtitle={`${summary.nearExpiryListings} near-expiry rescue deals • ${summary.outOfStockListings} out of stock`}
+              badge={
+                summary.nearExpiryListings > 0 ? (
+                  <Tag color="warning" style={{ margin: 0 }}>
+                    {summary.nearExpiryListings} Rescue Deals
+                  </Tag>
+                ) : undefined
+              }
+              icon={<AppstoreOutlined />}
+              iconBg="rgba(217, 119, 6, 0.12)"
+              iconColor="#d97706"
+              onClick={() => navigate('/produce')}
+            />
+          </Col>
+
+          <Col xs={24} sm={12} xl={8}>
+            <ExecutiveKpiCard
+              title="Needs-Attention Triage Queue"
+              value={String(needsAttentionCount)}
+              subtitle={`${summary.disputedOrders} disputes • ${summary.pendingStores + summary.pendingDrivers} KYC • ${summary.urgentSupportTickets} urgent tickets`}
+              badge={
+                needsAttentionCount > 0 ? (
+                  <Tag color="error" style={{ margin: 0 }}>
+                    Action Needed
+                  </Tag>
+                ) : (
+                  <Tag color="success" style={{ margin: 0 }}>
+                    Queue Clear
+                  </Tag>
+                )
+              }
+              icon={<AlertOutlined />}
+              iconBg={
+                needsAttentionCount > 0
+                  ? 'rgba(220, 38, 38, 0.12)'
+                  : 'rgba(22, 163, 74, 0.12)'
+              }
+              iconColor={needsAttentionCount > 0 ? '#dc2626' : '#16a34a'}
+              highlightBorder={needsAttentionCount > 0 ? '#dc2626' : undefined}
+              onClick={() =>
+                navigate(
+                  summary.disputedOrders > 0
+                    ? '/orders?tab=disputed'
+                    : summary.pendingStores > 0
+                      ? '/sellers?status=Pending'
+                      : '/support-tickets',
+                )
+              }
+            />
+          </Col>
+        </Row>
+      )}
+
+      {/* Middle Row: Primary Interactive Charts */}
+      <Row gutter={[16, 16]} style={{ marginBottom: 18 }}>
+        {/* Left: Period Trend Chart */}
+        <Col xs={24} lg={15}>
           <Card
             title={
-              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                Seller Store Status
-              </Typography.Text>
+              <div>
+                <Typography.Text strong style={{ fontSize: 15 }}>
+                  {windowDays}-Day Marketplace Performance Trend
+                </Typography.Text>
+                <br />
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  Daily GMV revenue, order throughput & rescued surplus produce weight
+                </Typography.Text>
+              </div>
             }
             extra={
-              storeStatusFilter !== 'all' && (
-                <Typography.Link
-                  style={{ fontSize: 12, color: '#4E805B' }}
-                  onClick={() => setStoreStatusFilter('all')}
-                >
-                  Clear filter
-                </Typography.Link>
-              )
+              <Segmented<TrendMetric>
+                size="small"
+                value={trendMetric}
+                onChange={setTrendMetric}
+                options={[
+                  { label: 'Revenue (LKR)', value: 'revenue' },
+                  { label: 'Orders', value: 'orders' },
+                  { label: 'Rescued (kg)', value: 'rescued' },
+                ]}
+              />
             }
-            styles={{ body: { paddingTop: 12 } }}
           >
-            <Pie
-              data={storePieData}
-              angleField="value"
-              colorField="label"
-              radius={0.88}
-              innerRadius={0.58}
-              legend={{ color: { position: 'bottom', itemMarker: 'circle' } }}
-              label={{ text: 'value', style: { fontWeight: 600 } }}
-              tooltip={{ title: 'label' }}
-              scale={{ color: { range: storePieData.map((d) => d.color) } }}
-              state={{ active: { lineWidth: 1, stroke: '#fff' } }}
-              interactions={[{ type: 'element-active' }]}
-              animation={{ appear: { animation: 'wave-in', duration: 600 } }}
-              onReady={(plot: PlotLike) => {
-                plot.on('element:click', (evt: unknown) => {
-                  const status = (evt as { data?: { data?: { status?: unknown } } })?.data?.data?.status
-                  if (status !== 0 && status !== 1 && status !== 2) return
-                  setStoreStatusFilter((prev) => (prev === status ? 'all' : status))
-                })
-              }}
-            />
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Click a slice to filter the store table below.
-            </Typography.Text>
-          </Card>
-        </Col>
-
-        {/* ── NEW: Surplus Stock Levels Donut ──────── */}
-        <Col xs={24} lg={12}>
-          <Card
-            title={
-              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                Surplus Stock Levels
-              </Typography.Text>
-            }
-            styles={{ body: { paddingTop: 12 } }}
-          >
-            <Pie
-              data={surplusStockData}
-              angleField="value"
-              colorField="label"
-              radius={0.88}
-              innerRadius={0.58}
-              legend={{ color: { position: 'bottom', itemMarker: 'circle' } }}
-              label={{ text: 'value', style: { fontWeight: 600 } }}
-              tooltip={{ title: 'label' }}
-              scale={{ color: { range: surplusStockData.map((d) => d.color) } }}
-              state={{ active: { lineWidth: 1, stroke: '#fff' } }}
-              interactions={[{ type: 'element-active' }]}
-              animation={{ appear: { animation: 'wave-in', duration: 700 } }}
-            />
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              Distribution of produce listings by visibility status.
-            </Typography.Text>
-          </Card>
-        </Col>
-      </Row>
-
-      {/* ── NEW: Farmer Activity Panel ─────────────── */}
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24}>
-          <Card
-            title={
-              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                Farmer Activity
-              </Typography.Text>
-            }
-            styles={{ body: { paddingTop: 16 } }}
-          >
-            <Row gutter={[12, 12]}>
-              <Col xs={24} sm={12} md={6}>
-                <FarmerStatPill
-                  label="Total Stores"
-                  value={storesInWindow.length}
-                  accentColor="#1E4D2B"
-                  icon={<ShopOutlined />}
-                />
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <FarmerStatPill
-                  label="Pending Approval"
-                  value={pendingStores}
-                  accentColor="#D27D2D"
-                  icon={<ClockCircleOutlined />}
-                />
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <FarmerStatPill
-                  label="Approved Stores"
-                  value={approvedStores}
-                  accentColor="#4E805B"
-                  icon={<CheckCircleOutlined />}
-                />
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <FarmerStatPill
-                  label="Rejected Stores"
-                  value={rejectedStores}
-                  accentColor="#C0392B"
-                  icon={<CloseCircleOutlined />}
-                />
-              </Col>
-            </Row>
-          </Card>
-        </Col>
-      </Row>
-
-      {/* ── Tables row ─────────────────────────────── */}
-      <Row gutter={[16, 16]}>
-        {/* Latest Users */}
-        <Col xs={24} lg={12}>
-          <Card
-            title={
-              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                Latest Users
-              </Typography.Text>
-            }
-            styles={{ body: { paddingTop: 8 } }}
-          >
-            <Table<ApiUser>
-              rowKey={(u) => u.id}
-              size="small"
-              pagination={false}
-              dataSource={latestUsers}
-              columns={[
-                { title: 'Name',  dataIndex: 'name' },
-                { title: 'Email', dataIndex: 'email', ellipsis: true },
-                {
-                  title: 'Status',
-                  render: (_, u) =>
-                    u.isSuspended ? (
-                      <Tag color="error">Suspended</Tag>
-                    ) : (
-                      <Tag color="success">Active</Tag>
-                    ),
-                },
-                {
-                  title: 'Joined',
-                  dataIndex: 'createdAt',
-                  render: (v) => new Date(v).toLocaleDateString(),
-                },
-              ]}
-            />
-          </Card>
-        </Col>
-
-        {/* Store table (filterable by pie click) */}
-        <Col xs={24} lg={12}>
-          <Card
-            title={
-              <Typography.Text strong style={{ color: '#1C281F', fontFamily: "'Plus Jakarta Sans', sans-serif" }}>
-                {storeStatusTitle}
-              </Typography.Text>
-            }
-            styles={{ body: { paddingTop: 8 } }}
-          >
-            <Table<SellerStore>
-              rowKey={(s) => s.id}
-              size="small"
-              pagination={false}
-              dataSource={filteredStoreRows}
-              columns={[
-                { title: 'Store',  dataIndex: 'storeName' },
-                { title: 'Owner',  dataIndex: 'ownerFullName' },
-                { title: 'City',   dataIndex: 'city' },
-                {
-                  title: 'Status',
-                  dataIndex: 'status',
-                  render: (v: number) => {
-                    if (v === 0) return <Tag color="warning">Pending</Tag>
-                    if (v === 1) return <Tag color="success">Approved</Tag>
-                    if (v === 2) return <Tag color="error">Rejected</Tag>
-                    return <Tag>Unknown</Tag>
+            {summaryQuery.isLoading ? (
+              <Skeleton active paragraph={{ rows: 7 }} />
+            ) : trendChartData.length === 0 ? (
+              <Empty description="No daily trend records available for this window" />
+            ) : trendMetric === 'orders' ? (
+              <Column
+                data={ordersComparisonData}
+                xField="date"
+                yField="count"
+                colorField="type"
+                group
+                height={290}
+                theme={chartTheme}
+                scale={{ color: { range: ['#0284c7', '#16a34a'] } }}
+                legend={{ color: { position: 'top' } }}
+              />
+            ) : (
+              <Area
+                data={trendChartData}
+                xField="date"
+                yField="value"
+                height={290}
+                theme={chartTheme}
+                style={{
+                  fill:
+                    trendMetric === 'rescued'
+                      ? 'linear-gradient(-90deg, rgba(22,163,74,0.04) 0%, rgba(22,163,74,0.38) 100%)'
+                      : 'linear-gradient(-90deg, rgba(22,101,52,0.04) 0%, rgba(22,101,52,0.38) 100%)',
+                }}
+                line={{
+                  style: {
+                    stroke: trendMetric === 'rescued' ? '#16a34a' : '#166534',
+                    strokeWidth: 2.5,
                   },
-                },
-                {
-                  title: 'Created',
-                  dataIndex: 'createdAt',
-                  render: (v) => new Date(v).toLocaleDateString(),
-                },
-              ]}
-            />
+                }}
+              />
+            )}
+          </Card>
+        </Col>
+
+        {/* Right: True Inventory Health Breakdown */}
+        <Col xs={24} lg={9}>
+          <Card
+            title={
+              <div>
+                <Typography.Text strong style={{ fontSize: 15 }}>
+                  True Inventory Health Breakdown
+                </Typography.Text>
+                <br />
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  All {totalInventoryListings} catalog listings across visibility & expiry states
+                </Typography.Text>
+              </div>
+            }
+            extra={
+              <Button type="link" size="small" onClick={() => navigate('/produce')}>
+                Inspect Catalog
+              </Button>
+            }
+          >
+            {summaryQuery.isLoading ? (
+              <Skeleton active paragraph={{ rows: 7 }} />
+            ) : nonZeroInventoryBreakdown.length === 0 ? (
+              <Empty description="No produce listings in catalog yet" />
+            ) : (
+              <>
+                <Pie
+                  data={nonZeroInventoryBreakdown}
+                  angleField="count"
+                  colorField="category"
+                  radius={0.86}
+                  innerRadius={0.58}
+                  height={220}
+                  theme={chartTheme}
+                  scale={{
+                    color: {
+                      range: nonZeroInventoryBreakdown.map((d) => d.color),
+                    },
+                  }}
+                  legend={{ color: { position: 'bottom', itemMarker: 'circle' } }}
+                  label={{
+                    text: 'count',
+                    style: { fontWeight: 700 },
+                  }}
+                />
+                <Row gutter={[8, 8]} style={{ marginTop: 8 }}>
+                  {inventoryBreakdown.map((bucket) => (
+                    <Col span={12} key={bucket.category}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          padding: '4px 8px',
+                          borderRadius: 6,
+                          background: 'var(--color-bg-subtle)',
+                          fontSize: 12,
+                        }}
+                      >
+                        <Space size={6}>
+                          <span
+                            style={{
+                              width: 8,
+                              height: 8,
+                              borderRadius: '50%',
+                              background: bucket.color,
+                              display: 'inline-block',
+                            }}
+                          />
+                          <span>{bucket.category}</span>
+                        </Space>
+                        <strong className="tabular-nums">{bucket.count}</strong>
+                      </div>
+                    </Col>
+                  ))}
+                </Row>
+              </>
+            )}
           </Card>
         </Col>
       </Row>
+
+      {/* Actionable Governance Triage Strip */}
+      {summary && (
+        <Card
+          title={
+            <Space>
+              <CheckCircleOutlined style={{ color: '#16a34a' }} />
+              <Typography.Text strong>Actionable Governance & Operations Triage</Typography.Text>
+            </Space>
+          }
+          style={{ marginBottom: 18 }}
+        >
+          <Row gutter={[12, 12]}>
+            <Col xs={24} sm={12} lg={6}>
+              <div
+                className="farmer-stat-card"
+                style={{
+                  borderLeft: '4px solid #dc2626',
+                  cursor: 'pointer',
+                }}
+                onClick={() => navigate('/orders?tab=disputed')}
+              >
+                <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <Space size={6}>
+                    <AlertOutlined style={{ color: '#dc2626' }} />
+                    <Typography.Text strong style={{ fontSize: 13 }}>
+                      Order Disputes
+                    </Typography.Text>
+                  </Space>
+                  <ArrowRightOutlined style={{ fontSize: 12, color: 'var(--color-text-muted)' }} />
+                </Space>
+                <Typography.Title level={3} className="tabular-nums" style={{ margin: '4px 0 0' }}>
+                  {summary.disputedOrders}
+                </Typography.Title>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  +{summary.driverUnavailableOrders} orders missing driver
+                </Typography.Text>
+              </div>
+            </Col>
+
+            <Col xs={24} sm={12} lg={6}>
+              <div
+                className="farmer-stat-card"
+                style={{
+                  borderLeft: '4px solid #d97706',
+                  cursor: 'pointer',
+                }}
+                onClick={() => navigate('/sellers?status=Pending')}
+              >
+                <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <Space size={6}>
+                    <ShopOutlined style={{ color: '#d97706' }} />
+                    <Typography.Text strong style={{ fontSize: 13 }}>
+                      Seller Store KYC
+                    </Typography.Text>
+                  </Space>
+                  <ArrowRightOutlined style={{ fontSize: 12, color: 'var(--color-text-muted)' }} />
+                </Space>
+                <Typography.Title level={3} className="tabular-nums" style={{ margin: '4px 0 0' }}>
+                  {summary.pendingStores}
+                </Typography.Title>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {summary.totalApprovedStores} approved • {summary.rejectedStores} rejected
+                </Typography.Text>
+              </div>
+            </Col>
+
+            <Col xs={24} sm={12} lg={6}>
+              <div
+                className="farmer-stat-card"
+                style={{
+                  borderLeft: '4px solid #0284c7',
+                  cursor: 'pointer',
+                }}
+                onClick={() => navigate('/drivers?status=Pending')}
+              >
+                <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <Space size={6}>
+                    <CarOutlined style={{ color: '#0284c7' }} />
+                    <Typography.Text strong style={{ fontSize: 13 }}>
+                      Driver NIC KYC
+                    </Typography.Text>
+                  </Space>
+                  <ArrowRightOutlined style={{ fontSize: 12, color: 'var(--color-text-muted)' }} />
+                </Space>
+                <Typography.Title level={3} className="tabular-nums" style={{ margin: '4px 0 0' }}>
+                  {summary.pendingDrivers}
+                </Typography.Title>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {summary.onlineDrivers} online of {summary.totalApprovedDrivers} approved
+                </Typography.Text>
+              </div>
+            </Col>
+
+            <Col xs={24} sm={12} lg={6}>
+              <div
+                className="farmer-stat-card"
+                style={{
+                  borderLeft: '4px solid #7c3aed',
+                  cursor: 'pointer',
+                }}
+                onClick={() => navigate('/support-tickets')}
+              >
+                <Space style={{ justifyContent: 'space-between', width: '100%' }}>
+                  <Space size={6}>
+                    <ExclamationCircleOutlined style={{ color: '#7c3aed' }} />
+                    <Typography.Text strong style={{ fontSize: 13 }}>
+                      Support Desk
+                    </Typography.Text>
+                  </Space>
+                  <ArrowRightOutlined style={{ fontSize: 12, color: 'var(--color-text-muted)' }} />
+                </Space>
+                <Typography.Title level={3} className="tabular-nums" style={{ margin: '4px 0 0' }}>
+                  {summary.openSupportTickets}
+                </Typography.Title>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {summary.urgentSupportTickets} marked Urgent priority
+                </Typography.Text>
+              </div>
+            </Col>
+          </Row>
+        </Card>
+      )}
+
+      {/* Bottom Row: Latest Marketplace Orders */}
+      <Card
+        title={<Typography.Text strong>Recent Marketplace Orders</Typography.Text>}
+        extra={
+          <Button type="link" size="small" onClick={() => navigate('/orders')}>
+            Open Orders & Disputes Console
+          </Button>
+        }
+      >
+        <Table<AdminOrder>
+          rowKey={(o) => o.id}
+          size="small"
+          loading={recentOrdersQuery.isLoading}
+          dataSource={recentOrders}
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          rowClassName="clickable-row"
+          onRow={(o) => ({
+            onClick: () => navigate(`/orders?search=${o.id}`),
+          })}
+          locale={{ emptyText: 'No orders recorded yet.' }}
+          columns={[
+            {
+              title: 'Order ID',
+              dataIndex: 'id',
+              render: (id: string) => (
+                <Typography.Text code style={{ fontSize: 12 }}>
+                  #{id.slice(0, 8)}
+                </Typography.Text>
+              ),
+            },
+            {
+              title: 'Buyer',
+              dataIndex: 'buyerName',
+              render: (v: string) => v || 'Buyer',
+            },
+            {
+              title: 'Seller Store',
+              dataIndex: 'sellerStoreName',
+              render: (v: string) => v || '-',
+            },
+            {
+              title: 'Fulfillment',
+              dataIndex: 'fulfillmentType',
+              render: (v: string) => (
+                <Tag color={v === 'Delivery' ? 'blue' : 'purple'}>{v}</Tag>
+              ),
+            },
+            {
+              title: 'Total',
+              dataIndex: 'totalAmount',
+              render: (v: number) => (
+                <Typography.Text strong className="tabular-nums">
+                  {formatLkr(v)}
+                </Typography.Text>
+              ),
+            },
+            {
+              title: 'Status',
+              render: (_, o) => (
+                <Space size={4}>
+                  <Tag
+                    color={
+                      o.status === 'Completed' || o.status === 'Delivered' || o.status === 'PickedUp'
+                        ? 'success'
+                        : o.status === 'Cancelled' || o.status === 'Rejected'
+                          ? 'error'
+                          : 'processing'
+                    }
+                  >
+                    {o.status}
+                  </Tag>
+                  {o.requiresAdminReview && <Tag color="error">Disputed</Tag>}
+                </Space>
+              ),
+            },
+            {
+              title: 'Created',
+              dataIndex: 'createdAt',
+              render: (v: string) => new Date(v).toLocaleString(),
+            },
+          ]}
+        />
+      </Card>
     </div>
   )
 }

@@ -25,7 +25,10 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
         {
             return await _context.DeliveryRequests
                 .Include(r => r.Order)
-                .ThenInclude(o => o.SellerStore)
+                    .ThenInclude(o => o.SellerStore)
+                .Include(r => r.Order)
+                    .ThenInclude(o => o.Items)
+                        .ThenInclude(i => i.Produce)
                 .Include(r => r.Driver)
                 .FirstOrDefaultAsync(r => r.Id == id);
         }
@@ -35,7 +38,10 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
             return await _context.DeliveryRequests
                 .AsNoTracking()
                 .Include(r => r.Order)
-                .ThenInclude(o => o.SellerStore)
+                    .ThenInclude(o => o.SellerStore)
+                .Include(r => r.Order)
+                    .ThenInclude(o => o.Items)
+                        .ThenInclude(i => i.Produce)
                 .Where(r =>
                     r.DriverId == driverProfileId &&
                     r.Status == DeliveryRequestStatus.Pending &&

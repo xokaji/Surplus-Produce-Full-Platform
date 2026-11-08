@@ -107,6 +107,31 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [HttpPut("{orderId:guid}/cancel")]
+        public async Task<IActionResult> Cancel(Guid orderId)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _orderService.CancelMyOrderAsync(orderId, firebaseUid));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
         [HttpPut("{orderId:guid}/accept")]
         public async Task<IActionResult> Accept(Guid orderId)
         {
@@ -133,7 +158,7 @@ namespace SurplusPlatformApi.src.API.Controllers
         }
 
         [HttpPut("{orderId:guid}/reject")]
-        public async Task<IActionResult> Reject(Guid orderId)
+        public async Task<IActionResult> Reject(Guid orderId, [FromBody] RejectOrderRequestDto? dto = null)
         {
             var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrWhiteSpace(firebaseUid))
@@ -141,7 +166,7 @@ namespace SurplusPlatformApi.src.API.Controllers
 
             try
             {
-                return Ok(await _orderService.RejectOrderAsync(orderId, firebaseUid));
+                return Ok(await _orderService.RejectOrderAsync(orderId, firebaseUid, dto?.Reason));
             }
             catch (UnauthorizedAccessException ex)
             {

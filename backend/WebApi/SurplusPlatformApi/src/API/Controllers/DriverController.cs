@@ -44,6 +44,31 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [HttpPut("resubmit")]
+        public async Task<IActionResult> Resubmit([FromBody] DriverApplyRequestDto dto)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _driverService.ResubmitAsync(firebaseUid, dto));
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
         [HttpGet("me")]
         public async Task<IActionResult> GetMe()
         {

@@ -132,6 +132,19 @@ namespace SurplusPlatformApi.Migrations
                         .HasColumnType("double precision")
                         .HasDefaultValue(0.0);
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -173,6 +186,9 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<Guid>("BuyerUserId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("ContactPhone")
                         .HasColumnType("text");
 
@@ -204,15 +220,27 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<string>("DeliveryStreet")
                         .HasColumnType("text");
 
+                    b.Property<int?>("DriverRating")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FulfillmentType")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("CashOnDelivery");
 
                     b.Property<double>("PickupLat")
                         .HasColumnType("double precision");
 
                     b.Property<double>("PickupLng")
                         .HasColumnType("double precision");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("text");
 
                     b.Property<bool>("RequiresAdminReview")
                         .HasColumnType("boolean");
@@ -234,9 +262,11 @@ namespace SurplusPlatformApi.Migrations
 
                     b.HasIndex("AssignedDriverId");
 
-                    b.HasIndex("BuyerUserId");
+                    b.HasIndex("RequiresAdminReview");
 
-                    b.HasIndex("SellerStoreId");
+                    b.HasIndex("BuyerUserId", "CreatedAt");
+
+                    b.HasIndex("SellerStoreId", "CreatedAt");
 
                     b.ToTable("Orders");
                 });
@@ -301,6 +331,11 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<DateTime?>("HarvestDate")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("IsDeleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsOrganic")
                         .HasColumnType("boolean");
 
@@ -341,6 +376,8 @@ namespace SurplusPlatformApi.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("SellerStoreId");
+
+                    b.HasIndex("IsDeleted", "VisibilityStatus", "ExpiryDate");
 
                     b.ToTable("Produces");
                 });
@@ -427,6 +464,10 @@ namespace SurplusPlatformApi.Migrations
                     b.Property<string>("PhoneNumber")
                         .IsRequired()
                         .HasColumnType("text");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<string>("Status")
                         .IsRequired()

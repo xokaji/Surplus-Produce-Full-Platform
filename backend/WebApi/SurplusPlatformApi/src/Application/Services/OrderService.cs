@@ -77,6 +77,9 @@ namespace SurplusPlatformApi.src.Application.Services
             var sellerStore = await _sellerStoreRepository.GetByIdAsync(sellerStoreId)
                 ?? throw new KeyNotFoundException("Seller store not found.");
 
+            if (sellerStore.Status != SellerStatus.Approved || (sellerStore.User != null && sellerStore.User.IsSuspended))
+                throw new InvalidOperationException("Seller store is currently unavailable.");
+
             if (sellerStore.UserId == buyer.Id)
                 throw new UnauthorizedAccessException("You can't buy products from your own store.");
 
@@ -127,6 +130,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 BuyerUserId = buyer.Id,
                 SellerStoreId = sellerStoreId,
                 FulfillmentType = request.FulfillmentType,
+                PaymentMethod = PaymentMethod.CashOnDelivery,
                 DeliveryStatus = DeliveryStatus.None,
                 ContactPhone = request.ContactPhone?.Trim(),
                 DeliveryStreet = request.DeliveryStreet?.Trim(),
@@ -152,7 +156,8 @@ namespace SurplusPlatformApi.src.Application.Services
                 if (produce.SellerStore.UserId == buyer.Id)
                     throw new UnauthorizedAccessException("You can't buy products from your own store.");
 
-                if (produce.VisibilityStatus != ProduceVisibilityStatus.Published ||
+                if (produce.IsDeleted ||
+                    produce.VisibilityStatus != ProduceVisibilityStatus.Published ||
                     produce.StockQuantity <= 0 ||
                     produce.ExpiryDate <= now)
                     throw new InvalidOperationException($"{produce.Title} is not available.");
@@ -161,13 +166,30 @@ namespace SurplusPlatformApi.src.Application.Services
                 if (requestedQty <= 0)
                     throw new InvalidOperationException("Invalid cart quantity.");
 
-                var maxQty = (int)Math.Floor(produce.StockQuantity);
-                if (requestedQty > maxQty)
-                    throw new InvalidOperationException($"Not enough stock for {produce.Title}. Available: {maxQty}.");
+                // Atomic database-level stock check and decrement inside transaction
+                var updatedRows = await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE ""Produces""
+                    SET ""StockQuantity"" = ""StockQuantity"" - {requestedQty},
+                        ""UpdatedAt"" = {now}
+                    WHERE ""Id"" = {produce.Id}
+                      AND ""IsDeleted"" = FALSE
+                      AND ""VisibilityStatus"" = {"Published"}
+                      AND ""ExpiryDate"" > {now}
+                      AND ""StockQuantity"" >= {requestedQty};");
 
-                produce.StockQuantity -= requestedQty;
-                produce.UpdatedAt = now;
-                _context.Produces.Update(produce);
+                if (updatedRows == 0)
+                {
+                    var maxQty = Math.Max(0, (int)Math.Floor(produce.StockQuantity));
+                    throw new InvalidOperationException($"Not enough stock for {produce.Title}. Available: {maxQty}.");
+                }
+
+                // Detach tracked produce entity so EF SaveChanges does not overwrite SQL stock decrement
+                _context.Entry(produce).State = EntityState.Detached;
+
+                var (effectivePrice, _) = PricingCalculator.CalculateEffectivePrice(
+                    produce.Price,
+                    produce.ExpiryDate,
+                    now);
 
                 var item = new OrderItem
                 {
@@ -175,7 +197,7 @@ namespace SurplusPlatformApi.src.Application.Services
                     OrderId = order.Id,
                     ProduceId = produce.Id,
                     Quantity = requestedQty,
-                    UnitPrice = produce.Price,
+                    UnitPrice = effectivePrice,
                     CreatedAt = now
                 };
 
@@ -268,6 +290,58 @@ namespace SurplusPlatformApi.src.Application.Services
             return orders.Select(MapToDto).ToList();
         }
 
+        public async Task<OrderResponseDto> CancelMyOrderAsync(Guid orderId, string firebaseUid)
+        {
+            var buyer = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+
+            var order = await _orderRepository.GetByIdAsync(orderId)
+                ?? throw new KeyNotFoundException("Order not found");
+
+            if (order.BuyerUserId != buyer.Id)
+                throw new UnauthorizedAccessException("You can only cancel your own order.");
+
+            var canCancel =
+                order.Status == OrderStatus.PendingSellerConfirmation ||
+                order.Status == OrderStatus.Pending ||
+                (order.Status == OrderStatus.SellerConfirmed &&
+                 order.AssignedDriverId == null &&
+                 order.DeliveryStatus == DeliveryStatus.DriverNotAvailable);
+
+            if (!canCancel)
+                throw new InvalidOperationException("Order can only be cancelled before seller confirmation or when no driver is available.");
+
+            var now = DateTime.UtcNow;
+            await using var tx = await _context.Database.BeginTransactionAsync();
+
+            foreach (var item in order.Items)
+            {
+                await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE ""Produces""
+                    SET ""StockQuantity"" = ""StockQuantity"" + {item.Quantity},
+                        ""UpdatedAt"" = {now}
+                    WHERE ""Id"" = {item.ProduceId};");
+                if (item.Produce != null)
+                {
+                    _context.Entry(item.Produce).State = EntityState.Detached;
+                }
+            }
+
+            order.Status = OrderStatus.Cancelled;
+            if (order.FulfillmentType == OrderFulfillmentType.Delivery)
+            {
+                order.DeliveryStatus = DeliveryStatus.Cancelled;
+            }
+            order.UpdatedAt = now;
+            _context.Orders.Update(order);
+
+            await _deliveryRequestRepository.ExpirePendingForOrderAsync(order.Id);
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            return MapToDto(order);
+        }
+
         public async Task<OrderResponseDto> RetryDriverSearchAsync(Guid orderId, string firebaseUid)
         {
             var buyer = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
@@ -318,8 +392,10 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.DeliveryStatus != DeliveryStatus.Delivered || order.Status != OrderStatus.Delivered)
                 throw new InvalidOperationException("Order can be confirmed only after it is marked delivered.");
 
+            var now = DateTime.UtcNow;
             order.Status = OrderStatus.Completed;
-            order.UpdatedAt = DateTime.UtcNow;
+            order.CompletedAt = now;
+            order.UpdatedAt = now;
             await _orderRepository.UpdateAsync(order);
 
             return MapToDto(order);
@@ -346,7 +422,7 @@ namespace SurplusPlatformApi.src.Application.Services
             return MapToDto(order);
         }
 
-        public async Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid)
+        public async Task<OrderResponseDto> RejectOrderAsync(Guid orderId, string firebaseUid, string? rejectionReason = null)
         {
             var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
@@ -354,23 +430,31 @@ namespace SurplusPlatformApi.src.Application.Services
                 order.Status != OrderStatus.SellerConfirmed)
                 throw new InvalidOperationException("Only pending or seller-confirmed orders can be rejected.");
 
+            if (order.DeliveryStatus == DeliveryStatus.PickedUp || order.DeliveryStatus == DeliveryStatus.Delivered)
+                throw new InvalidOperationException("Cannot reject an order after a driver has picked it up.");
+
             var now = DateTime.UtcNow;
             await using var tx = await _context.Database.BeginTransactionAsync();
 
             foreach (var item in order.Items)
             {
-                if (item.Produce == null)
-                    continue;
-
-                item.Produce.StockQuantity += item.Quantity;
-                item.Produce.UpdatedAt = now;
-                _context.Produces.Update(item.Produce);
+                await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                    UPDATE ""Produces""
+                    SET ""StockQuantity"" = ""StockQuantity"" + {item.Quantity},
+                        ""UpdatedAt"" = {now}
+                    WHERE ""Id"" = {item.ProduceId};");
+                if (item.Produce != null)
+                {
+                    _context.Entry(item.Produce).State = EntityState.Detached;
+                }
             }
 
             order.Status = OrderStatus.Rejected;
+            order.RejectionReason = !string.IsNullOrWhiteSpace(rejectionReason) ? rejectionReason.Trim() : null;
             order.DeliveryStatus = order.FulfillmentType == OrderFulfillmentType.Delivery
                 ? DeliveryStatus.Cancelled
                 : DeliveryStatus.None;
+            order.AssignedDriverId = null;
             order.UpdatedAt = now;
             _context.Orders.Update(order);
 
@@ -446,9 +530,16 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.FulfillmentType != OrderFulfillmentType.Delivery)
                 throw new InvalidOperationException("Only delivery orders can be delivered.");
 
+            if (order.Status == OrderStatus.Rejected ||
+                order.Status == OrderStatus.Cancelled ||
+                order.Status == OrderStatus.PendingSellerConfirmation)
+                throw new InvalidOperationException("Order cannot be marked delivered in its current state.");
+
+            var now = DateTime.UtcNow;
             order.DeliveryStatus = DeliveryStatus.Delivered;
             order.Status = OrderStatus.Completed;
-            order.UpdatedAt = DateTime.UtcNow;
+            order.CompletedAt ??= now;
+            order.UpdatedAt = now;
             await _orderRepository.UpdateAsync(order);
 
             return MapToDto(order);
@@ -481,8 +572,10 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.Status != OrderStatus.ReadyForPickup && order.Status != OrderStatus.SellerConfirmed)
                 throw new InvalidOperationException("Only ready pickup orders can be picked up.");
 
+            var now = DateTime.UtcNow;
             order.Status = OrderStatus.Completed;
-            order.UpdatedAt = DateTime.UtcNow;
+            order.CompletedAt = now;
+            order.UpdatedAt = now;
             await _orderRepository.UpdateAsync(order);
 
             return MapToDto(order);
@@ -591,7 +684,11 @@ namespace SurplusPlatformApi.src.Application.Services
                 BuyerPostalCode = order.BuyerUser?.PostalCode,
                 SellerStoreId = order.SellerStoreId,
                 SellerStoreName = order.SellerStore?.StoreName ?? string.Empty,
+                SellerStreetAddress = order.SellerStore?.StreetAddress,
+                SellerCity = order.SellerStore?.City,
+                SellerPhone = order.SellerStore?.PhoneNumber,
                 FulfillmentType = order.FulfillmentType,
+                PaymentMethod = order.PaymentMethod,
                 ContactPhone = order.ContactPhone,
                 DeliveryStreet = order.DeliveryStreet,
                 DeliveryCity = order.DeliveryCity,
@@ -604,11 +701,17 @@ namespace SurplusPlatformApi.src.Application.Services
                 Status = order.Status,
                 DeliveryStatus = order.DeliveryStatus,
                 AssignedDriverId = order.AssignedDriverId,
+                AssignedDriverName = order.AssignedDriver?.User?.Name,
+                AssignedDriverPhone = order.AssignedDriver?.User?.Phone,
                 DeliveryFee = order.DeliveryFee,
                 RequiresAdminReview = order.RequiresAdminReview,
                 AdminReviewReason = order.AdminReviewReason,
+                RejectionReason = order.RejectionReason,
+                DriverRating = order.DriverRating,
                 TotalAmount = order.TotalAmount,
                 CreatedAt = order.CreatedAt,
+                UpdatedAt = order.UpdatedAt,
+                CompletedAt = order.CompletedAt,
                 Items = order.Items
                     .Select(i => new OrderItemResponseDto
                     {

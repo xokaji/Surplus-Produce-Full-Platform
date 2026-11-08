@@ -1,7 +1,19 @@
+using System.Net;
 using SurplusPlatformApi.src.Application.DTOs;
 
 namespace SurplusPlatformApi.src.Infrastructure.ExternalServices
 {
+    public sealed class MlServiceUnavailableException : Exception
+    {
+        public int? UpstreamStatusCode { get; }
+
+        public MlServiceUnavailableException(string message, Exception? inner = null, int? upstreamStatusCode = null)
+            : base(message, inner)
+        {
+            UpstreamStatusCode = upstreamStatusCode;
+        }
+    }
+
     public class MlForecastClient : IMlForecastClient
     {
         private readonly HttpClient _httpClient;
@@ -25,12 +37,36 @@ namespace SurplusPlatformApi.src.Infrastructure.ExternalServices
 
         private async Task<TResponse> PostAsync<TRequest, TResponse>(string path, TRequest payload)
         {
-            var response = await _httpClient.PostAsJsonAsync(path, payload);
-            response.EnsureSuccessStatusCode();
+            HttpResponseMessage response;
+            try
+            {
+                response = await _httpClient.PostAsJsonAsync(path, payload);
+            }
+            catch (TaskCanceledException ex)
+            {
+                throw new MlServiceUnavailableException("ML forecasting service timed out.", ex);
+            }
+            catch (HttpRequestException ex)
+            {
+                throw new MlServiceUnavailableException("ML forecasting service is currently unreachable.", ex);
+            }
 
-#pragma warning disable CS8603 // Possible null reference return.
-            return await response.Content.ReadFromJsonAsync<TResponse>();
-#pragma warning restore CS8603 // Possible null reference return.
+            if (!response.IsSuccessStatusCode)
+            {
+                var status = (int)response.StatusCode;
+                if (response.StatusCode == HttpStatusCode.BadRequest ||
+                    response.StatusCode == HttpStatusCode.UnprocessableEntity)
+                {
+                    throw new ArgumentException($"Invalid ML prediction parameters (upstream HTTP {status}).");
+                }
+
+                throw new MlServiceUnavailableException(
+                    $"ML forecasting service returned status {status}.",
+                    upstreamStatusCode: status);
+            }
+
+            var parsed = await response.Content.ReadFromJsonAsync<TResponse>();
+            return parsed ?? throw new MlServiceUnavailableException("ML forecasting service returned an empty payload.");
         }
     }
 }

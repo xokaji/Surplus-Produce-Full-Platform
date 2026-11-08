@@ -20,6 +20,7 @@ export type CommunityAnalytics = {
 };
 
 export type DemandInsight = {
+  produceId: string;
   produceName: string;
   category: string;
   unit: string;
@@ -29,6 +30,8 @@ export type DemandInsight = {
   availableQuantity: number;
   averagePrice: number;
 };
+
+export type AdminDemandInsightDto = DemandInsight;
 
 export type SupplyGap = {
   produceId: string;

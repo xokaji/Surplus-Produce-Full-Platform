@@ -1,5 +1,8 @@
 using FirebaseAdmin.Auth;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+using SurplusPlatformApi.src.API.Auth;
 using SurplusPlatformApi.src.Application.Interfaces;
 using System.Security.Claims;
 
@@ -8,22 +11,35 @@ namespace SurplusPlatformApi.src.API.Middleware
     public class FirebaseAuthMiddleware
     {
         private readonly RequestDelegate _next;
+        private readonly ILogger<FirebaseAuthMiddleware> _logger;
 
-        public FirebaseAuthMiddleware(RequestDelegate next)
+        public FirebaseAuthMiddleware(
+            RequestDelegate next,
+            ILogger<FirebaseAuthMiddleware> logger)
         {
             _next = next;
+            _logger = logger;
         }
+
+        public static bool IsProtectedKycUploadPath(string path)
+            => path.StartsWith("/uploads/driver/nic_front", StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith("/uploads/driver/nic_back", StringComparison.OrdinalIgnoreCase);
+
+        private static bool IsPublicUploadPath(string path)
+            => path.StartsWith("/uploads/", StringComparison.OrdinalIgnoreCase)
+                && !IsProtectedKycUploadPath(path);
 
         private static bool IsPublicPath(string path)
             => path.StartsWith("/swagger", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/health", StringComparison.OrdinalIgnoreCase)
-                || path.StartsWith("/api/health", StringComparison.OrdinalIgnoreCase);
+                || path.StartsWith("/api/health", StringComparison.OrdinalIgnoreCase)
+                || IsPublicUploadPath(path);
 
         private static bool IsPreRegistrationAllowedPath(string path)
             => path.StartsWith("/api/users/register", StringComparison.OrdinalIgnoreCase)
                 || path.StartsWith("/api/users/me", StringComparison.OrdinalIgnoreCase);
 
-        private static ClaimsPrincipal BuildPreRegistrationPrincipal(string firebaseUid, string email)
+        private static ClaimsPrincipal BuildPreRegistrationPrincipal(string firebaseUid, string email, string? role = null)
         {
             var claims = new List<Claim>
             {
@@ -33,10 +49,18 @@ namespace SurplusPlatformApi.src.API.Middleware
                 new Claim("email", email)
             };
 
+            if (!string.IsNullOrWhiteSpace(role))
+            {
+                claims.Add(new Claim(ClaimTypes.Role, role));
+            }
+
             return new ClaimsPrincipal(new ClaimsIdentity(claims, "Firebase"));
         }
 
-        public async Task Invoke(HttpContext context, IUserRepository userRepository)
+        public async Task Invoke(
+            HttpContext context,
+            IUserRepository userRepository,
+            IFirebaseTokenVerifier tokenVerifier)
         {
             var path = context.Request.Path.Value ?? string.Empty;
 
@@ -52,9 +76,19 @@ namespace SurplusPlatformApi.src.API.Middleware
                 return;
             }
 
+            var isAllowAnonymous = context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null;
             var authHeader = context.Request.Headers.Authorization.ToString();
-            if (string.IsNullOrWhiteSpace(authHeader) || !authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+            var hasBearerToken = !string.IsNullOrWhiteSpace(authHeader)
+                && authHeader.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase);
+
+            if (!hasBearerToken)
             {
+                if (isAllowAnonymous)
+                {
+                    await _next(context);
+                    return;
+                }
+
                 if (!context.Response.HasStarted)
                 {
                     await WriteErrorAsync(
@@ -66,18 +100,23 @@ namespace SurplusPlatformApi.src.API.Middleware
                 return;
             }
 
-            var token = authHeader.Substring("Bearer ".Length);
+            var token = authHeader.Substring("Bearer ".Length).Trim();
 
-            FirebaseToken decodedToken;
+            VerifiedFirebaseToken decodedToken;
             try
             {
-                decodedToken = await FirebaseAuth.DefaultInstance.VerifyIdTokenAsync(token);
+                decodedToken = await tokenVerifier.VerifyIdTokenAsync(token);
             }
-            catch (FirebaseAuthException ex)
+            catch (Exception ex) when (ex is FirebaseAuthException || ex is UnauthorizedAccessException || ex is ArgumentException)
             {
-                Console.WriteLine("===== FIREBASE TOKEN ERROR =====");
-                Console.WriteLine(ex.ToString());
-                Console.WriteLine("================================");
+                _logger.LogWarning("Firebase token verification failed for path {Path}: {Reason}", path, ex.Message);
+
+                if (isAllowAnonymous)
+                {
+                    await _next(context);
+                    return;
+                }
+
                 if (!context.Response.HasStarted)
                 {
                     await WriteErrorAsync(
@@ -89,16 +128,13 @@ namespace SurplusPlatformApi.src.API.Middleware
                 return;
             }
 
-            decodedToken.Claims.TryGetValue("email", out var emailClaim);
-            var email = emailClaim?.ToString() ?? string.Empty;
-            decodedToken.Claims.TryGetValue("role", out var roleClaim);
-            var role = roleClaim?.ToString();
-
+            var email = decodedToken.Email;
+            var role = decodedToken.Role;
             var firebaseUid = decodedToken.Uid;
 
             if (IsPreRegistrationAllowedPath(path))
             {
-                context.User = BuildPreRegistrationPrincipal(firebaseUid, email);
+                context.User = BuildPreRegistrationPrincipal(firebaseUid, email, role);
                 await _next(context);
                 return;
             }
@@ -106,6 +142,20 @@ namespace SurplusPlatformApi.src.API.Middleware
             var user = await userRepository.GetByFirebaseUidAsync(firebaseUid);
             if (user == null)
             {
+                // Allow Firebase custom-claim Admin accounts or anonymous endpoints even without a buyer row
+                if (string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase))
+                {
+                    context.User = BuildPreRegistrationPrincipal(firebaseUid, email, role);
+                    await _next(context);
+                    return;
+                }
+
+                if (isAllowAnonymous)
+                {
+                    await _next(context);
+                    return;
+                }
+
                 if (!context.Response.HasStarted)
                 {
                     await WriteErrorAsync(
@@ -113,6 +163,26 @@ namespace SurplusPlatformApi.src.API.Middleware
                         StatusCodes.Status403Forbidden,
                         "User not registered in system"
                     );
+                }
+                return;
+            }
+
+            if (user.IsSuspended && !string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase))
+            {
+                if (isAllowAnonymous)
+                {
+                    await _next(context);
+                    return;
+                }
+
+                if (!context.Response.HasStarted)
+                {
+                    context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                    await context.Response.WriteAsJsonAsync(new
+                    {
+                        code = "ACCOUNT_SUSPENDED",
+                        message = "Your account has been suspended. Please contact support."
+                    });
                 }
                 return;
             }

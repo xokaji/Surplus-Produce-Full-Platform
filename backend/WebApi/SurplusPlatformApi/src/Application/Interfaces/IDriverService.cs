@@ -5,6 +5,7 @@ namespace SurplusPlatformApi.src.Application.Interfaces
     public interface IDriverService
     {
         Task<string> ApplyAsync(string firebaseUid, DriverApplyRequestDto dto);
+        Task<DriverProfileResponseDto> ResubmitAsync(string firebaseUid, DriverApplyRequestDto dto);
         Task<DriverProfileResponseDto> GetMeAsync(string firebaseUid);
         Task<DriverProfileResponseDto> UpdateLocationAsync(string firebaseUid, UpdateDriverLocationRequestDto dto);
         Task<DriverProfileResponseDto> UpdateAvailabilityAsync(string firebaseUid, UpdateDriverAvailabilityRequestDto dto);

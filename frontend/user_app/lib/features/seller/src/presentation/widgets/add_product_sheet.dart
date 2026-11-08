@@ -1,6 +1,8 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../../../core/network/api_error_formatter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:google_mlkit_image_labeling/google_mlkit_image_labeling.dart';
 
@@ -56,7 +58,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
   bool _uploadingMainImage = false;
   bool _optimizingPrice = false;
   bool _checkingDemand = false;
-  bool _showAiSuggestion = false;
   double _suggestedPrice = 0;
   double _marketMin = 0;
   double _marketMax = 0;
@@ -66,22 +67,28 @@ class _AddProductSheetState extends State<AddProductSheet> {
   String _season = 'Maha';
   String _modelName = 'ML Price Model';
   String _confidence = 'High';
-  SellerDemandSuggestion? _demandSuggestion;
   bool _submitting = false;
   bool _imageRejected = false;
 
-  late final ImageLabeler _imageLabeler;
+  ImageLabeler? _imageLabeler;
+
+  bool get _supportsMlKit =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   @override
   void initState() {
     super.initState();
-    final options = ImageLabelerOptions(confidenceThreshold: 0.65);
-    _imageLabeler = ImageLabeler(options: options);
+    if (_supportsMlKit) {
+      final options = ImageLabelerOptions(confidenceThreshold: 0.65);
+      _imageLabeler = ImageLabeler(options: options);
+    }
   }
 
   @override
   void dispose() {
-    _imageLabeler.close();
+    _imageLabeler?.close();
     _title.dispose();
     _description.dispose();
     _price.dispose();
@@ -252,6 +259,14 @@ class _AddProductSheetState extends State<AddProductSheet> {
 
     final price = double.parse(_price.text.trim());
     final stockQty = double.parse(_stock.text.trim());
+    if (stockQty <= 0 || (_unit != 0 && stockQty < 1) || (_unit == 0 && stockQty < 0.5)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Stock quantity must be at least 1 (or 0.5 for kg)'),
+        ),
+      );
+      return;
+    }
 
     final expiryLocal = DateTime(
       _expiryDate!.year,
@@ -343,40 +358,44 @@ class _AddProductSheetState extends State<AddProductSheet> {
       _mainImageUploadError = null;
     });
     try {
-      final inputImage = InputImage.fromFilePath(picked.path);
-      final labels = await _imageLabeler.processImage(inputImage);
-
       bool isValidProduce = false;
-      final whitelist = [
-        // Categories
-        'fruit', 'vegetable', 'produce', 'food', 'natural foods',
-        'plant', 'ingredient', 'staple food', 'superfood',
-        'local food', 'whole food', 'organic food', 'vegan nutrition',
-        // Vegetables
-        'tomato', 'potato', 'carrot', 'onion', 'garlic', 'pepper',
-        'capsicum', 'chili', 'cucumber', 'eggplant', 'brinjal',
-        'spinach', 'lettuce', 'cabbage', 'cauliflower', 'broccoli',
-        'leek', 'celery', 'kale', 'radish', 'turnip', 'beetroot',
-        'pumpkin', 'squash', 'zucchini', 'courgette', 'corn', 'maize',
-        'pea', 'bean', 'lentil', 'okra', 'bitter gourd', 'bottle gourd',
-        'yam', 'cassava', 'sweet potato', 'ginger', 'turmeric',
-        'leaf vegetable', 'root vegetable', 'cruciferous', 'legume',
-        'herb', 'mushroom', 'sprout',
-        // Fruits
-        'apple', 'mango', 'banana', 'orange', 'grape', 'strawberry',
-        'watermelon', 'pineapple', 'papaya', 'guava', 'pomegranate',
-        'lemon', 'lime', 'coconut', 'avocado', 'pear', 'peach',
-        'plum', 'cherry', 'kiwi', 'fig', 'date', 'melon', 'jackfruit',
-        'passion fruit', 'dragon fruit', 'lychee', 'durian', 'rambutan',
-        'citrus', 'berry', 'drupe', 'tropical fruit',
-      ];
+      if (_supportsMlKit && _imageLabeler != null) {
+        final inputImage = InputImage.fromFilePath(picked.path);
+        final labels = await _imageLabeler!.processImage(inputImage);
 
-      for (final label in labels) {
-        final text = label.label.toLowerCase();
-        if (whitelist.any((word) => text.contains(word))) {
-          isValidProduce = true;
-          break;
+        final whitelist = [
+          // Categories
+          'fruit', 'vegetable', 'produce', 'food', 'natural foods',
+          'plant', 'ingredient', 'staple food', 'superfood',
+          'local food', 'whole food', 'organic food', 'vegan nutrition',
+          // Vegetables
+          'tomato', 'potato', 'carrot', 'onion', 'garlic', 'pepper',
+          'capsicum', 'chili', 'cucumber', 'eggplant', 'brinjal',
+          'spinach', 'lettuce', 'cabbage', 'cauliflower', 'broccoli',
+          'leek', 'celery', 'kale', 'radish', 'turnip', 'beetroot',
+          'pumpkin', 'squash', 'zucchini', 'courgette', 'corn', 'maize',
+          'pea', 'bean', 'lentil', 'okra', 'bitter gourd', 'bottle gourd',
+          'yam', 'cassava', 'sweet potato', 'ginger', 'turmeric',
+          'leaf vegetable', 'root vegetable', 'cruciferous', 'legume',
+          'herb', 'mushroom', 'sprout',
+          // Fruits
+          'apple', 'mango', 'banana', 'orange', 'grape', 'strawberry',
+          'watermelon', 'pineapple', 'papaya', 'guava', 'pomegranate',
+          'lemon', 'lime', 'coconut', 'avocado', 'pear', 'peach',
+          'plum', 'cherry', 'kiwi', 'fig', 'date', 'melon', 'jackfruit',
+          'passion fruit', 'dragon fruit', 'lychee', 'durian', 'rambutan',
+          'citrus', 'berry', 'drupe', 'tropical fruit',
+        ];
+
+        for (final label in labels) {
+          final text = label.label.toLowerCase();
+          if (whitelist.any((word) => text.contains(word))) {
+            isValidProduce = true;
+            break;
+          }
         }
+      } else {
+        isValidProduce = true;
       }
 
       if (!isValidProduce) {
@@ -472,7 +491,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
       }
 
       setState(() {
-        _showAiSuggestion = false;
         _optimizingPrice = false;
       });
 
@@ -481,7 +499,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
       if (mounted) {
         setState(() => _optimizingPrice = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Price recommendation failed: ')),
+          SnackBar(content: Text('Price recommendation failed: ${ApiErrorFormatter.format(e)}')),
         );
       }
     }
@@ -620,7 +638,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                           style: TextStyle(fontSize: 13, color: Colors.black87),
                         ),
                         Text(
-                          'Rs ${_suggestedPrice.toStringAsFixed(2)}',
+                          'LKR ${_benchmarkPrice.toStringAsFixed(2)}',
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,
@@ -662,7 +680,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                             ),
                             const SizedBox(width: 4),
                             Text(
-                              '%',
+                              '${_trendPct.toStringAsFixed(1)}%',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.bold,
@@ -765,8 +783,9 @@ class _AddProductSheetState extends State<AddProductSheet> {
   }
 
   Future<void> _checkDemandOutlook() async {
-    if (widget.onDemandPreview == null || _checkingDemand || _submitting)
+    if (widget.onDemandPreview == null || _checkingDemand || _submitting) {
       return;
+    }
     final title = _title.text.trim();
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -959,11 +978,19 @@ class _AddProductSheetState extends State<AddProductSheet> {
   }
 
   List<DropdownMenuItem<String?>> _subTypeItems() {
-    final optionsByCategory = <int, List<String>>{
-      0: const ['Leafy', 'Root', 'Gourd', 'Other'],
-      1: const ['Citrus', 'Tropical', 'Berry', 'Other'],
+    final title = _title.text.trim().toLowerCase();
+    final catalogItem = widget.catalogItems
+        .where((item) => item.name.toLowerCase() == title)
+        .firstOrNull;
+    final dynamicSubTypes = catalogItem?.subTypes ?? const <String>[];
+    final defaultOptionsByCategory = <int, List<String>>{
+      0: const ['Leafy', 'Root', 'Gourd', 'Cruciferous', 'Other'],
+      1: const ['Citrus', 'Tropical', 'Berry', 'Stone Fruit', 'Other'],
     };
-    final options = optionsByCategory[_category] ?? const <String>['Other'];
+    final options = dynamicSubTypes.isNotEmpty
+        ? dynamicSubTypes
+        : (defaultOptionsByCategory[_category] ?? const <String>['Other']);
+
     return <DropdownMenuItem<String?>>[
       const DropdownMenuItem<String?>(value: null, child: Text('Not selected')),
       ...options.map(
@@ -1359,83 +1386,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
   }
 }
 
-class _DemandOutlookCard extends StatelessWidget {
-  const _DemandOutlookCard({required this.suggestion});
-
-  final SellerDemandSuggestion suggestion;
-
-  @override
-  Widget build(BuildContext context) {
-    final outlook = suggestion.demandOutlook.toLowerCase();
-    final color = outlook == 'high'
-        ? const Color(0xFF166534)
-        : outlook == 'low'
-        ? const Color(0xFFB45309)
-        : const Color(0xFF1E40AF);
-
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.insights_outlined,
-                size: 18,
-                color: Color(0xFF334155),
-              ),
-              const SizedBox(width: 8),
-              const Text(
-                'Demand Outlook',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  suggestion.demandOutlook,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Action: ${suggestion.action}',
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Price band: ${suggestion.priceBand}',
-            style: const TextStyle(color: Color(0xFF475569)),
-          ),
-          Text(
-            'Stock target: ${suggestion.stockTarget}',
-            style: const TextStyle(color: Color(0xFF475569)),
-          ),
-          Text(
-            'Best timing: ${suggestion.listingTiming}',
-            style: const TextStyle(color: Color(0xFF475569)),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _MainImagePicker extends StatelessWidget {
   const _MainImagePicker({
@@ -1455,13 +1405,6 @@ class _MainImagePicker extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Product Images',
-          style: Theme.of(
-            context,
-          ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: AppSpacing.xs),
         InkWell(
           onTap: loading ? null : onPick,
           borderRadius: BorderRadius.circular(12),
@@ -1475,103 +1418,37 @@ class _MainImagePicker extends StatelessWidget {
             child: loading
                 ? const Center(child: CircularProgressIndicator())
                 : imageUrl == null
-                ? const Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.add_a_photo_outlined),
-                        SizedBox(height: 6),
-                        Text('+ Add Photos (up to 5)'),
-                      ],
-                    ),
-                  )
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(imageUrl!, fit: BoxFit.cover),
-                      ),
-                      if (onRemove != null)
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: IconButton.filledTonal(
-                            onPressed: onRemove,
-                            icon: const Icon(Icons.delete_outline),
-                          ),
+                    ? const Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.add_a_photo_outlined),
+                            SizedBox(height: 6),
+                            Text('+ Add Photos (up to 5)'),
+                          ],
                         ),
-                    ],
-                  ),
+                      )
+                    : Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.network(imageUrl!, fit: BoxFit.cover),
+                          ),
+                          if (onRemove != null)
+                            Positioned(
+                              top: 8,
+                              right: 8,
+                              child: IconButton.filledTonal(
+                                onPressed: onRemove,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ),
+                        ],
+                      ),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _AiSuggestionCard extends StatelessWidget {
-  const _AiSuggestionCard({
-    required this.suggestedPrice,
-    required this.marketMin,
-    required this.marketMax,
-    required this.confidence,
-    required this.onAccept,
-    required this.onKeep,
-  });
-
-  final double suggestedPrice;
-  final double marketMin;
-  final double marketMax;
-  final String confidence;
-  final VoidCallback onAccept;
-  final VoidCallback onKeep;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFDE68A)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'AI Suggestion',
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF92400E),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text('Suggested Price: Rs ${suggestedPrice.toStringAsFixed(2)}'),
-          Text(
-            'Market Range: ${marketMin.toStringAsFixed(2)} - ${marketMax.toStringAsFixed(2)}',
-          ),
-          Text('Confidence: $confidence'),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onAccept,
-                  child: const Text('Accept Suggestion'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: TextButton(
-                  onPressed: onKeep,
-                  child: const Text('Keep My Price'),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

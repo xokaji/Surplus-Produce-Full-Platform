@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { normalizeSupportTicket } from './normalize'
 import type {
   SupportTicket,
   UpdateSupportTicketRequest,
@@ -14,10 +15,10 @@ export async function getSupportTickets(
   idToken: string,
   query?: ListQuery,
 ): Promise<SupportTicket[]> {
-  const res = await apiClient(idToken).get<SupportTicket[]>('/admin/support-tickets', {
+  const res = await apiClient(idToken).get<unknown[]>('/admin/support-tickets', {
     params: query,
   })
-  return res.data ?? []
+  return (Array.isArray(res.data) ? res.data : []).map(normalizeSupportTicket)
 }
 
 export async function updateSupportTicket(
@@ -25,6 +26,6 @@ export async function updateSupportTicket(
   id: string,
   request: UpdateSupportTicketRequest,
 ): Promise<SupportTicket> {
-  const res = await apiClient(idToken).put<SupportTicket>(`/admin/support-tickets/${id}`, request)
-  return res.data
+  const res = await apiClient(idToken).put<unknown>(`/admin/support-tickets/${id}`, request)
+  return normalizeSupportTicket(res.data)
 }

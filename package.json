@@ -1,0 +1,20 @@
+{
+  "name": "surplus-produce-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Surplus Produce Platform Monorepo Orchestration",
+  "scripts": {
+    "admin:dev": "npm --prefix frontend/admin-app run dev",
+    "admin:build": "npm --prefix frontend/admin-app run build",
+    "backend:dev": "dotnet run --project backend/WebApi/SurplusPlatformApi --launch-profile http",
+    "ml:dev": "ml\\ml-services\\venv\\Scripts\\uvicorn --app-dir ml/ml-services api.main:app --reload --port 8000",
+    "user:dev": "cd frontend/user_app && flutter run",
+    "user:wifi": "powershell -ExecutionPolicy Bypass -File ./scripts/run-mobile-wifi.ps1",
+    "user:chrome": "cd frontend/user_app && flutter run -d chrome",
+    "user:windows": "cd frontend/user_app && flutter run -d windows",
+    "dev": "npx concurrently -k -p \"[{name}]\" -n \"BACKEND,ML,ADMIN\" -c \"blue.bold,yellow.bold,magenta.bold\" \"npm run backend:dev\" \"npm run ml:dev\" \"npm run admin:dev\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

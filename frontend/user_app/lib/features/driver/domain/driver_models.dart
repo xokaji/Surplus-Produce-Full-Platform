@@ -71,6 +71,32 @@ enum DriverVehicleType {
   }
 }
 
+enum DriverApprovalStatus {
+  pending('Pending'),
+  approved('Approved'),
+  rejected('Rejected'),
+  suspended('Suspended');
+
+  const DriverApprovalStatus(this.label);
+  final String label;
+
+  static DriverApprovalStatus fromJson(dynamic value, {bool isApprovedFallback = false}) {
+    if (value is String) {
+      final normalized = value.trim().toLowerCase();
+      for (final s in DriverApprovalStatus.values) {
+        if (s.name.toLowerCase() == normalized || s.label.toLowerCase() == normalized) return s;
+      }
+    }
+    if (value is num) {
+      final i = value.toInt();
+      if (i >= 0 && i < DriverApprovalStatus.values.length) {
+        return DriverApprovalStatus.values[i];
+      }
+    }
+    return isApprovedFallback ? DriverApprovalStatus.approved : DriverApprovalStatus.pending;
+  }
+}
+
 class DriverProfile {
   const DriverProfile({
     required this.id,
@@ -85,6 +111,8 @@ class DriverProfile {
     required this.nicBackImageUrl,
     required this.vehicleRegistrationNumber,
     required this.isApproved,
+    this.status = DriverApprovalStatus.pending,
+    this.rejectionReason,
     required this.isAvailable,
     required this.currentLatitude,
     required this.currentLongitude,
@@ -106,6 +134,8 @@ class DriverProfile {
   final String nicBackImageUrl;
   final String vehicleRegistrationNumber;
   final bool isApproved;
+  final DriverApprovalStatus status;
+  final String? rejectionReason;
   final bool isAvailable;
   final double currentLatitude;
   final double currentLongitude;
@@ -115,6 +145,12 @@ class DriverProfile {
   final DateTime createdAt;
 
   factory DriverProfile.fromJson(Map<String, dynamic> json) {
+    final isApproved = _bool(json, const ['isApproved']);
+    final rawStatus = _first(json, const ['status']);
+    final status = rawStatus != null
+        ? DriverApprovalStatus.fromJson(rawStatus, isApprovedFallback: isApproved)
+        : (isApproved ? DriverApprovalStatus.approved : DriverApprovalStatus.pending);
+
     return DriverProfile(
       id: _string(json, const ['id']),
       userId: _string(json, const ['userId']),
@@ -129,7 +165,9 @@ class DriverProfile {
       vehicleRegistrationNumber: _string(json, const [
         'vehicleRegistrationNumber',
       ]),
-      isApproved: _bool(json, const ['isApproved']),
+      isApproved: isApproved,
+      status: status,
+      rejectionReason: _nullableString(json, const ['rejectionReason']),
       isAvailable: _bool(json, const ['isAvailable']),
       currentLatitude: _double(json, const ['currentLatitude']),
       currentLongitude: _double(json, const ['currentLongitude']),

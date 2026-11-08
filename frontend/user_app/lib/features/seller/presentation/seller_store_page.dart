@@ -225,8 +225,9 @@ class _SellerStorePageState extends State<SellerStorePage> {
   String? _phone(String? value) {
     final text = (value ?? '').trim();
     if (text.isEmpty) return 'Enter phone number';
-    if (!_slPhoneRegex.hasMatch(text))
+    if (!_slPhoneRegex.hasMatch(text)) {
       return 'Use Sri Lankan format +94 XX XXXX XXX';
+    }
     return null;
   }
 

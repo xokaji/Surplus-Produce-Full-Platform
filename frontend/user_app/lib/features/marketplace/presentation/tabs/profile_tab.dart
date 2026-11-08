@@ -2,14 +2,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../../core/network/api_error_formatter.dart';
 import '../../../../core/services/auth_session_service.dart';
-import '../../../../core/network/dio_client.dart';
+import '../../../../core/services/backend_image_upload_service.dart';
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../../core/ui/premium_widgets.dart';
+import '../../../../core/utils/currency_formatter.dart';
+import '../../../user/data/user_repository.dart';
 import '../../data/marketplace_repository.dart';
 import '../../domain/marketplace_order.dart';
-import '../../../user/data/user_repository.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -42,7 +45,10 @@ class _ProfileTabState extends State<ProfileTab> {
 
     try {
       final me = await _userRepository.getCurrentUser();
-      final profile = await _userRepository.getProfile();
+      Map<String, dynamic> profile = const {};
+      try {
+        profile = await _userRepository.getProfile();
+      } catch (_) {}
       final orders = await _marketplaceRepository.getMyOrders();
       if (!mounted) return;
       setState(() {
@@ -54,7 +60,10 @@ class _ProfileTabState extends State<ProfileTab> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = 'Could not load profile data.';
+        _error = ApiErrorFormatter.format(
+          e,
+          fallback: 'Could not load profile data.',
+        );
       });
     }
   }
@@ -83,7 +92,7 @@ class _ProfileTabState extends State<ProfileTab> {
     return phone.isEmpty ? '-' : phone;
   }
 
-  String? _photoUrl() {
+  String? _resolvedPhotoUrl() {
     final keys = [
       'profileImageUrl',
       'photoUrl',
@@ -95,24 +104,13 @@ class _ProfileTabState extends State<ProfileTab> {
     for (final key in keys) {
       final value = _firstValue(_user, key);
       if (value != null && value.toString().trim().isNotEmpty) {
-        return value.toString().trim();
+        final resolved = BackendImageUploadService.resolveMediaUrl(
+          value.toString(),
+        );
+        if (resolved.isNotEmpty) return resolved;
       }
     }
     return null;
-  }
-
-  String? _resolvedPhotoUrl() {
-    final raw = _photoUrl();
-    if (raw == null || raw.trim().isEmpty) return null;
-
-    final parsed = Uri.tryParse(raw);
-    if (parsed != null && parsed.hasScheme) {
-      return raw;
-    }
-
-    final origin = Uri.parse(DioClient.apiBaseUrl).origin;
-    final path = raw.startsWith('/') ? raw : '/$raw';
-    return '$origin$path';
   }
 
   DateTime? _memberSince() {
@@ -131,7 +129,11 @@ class _ProfileTabState extends State<ProfileTab> {
 
   double _totalSpent() {
     return _orders
-        .where((o) => o.status != MarketplaceOrderStatus.rejected)
+        .where(
+          (o) =>
+              o.status != MarketplaceOrderStatus.rejected &&
+              o.status != MarketplaceOrderStatus.cancelled,
+        )
         .fold<double>(0, (sum, o) => sum + o.totalAmount);
   }
 
@@ -181,6 +183,8 @@ class _ProfileTabState extends State<ProfileTab> {
       return const SafeArea(child: Center(child: CircularProgressIndicator()));
     }
 
+    final photoUrl = _resolvedPhotoUrl();
+
     return SafeArea(
       child: RefreshIndicator(
         onRefresh: _load,
@@ -198,10 +202,10 @@ class _ProfileTabState extends State<ProfileTab> {
                       CircleAvatar(
                         radius: 28,
                         backgroundColor: const Color(0xFFDDEEE2),
-                        backgroundImage: _resolvedPhotoUrl() == null
+                        backgroundImage: photoUrl == null
                             ? null
-                            : NetworkImage(_resolvedPhotoUrl()!),
-                        child: _resolvedPhotoUrl() == null
+                            : NetworkImage(photoUrl),
+                        child: photoUrl == null
                             ? Text(
                                 _userName().isEmpty
                                     ? 'B'
@@ -266,7 +270,7 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
                 _statCard(
                   'Total Spent',
-                  'LKR ${_totalSpent().toStringAsFixed(0)}',
+                  CurrencyFormatter.lkr(_totalSpent(), decimals: 0),
                   Icons.paid_outlined,
                 ),
                 _statCard(
@@ -281,7 +285,7 @@ class _ProfileTabState extends State<ProfileTab> {
               Text(
                 _error!,
                 style: const TextStyle(
-                  color: Colors.red,
+                  color: Color(0xFFDC2626),
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -308,7 +312,7 @@ class _ProfileTabState extends State<ProfileTab> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFB91C1C),
                 side: const BorderSide(color: Color(0xFFFCA5A5)),
-                minimumSize: const Size.fromHeight(44),
+                minimumSize: const Size.fromHeight(48),
               ),
             ),
           ],

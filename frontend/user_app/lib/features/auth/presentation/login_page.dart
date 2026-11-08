@@ -4,14 +4,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:dio/dio.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../../core/network/api_error_formatter.dart';
+import '../../../core/services/auth_session_service.dart';
 import '../../../core/ui/app_spacing.dart';
-import '../../../core/network/dio_client.dart';
-import '../../../core/services/token_service.dart';
-import '../../marketplace/application/marketplace_store.dart';
-import '../../seller/data/seller_repository.dart';
 import '../application/auth_controller.dart';
 import 'widgets/auth_layout.dart';
 import 'widgets/auth_primary_button.dart';
@@ -81,44 +78,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     return null;
   }
 
-  String _mapAuthError(Object? error) {
-    if (error is FirebaseAuthException) {
-      switch (error.code) {
-        case 'user-not-found':
-        case 'wrong-password':
-        case 'invalid-credential':
-          return 'Invalid email or password';
-        case 'invalid-email':
-          return 'Invalid email address';
-        case 'too-many-requests':
-          return 'Too many attempts. Try again later';
-        default:
-          return error.message ?? 'Login failed. Please try again.';
-      }
-    }
-
-    if (error is DioException) {
-      final data = error.response?.data;
-      if (data is Map && data['message'] is String) {
-        final message = (data['message'] as String).trim();
-        if (message.isNotEmpty) return message;
-      }
-      if (data is String && data.trim().isNotEmpty) {
-        return data.trim();
-      }
-      if (error.type == DioExceptionType.connectionTimeout ||
-          error.type == DioExceptionType.sendTimeout ||
-          error.type == DioExceptionType.receiveTimeout) {
-        return 'Request timed out. Please try again.';
-      }
-      if (error.type == DioExceptionType.connectionError) {
-        return 'Cannot reach server at ${DioClient.serverAddress}. Check backend and Wi-Fi.';
-      }
-    }
-
-    return 'Login failed. Please try again.';
-  }
-
   Future<void> _navigateWithSuccessToast(String route) async {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -146,7 +105,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
         ),
       );
-    await Future<void>.delayed(const Duration(milliseconds: 550));
+    await Future<void>.delayed(const Duration(milliseconds: 350));
     if (!mounted) return;
     context.go(route);
   }
@@ -158,17 +117,28 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     if (!isValid) return;
 
     final email = _emailController.text.trim();
-    final password = _passwordController.text.trim();
+    // NEVER call .trim() on passwords — leading/trailing spaces may be part of
+    // the user's actual password.
+    final password = _passwordController.text;
 
-    final user = await ref
-        .read(authControllerProvider.notifier)
-        .login(email, password);
+    AuthSessionService.isAuthFlowInProgress = true;
+    Map<String, dynamic>? user;
+    try {
+      user = await ref
+          .read(authControllerProvider.notifier)
+          .login(email, password);
+    } finally {
+      AuthSessionService.isAuthFlowInProgress = false;
+    }
 
     if (!mounted) return;
 
     if (user == null) {
       final authState = ref.read(authControllerProvider);
-      final errorMessage = _mapAuthError(authState.error);
+      final errorMessage = ApiErrorFormatter.format(
+        authState.error,
+        fallback: 'Login failed. Please try again.',
+      );
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -200,51 +170,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       return;
     }
 
-    final requiresRegistration = user['requiresRegistration'] == true;
-    final profileCompleted = user['profileCompleted'] == true;
-    final lastModeRaw = user['lastActiveMode'];
-    final backendSellerMode =
-        lastModeRaw == 1 ||
-        (lastModeRaw is String && lastModeRaw.toLowerCase() == 'seller');
-    final lastLogoutMode = await TokenService.getLastLogoutMode();
-    final isSellerMode =
-        (lastLogoutMode == 'seller') ||
-        (lastLogoutMode == null && backendSellerMode);
+    final route = await AuthSessionService.resolvePostAuthRoute(user);
+    if (!mounted) return;
 
-    if (requiresRegistration) {
-      context.go('/register?from=login');
-      return;
-    }
-
-    if (!profileCompleted) {
-      context.go('/profile/buyer');
-      return;
-    }
-
-    if (isSellerMode) {
-      try {
-        final store = await SellerRepository().getMyStore();
-        final isApproved = SellerRepository.extractIsApproved(store);
-        if (!mounted) return;
-        final route = isApproved
-            ? '/dashboard/seller'
-            : '/seller/pending-approval';
-        if (route.startsWith('/dashboard/')) {
-          await _navigateWithSuccessToast(route);
-        } else {
-          context.go(route);
-        }
-      } catch (e) {
-        if (!mounted) return;
-        if (e is DioException && e.response?.statusCode == 404) {
-          context.go('/seller/create-store');
-        } else {
-          context.go('/seller/pending-approval');
-        }
-      }
+    if (route.startsWith('/dashboard/') || route == '/driver') {
+      await _navigateWithSuccessToast(route);
     } else {
-      unawaited(MarketplaceStore.instance.refreshForShopOpen());
-      await _navigateWithSuccessToast('/dashboard/buyer');
+      context.go(route);
     }
   }
 
@@ -294,6 +226,9 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       validator: _passwordValidator,
                       onFieldSubmitted: (_) => _handleLogin(),
                       suffixIcon: IconButton(
+                        tooltip: _obscurePassword
+                            ? 'Show password'
+                            : 'Hide password',
                         onPressed: isBusy
                             ? null
                             : () {
@@ -330,7 +265,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       isLoading: isBusy,
                       onPressed: _handleLogin,
                     ),
-                   
                     const SizedBox(height: AppSpacing.md),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,

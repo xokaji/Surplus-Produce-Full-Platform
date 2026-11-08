@@ -1,14 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:animations/animations.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/ui/dashboard_mode_switcher.dart';
 import '../application/marketplace_store.dart';
+import 'cart_page.dart';
 import 'tabs/orders_tab.dart';
 import 'tabs/profile_tab.dart';
 import 'tabs/shop_tab.dart';
-import 'cart_page.dart';
 
 class MarketplaceShellPage extends StatefulWidget {
   const MarketplaceShellPage({super.key});
@@ -26,14 +27,38 @@ class MarketplaceShellPage extends StatefulWidget {
 
 class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
   int _currentIndex = MarketplaceShellPage._pendingInitialIndex;
+  final MarketplaceStore _store = MarketplaceStore.instance;
 
   @override
   void initState() {
     super.initState();
     MarketplaceShellPage._pendingInitialIndex = 0;
+    _store.addListener(_onStoreChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      unawaited(MarketplaceStore.instance.loadProducts());
+      unawaited(_store.loadProducts());
     });
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    final syncErr = _store.consumeCartSyncError();
+    if (syncErr != null && syncErr.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(syncErr),
+            backgroundColor: const Color(0xFFB91C1C),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+    }
   }
 
   @override
@@ -46,26 +71,33 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
         title: const Padding(
-          padding: EdgeInsets.only(left: 12),
+          padding: EdgeInsets.only(left: 8),
           child: Text(
             'Surplify',
             style: TextStyle(
-              fontSize: 26,
+              fontSize: 24,
               fontWeight: FontWeight.w800,
               color: Color(0xFF1F7A4D),
             ),
           ),
         ),
         actions: [
+          if (_currentIndex == 0) ...[
+            const DashboardModeSwitcher.compact(
+              currentMode: DashboardMode.buyer,
+            ),
+            const SizedBox(width: 4),
+          ],
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.only(right: 10),
             child: AnimatedBuilder(
-              animation: MarketplaceStore.instance,
+              animation: _store,
               builder: (context, _) => IconButton(
+                tooltip: 'Open Cart',
                 onPressed: () => setState(() => _currentIndex = 2),
                 icon: Badge.count(
-                  count: MarketplaceStore.instance.cartCount,
-                  isLabelVisible: MarketplaceStore.instance.cartCount > 0,
+                  count: _store.cartCount,
+                  isLabelVisible: _store.cartCount > 0,
                   child: const Icon(Icons.shopping_cart_outlined),
                 ),
               ),
@@ -90,7 +122,7 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
         ),
       ),
       bottomNavigationBar: AnimatedBuilder(
-        animation: MarketplaceStore.instance,
+        animation: _store,
         builder: (context, _) {
           return NavigationBar(
             backgroundColor: Colors.white,
@@ -102,7 +134,7 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
             onDestinationSelected: (index) {
               setState(() => _currentIndex = index);
               if (index == 0) {
-                unawaited(MarketplaceStore.instance.refreshProducts());
+                unawaited(_store.refreshProducts());
               }
             },
             destinations: [
@@ -116,8 +148,8 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
               ),
               NavigationDestination(
                 icon: Badge.count(
-                  count: MarketplaceStore.instance.cartCount,
-                  isLabelVisible: MarketplaceStore.instance.cartCount > 0,
+                  count: _store.cartCount,
+                  isLabelVisible: _store.cartCount > 0,
                   child: const Icon(Icons.shopping_cart_outlined),
                 ),
                 label: 'Cart',

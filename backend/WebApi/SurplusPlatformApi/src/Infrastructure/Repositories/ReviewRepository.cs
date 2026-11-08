@@ -14,15 +14,25 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
             _context = context;
         }
 
+        public async Task<Review?> GetByIdAsync(Guid id)
+        {
+            return await _context.Reviews
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.Id == id);
+        }
+
         public async Task<Review?> GetByProduceAndUserAsync(Guid produceId, Guid userId)
         {
             return await _context.Reviews
+                .Include(r => r.User)
                 .FirstOrDefaultAsync(r => r.ProduceId == produceId && r.UserId == userId);
         }
 
         public async Task<IEnumerable<Review>> GetByProduceIdAsync(Guid produceId)
         {
             return await _context.Reviews
+                .AsNoTracking()
+                .Include(r => r.User)
                 .Where(r => r.ProduceId == produceId)
                 .OrderByDescending(r => r.CreatedAt)
                 .ToListAsync();
@@ -31,6 +41,12 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
         public async Task AddAsync(Review review)
         {
             _context.Reviews.Add(review);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteAsync(Review review)
+        {
+            _context.Reviews.Remove(review);
             await _context.SaveChangesAsync();
         }
     }

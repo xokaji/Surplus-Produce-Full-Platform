@@ -10,6 +10,6 @@ namespace SurplusPlatformApi.src.Application.Interfaces
         Task<SellerStoreResponseDto> ResubmitMyStoreAsync(string firebaseUid);
         Task<IEnumerable<SellerStoreResponseDto>> GetStoresAsync(string? status);
         Task<SellerStoreResponseDto> ApproveStoreAsync(Guid id);
-        Task<SellerStoreResponseDto> RejectStoreAsync(Guid id);
+        Task<SellerStoreResponseDto> RejectStoreAsync(Guid id, string? reason = null);
     }
 }

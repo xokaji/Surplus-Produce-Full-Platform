@@ -39,6 +39,7 @@ export type SellerStore = {
   businessRegistration?: string | null
   foodSafetyAgreementAccepted: boolean
   status: SellerStatus
+  rejectionReason?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -68,6 +69,14 @@ export type Produce = {
   createdAt: string
 }
 
+export type AdminProduceItem = Produce & {
+  sellerStoreName: string
+  sellerCity: string
+  effectivePrice: number
+  discountPercent: number
+  isExpired: boolean
+}
+
 export type UpdateProduceRequest = {
   title: string
   description: string
@@ -88,10 +97,27 @@ export type Review = {
   id: string
   produceId: string
   userId: string
+  userName?: string
   rating: number
   comment: string
   createdAt: string
 }
+
+export type AdminReviewItem = {
+  id: string
+  produceId: string
+  produceTitle: string
+  sellerStoreName: string
+  userId: string
+  userName: string
+  userEmail: string
+  rating: number
+  comment: string
+  createdAt: string
+}
+
+export type DriverApprovalStatus = 'Pending' | 'Approved' | 'Rejected' | 'Suspended'
+export type DriverVehicleType = 'Bicycle' | 'Bike' | 'Car' | 'Van'
 
 export type DriverProfile = {
   id: string
@@ -108,6 +134,8 @@ export type DriverProfile = {
   nicBackImageUrl: string
   vehicleRegistrationNumber: string
   isApproved: boolean
+  status: DriverApprovalStatus
+  rejectionReason?: string | null
   isAvailable: boolean
   currentLatitude: number
   currentLongitude: number
@@ -115,9 +143,8 @@ export type DriverProfile = {
   rating: number
   completedDeliveriesCount: number
   createdAt: string
+  updatedAt?: string
 }
-
-export type DriverVehicleType = 'Bicycle' | 'Bike' | 'Car' | 'Van'
 
 export type ShopBanner = {
   id: string
@@ -138,9 +165,26 @@ export type UpsertShopBannerRequest = {
   isActive: boolean
 }
 
-export type SupportTicketCategory = 0 | 1 | 2 | 3 | 4 | 5
-export type SupportTicketPriority = 0 | 1 | 2 | 3
-export type SupportTicketStatus = 0 | 1 | 2 | 3 | 4
+export type SupportTicketCategory =
+  | 'Bug'
+  | 'BugReport'
+  | 'OrderIssue'
+  | 'DeliveryIssue'
+  | 'PaymentIssue'
+  | 'AbuseReport'
+  | 'SellerIssue'
+  | 'AccountIssue'
+  | 'FeatureRequest'
+  | 'Other'
+
+export type SupportTicketPriority = 'Low' | 'Medium' | 'High' | 'Urgent'
+
+export type SupportTicketStatus =
+  | 'Open'
+  | 'InReview'
+  | 'WaitingUser'
+  | 'Resolved'
+  | 'Closed'
 
 export type SupportTicket = {
   id: string
@@ -167,4 +211,147 @@ export type UpdateSupportTicketRequest = {
   status?: SupportTicketStatus
   priority?: SupportTicketPriority
   adminReply?: string | null
+}
+
+export type OrderFulfillmentType = 'Delivery' | 'Pickup'
+export type OrderPaymentMethod = 'CashOnDelivery' | string
+
+export type OrderStatus =
+  | 'Pending'
+  | 'Accepted'
+  | 'Rejected'
+  | 'Completed'
+  | 'Dispatched'
+  | 'Delivered'
+  | 'ReadyForPickup'
+  | 'PickedUp'
+  | 'PendingSellerConfirmation'
+  | 'SellerConfirmed'
+  | 'Cancelled'
+
+export type DeliveryStatus =
+  | 'None'
+  | 'PendingAssignment'
+  | 'Assigned'
+  | 'PickedUp'
+  | 'Delivered'
+  | 'Cancelled'
+  | 'SearchingDriver'
+  | 'DriverNotAvailable'
+
+export type AdminOrderItem = {
+  produceId: string
+  title: string
+  quantity: number
+  unitPrice: number
+  lineTotal: number
+}
+
+export type AdminOrder = {
+  id: string
+  buyerUserId: string
+  buyerName: string
+  buyerPhone?: string | null
+  buyerAddressLine1?: string | null
+  buyerCity?: string | null
+  buyerCountry?: string | null
+  buyerPostalCode?: string | null
+
+  sellerStoreId: string
+  sellerStoreName: string
+  sellerStreetAddress?: string | null
+  sellerCity?: string | null
+  sellerPhone?: string | null
+
+  fulfillmentType: OrderFulfillmentType
+  paymentMethod: OrderPaymentMethod
+  contactPhone?: string | null
+  deliveryStreet?: string | null
+  deliveryCity?: string | null
+  deliveryDistrict?: string | null
+  pickupLat: number
+  pickupLng: number
+  deliveryLat: number
+  deliveryLng: number
+  deliveryDistanceKm: number
+
+  status: OrderStatus
+  deliveryStatus: DeliveryStatus
+  assignedDriverId?: string | null
+  assignedDriverName?: string | null
+  assignedDriverPhone?: string | null
+  deliveryFee: number
+  requiresAdminReview: boolean
+  adminReviewReason?: string | null
+  driverRating?: number | null
+
+  totalAmount: number
+  createdAt: string
+  updatedAt: string
+  completedAt?: string | null
+  items: AdminOrderItem[]
+}
+
+export type DisputeResolutionAction =
+  | 'RebroadcastDriver'
+  | 'CancelAndRestoreStock'
+  | 'CancelWithoutRestock'
+  | 'MarkCompleted'
+
+export type ResolveOrderDisputeRequest = {
+  action: DisputeResolutionAction
+  resolutionNote?: string
+}
+
+export type AdminDailyTrendPoint = {
+  date: string
+  orders: number
+  completedOrders: number
+  revenueLkr: number
+  rescuedKg: number
+}
+
+export type AdminDashboardSummary = {
+  days: number
+
+  // Core Platform Totals
+  totalUsers: number
+  suspendedUsers: number
+  totalApprovedStores: number
+  pendingStores: number
+  rejectedStores: number
+  totalApprovedDrivers: number
+  onlineDrivers: number
+  pendingDrivers: number
+
+  // Orders & Financials
+  totalOrdersAllTime: number
+  periodOrders: number
+  previousPeriodOrders: number
+  periodCompletedOrders: number
+  totalGmvLkr: number
+  periodGmvLkr: number
+  previousPeriodGmvLkr: number
+
+  // Triage / Governance Queues
+  disputedOrders: number
+  driverUnavailableOrders: number
+  openSupportTickets: number
+  urgentSupportTickets: number
+
+  // True Inventory Health
+  publishedListings: number
+  nearExpiryListings: number
+  outOfStockListings: number
+  draftListings: number
+  expiredListings: number
+  unpublishedListings: number
+
+  // Sustainability & Social Impact KPIs
+  rescuedProduceKg: number
+  estimatedCo2SavedKg: number
+  buyerDiscountSavingsLkr: number
+
+  // Charts
+  dailyTrends: AdminDailyTrendPoint[]
 }

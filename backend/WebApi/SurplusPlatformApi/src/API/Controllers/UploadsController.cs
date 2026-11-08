@@ -13,6 +13,9 @@ namespace SurplusPlatformApi.src.API.Controllers
     public class UploadsController : ControllerBase
     {
         private const long MaxBytes = 2 * 1024 * 1024; // 2MB
+        private readonly IWebHostEnvironment _environment;
+        private readonly ILogger<UploadsController> _logger;
+
         private static readonly HashSet<string> AllowedExtensions = new(StringComparer.OrdinalIgnoreCase)
         {
             ".jpg",
@@ -40,6 +43,12 @@ namespace SurplusPlatformApi.src.API.Controllers
             ["shopBanner"] = "shop/banner",
         };
 
+        public UploadsController(IWebHostEnvironment environment, ILogger<UploadsController> logger)
+        {
+            _environment = environment;
+            _logger = logger;
+        }
+
         [HttpPost("images")]
         [RequestSizeLimit(MaxBytes)]
         [RequestFormLimits(MultipartBodyLengthLimit = MaxBytes)]
@@ -54,8 +63,17 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (string.IsNullOrWhiteSpace(purpose))
                 return BadRequest(new { message = "Upload purpose is required." });
 
-            if (!PurposeToFolder.TryGetValue(purpose.Trim(), out var folder))
+            var trimmedPurpose = purpose.Trim();
+            if (!PurposeToFolder.TryGetValue(trimmedPurpose, out var folder))
                 return BadRequest(new { message = "Invalid upload purpose." });
+
+            if (trimmedPurpose.Equals("shopBanner", StringComparison.OrdinalIgnoreCase) && !User.IsInRole("Admin"))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    message = "Only administrators can upload shop banners."
+                });
+            }
 
             var ext = Path.GetExtension(file.FileName ?? string.Empty);
             if (string.IsNullOrWhiteSpace(ext) || !AllowedExtensions.Contains(ext))
@@ -68,7 +86,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (string.IsNullOrWhiteSpace(firebaseUid))
                 return Unauthorized();
 
-            var uploadsRoot = Path.Combine(Directory.GetCurrentDirectory(), "uploads");
+            var uploadsRoot = Path.Combine(_environment.ContentRootPath, "uploads");
             var userFolder = Path.Combine(uploadsRoot, folder, firebaseUid);
             Directory.CreateDirectory(userFolder);
 
@@ -91,7 +109,8 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = $"Image processing failed: {ex.Message}" });
+                _logger.LogError(ex, "Image upload processing failed for purpose {Purpose}", trimmedPurpose);
+                return StatusCode(500, new { message = "Image processing failed. Please try a different image." });
             }
 
             var relativePath = $"/uploads/{folder.Replace('\\', '/')}/{firebaseUid}/{fileName}";
@@ -101,7 +120,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             {
                 Url = absoluteUrl,
                 RelativePath = relativePath,
-                Purpose = purpose.Trim(),
+                Purpose = trimmedPurpose,
                 SizeBytes = new FileInfo(physicalPath).Length,
             });
         }

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:animations/animations.dart';
 import 'package:flutter/material.dart';
+import '../../../../core/ui/dashboard_mode_switcher.dart';
 import '../application/seller_dashboard_store.dart';
 import 'tabs/seller_account_tab.dart';
 import 'tabs/seller_garbage_tab.dart';
@@ -91,6 +92,12 @@ class _SellerShellPageState extends State<SellerShellPage> {
           ),
         ),
         actions: [
+          if (_currentIndex == 0) ...[
+            const DashboardModeSwitcher.compact(
+              currentMode: DashboardMode.seller,
+            ),
+            const SizedBox(width: 4),
+          ],
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: IconButton(

@@ -26,6 +26,7 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public string[] GalleryImageUrls { get; set; } = Array.Empty<string>();
 
         public ProduceVisibilityStatus VisibilityStatus { get; set; } = ProduceVisibilityStatus.Draft;
+        public bool IsDeleted { get; set; } = false;
 
         public decimal AverageRating { get; set; }
         public int ReviewCount { get; set; }

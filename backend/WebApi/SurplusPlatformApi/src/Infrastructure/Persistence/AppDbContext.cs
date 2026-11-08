@@ -32,6 +32,10 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasIndex(s => s.UserId)
                 .IsUnique();
 
+            modelBuilder.Entity<SellerStore>()
+                .Property(s => s.RejectionReason)
+                .HasMaxLength(500);
+
             modelBuilder.Entity<DriverProfile>()
                 .HasIndex(d => d.UserId)
                 .IsUnique();
@@ -52,6 +56,15 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                     v => v.ToString(),
                     v => ParseVehicleType(v)
                 );
+
+            modelBuilder.Entity<DriverProfile>()
+                .Property(d => d.Status)
+                .HasConversion(CreateEnumToStringConverter(DriverApprovalStatus.Pending))
+                .HasDefaultValue(DriverApprovalStatus.Pending);
+
+            modelBuilder.Entity<DriverProfile>()
+                .Property(d => d.RejectionReason)
+                .HasMaxLength(500);
 
             modelBuilder.Entity<DriverProfile>()
                 .Property(d => d.Rating)
@@ -138,6 +151,13 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasConversion(CreateEnumToStringConverter(ProduceVisibilityStatus.Draft));
 
             modelBuilder.Entity<Produce>()
+                .Property(p => p.IsDeleted)
+                .HasDefaultValue(false);
+
+            modelBuilder.Entity<Produce>()
+                .HasIndex(p => new { p.IsDeleted, p.VisibilityStatus, p.ExpiryDate });
+
+            modelBuilder.Entity<Produce>()
                 .Property(p => p.Price)
                 .HasColumnType("numeric(18,2)");
 
@@ -196,6 +216,20 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
             modelBuilder.Entity<Order>()
                 .Property(o => o.DeliveryStatus)
                 .HasConversion(CreateEnumToStringConverter(DeliveryStatus.None));
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.PaymentMethod)
+                .HasConversion(CreateEnumToStringConverter(PaymentMethod.CashOnDelivery))
+                .HasDefaultValue(PaymentMethod.CashOnDelivery);
+
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => new { o.BuyerUserId, o.CreatedAt });
+
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => new { o.SellerStoreId, o.CreatedAt });
+
+            modelBuilder.Entity<Order>()
+                .HasIndex(o => o.RequiresAdminReview);
 
             modelBuilder.Entity<Order>()
                 .Property(o => o.TotalAmount)

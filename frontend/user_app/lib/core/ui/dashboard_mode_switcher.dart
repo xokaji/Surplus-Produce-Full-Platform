@@ -1,19 +1,32 @@
 import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/admin/data/admin_repository.dart';
 import '../../features/seller/data/seller_repository.dart';
 import '../../features/user/data/user_repository.dart';
+import '../network/api_error_formatter.dart';
+import '../services/auth_session_service.dart';
 import '../services/token_service.dart';
 
 enum DashboardMode { buyer, seller, driver }
 
 class DashboardModeSwitcher extends StatefulWidget {
-  const DashboardModeSwitcher({super.key, required this.currentMode});
+  const DashboardModeSwitcher({
+    super.key,
+    required this.currentMode,
+    this.compact = false,
+  });
+
+  /// Compact pill variant designed for AppBar `actions:` in Buyer, Seller, and
+  /// Driver shells so multi-role users can switch roles in 1 tap.
+  const DashboardModeSwitcher.compact({
+    super.key,
+    required this.currentMode,
+  }) : compact = true;
 
   final DashboardMode currentMode;
+  final bool compact;
 
   @override
   State<DashboardModeSwitcher> createState() => _DashboardModeSwitcherState();
@@ -38,6 +51,8 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
 
     try {
       await _adminRepository.switchMode(_modeLabel(mode));
+      final uid = AuthSessionService.currentUser?.uid;
+      await TokenService.saveLastLogoutMode(_modeLabel(mode), userKey: uid);
       if (!mounted) return;
 
       if (mode == DashboardMode.buyer) {
@@ -53,7 +68,7 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
       final user = await _userRepository.getCurrentUser();
       final userKey =
           UserRepository.extractUserStorageKey(user) ??
-          FirebaseAuth.instance.currentUser?.uid;
+          AuthSessionService.currentUser?.uid;
       final localHasSellerStore = await TokenService.getHasSellerStoreCreated(
         userKey: userKey,
       );
@@ -92,9 +107,13 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
       }
     } catch (e) {
       if (!mounted) return;
+      final msg = ApiErrorFormatter.format(
+        e,
+        fallback: 'Unable to switch role right now.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Switch mode failed: $e')));
+      ).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) {
         setState(() {
@@ -102,6 +121,90 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
           _pendingMode = null;
         });
       }
+    }
+  }
+
+  Future<void> _openRoleSheet() async {
+    if (_switching) return;
+    final picked = await showModalBottomSheet<DashboardMode>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Switch Active Role',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Move seamlessly between Buyer, Seller, and Driver workspaces.',
+                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 12),
+                for (final mode in DashboardMode.values)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(
+                          color: mode == widget.currentMode
+                              ? const Color(0xFF1F7A4D)
+                              : const Color(0xFFE2E8F0),
+                          width: mode == widget.currentMode ? 1.5 : 1,
+                        ),
+                      ),
+                      tileColor: mode == widget.currentMode
+                          ? const Color(0xFFECFDF5)
+                          : const Color(0xFFF8FAFC),
+                      leading: Icon(
+                        _modeIcon(mode),
+                        color: mode == widget.currentMode
+                            ? const Color(0xFF1F7A4D)
+                            : const Color(0xFF475569),
+                      ),
+                      title: Text(
+                        _modeLabel(mode),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: mode == widget.currentMode
+                              ? const Color(0xFF065F46)
+                              : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      subtitle: Text(
+                        _modeSubtitle(mode),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      trailing: mode == widget.currentMode
+                          ? const Icon(
+                              Icons.check_circle_rounded,
+                              color: Color(0xFF1F7A4D),
+                            )
+                          : const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(sheetContext).pop(mode),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (picked != null && mounted) {
+      await _switchMode(picked);
     }
   }
 
@@ -116,8 +219,83 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
     }
   }
 
+  String _modeSubtitle(DashboardMode mode) {
+    switch (mode) {
+      case DashboardMode.buyer:
+        return 'Browse surplus produce, rescue deals & track orders';
+      case DashboardMode.seller:
+        return 'Manage store listings, AI pricing & pickup/delivery orders';
+      case DashboardMode.driver:
+        return 'Accept nearby deliveries, navigate routes & track earnings';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.compact) {
+      final active = _pendingMode ?? widget.currentMode;
+      return Semantics(
+        button: true,
+        label: 'Switch active role, currently ${_modeLabel(active)}',
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: _switching ? null : _openRoleSheet,
+            borderRadius: BorderRadius.circular(999),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: const Color(0xFFA7F3D0)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_switching)
+                      const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Color(0xFF1F7A4D),
+                        ),
+                      )
+                    else
+                      Icon(
+                        _modeIcon(active),
+                        size: 15,
+                        color: const Color(0xFF1F7A4D),
+                      ),
+                    const SizedBox(width: 5),
+                    Text(
+                      _modeLabel(active),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF065F46),
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    const Icon(
+                      Icons.unfold_more_rounded,
+                      size: 15,
+                      color: Color(0xFF1F7A4D),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     const options = <DashboardMode>[
       DashboardMode.buyer,
       DashboardMode.seller,
@@ -146,7 +324,7 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
-                height: 44,
+                height: 48,
                 decoration: BoxDecoration(
                   color: const Color(0xFFE2E8F0),
                   borderRadius: BorderRadius.circular(14),

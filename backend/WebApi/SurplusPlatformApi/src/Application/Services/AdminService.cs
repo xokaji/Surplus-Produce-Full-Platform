@@ -1,9 +1,11 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Application.Utils;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
 using SurplusPlatformApi.src.Infrastructure.Persistence;
-using Microsoft.EntityFrameworkCore;
 
 namespace SurplusPlatformApi.src.Application.Services
 {
@@ -12,6 +14,7 @@ namespace SurplusPlatformApi.src.Application.Services
         private readonly IAdminRepository _repository;
         private readonly IDriverProfileRepository _driverProfileRepository;
         private readonly AppDbContext _context;
+        private readonly IOrderService? _orderService;
 
         public AdminService(
             IAdminRepository repository,
@@ -21,6 +24,17 @@ namespace SurplusPlatformApi.src.Application.Services
             _repository = repository;
             _driverProfileRepository = driverProfileRepository;
             _context = context;
+        }
+
+        [ActivatorUtilitiesConstructor]
+        public AdminService(
+            IAdminRepository repository,
+            IDriverProfileRepository driverProfileRepository,
+            AppDbContext context,
+            IOrderService orderService)
+            : this(repository, driverProfileRepository, context)
+        {
+            _orderService = orderService;
         }
 
         public async Task SwitchUserModeAsync(string firebaseUid, string mode)
@@ -43,6 +57,172 @@ namespace SurplusPlatformApi.src.Application.Services
         public async Task<List<User>> GetAllUsersAsync()
             => await _repository.GetAllUsersAsync();
 
+        public async Task<AdminDashboardSummaryDto> GetDashboardSummaryAsync(int days = 30)
+        {
+            days = Math.Clamp(days, 7, 90);
+            var now = DateTime.UtcNow;
+            var since = now.Date.AddDays(-(days - 1));
+            var previousSince = since.AddDays(-days);
+
+            var usersCount = await _context.Users.CountAsync();
+            var suspendedUsersCount = await _context.Users.CountAsync(u => u.IsSuspended);
+
+            var stores = await _context.SellerStores
+                .AsNoTracking()
+                .Select(s => s.Status)
+                .ToListAsync();
+
+            var drivers = await _context.DriverProfiles
+                .AsNoTracking()
+                .Select(d => new { d.IsApproved, d.Status, d.IsAvailable })
+                .ToListAsync();
+
+            var produces = await _context.Produces
+                .AsNoTracking()
+                .Where(p => !p.IsDeleted)
+                .Select(p => new { p.VisibilityStatus, p.StockQuantity, p.ExpiryDate, p.Price })
+                .ToListAsync();
+
+            var allOrders = await _context.Orders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                    .ThenInclude(i => i.Produce)
+                .ToListAsync();
+
+            var openTickets = await _context.SupportTickets
+                .AsNoTracking()
+                .Where(t =>
+                    t.Status == SupportTicketStatus.Open ||
+                    t.Status == SupportTicketStatus.InReview ||
+                    t.Status == SupportTicketStatus.WaitingUser)
+                .Select(t => t.Priority)
+                .ToListAsync();
+
+            var validOrders = allOrders
+                .Where(o => o.Status != OrderStatus.Rejected && o.Status != OrderStatus.Cancelled)
+                .ToList();
+
+            var periodValidOrders = validOrders
+                .Where(o => o.CreatedAt >= since)
+                .ToList();
+
+            var prevPeriodValidOrders = validOrders
+                .Where(o => o.CreatedAt >= previousSince && o.CreatedAt < since)
+                .ToList();
+
+            // Compute rescued produce kg & buyer discount savings from valid orders
+            double rescuedKg = 0d;
+            decimal buyerSavingsLkr = 0m;
+
+            foreach (var order in validOrders)
+            {
+                foreach (var item in order.Items)
+                {
+                    var unitWeight = item.Produce?.Unit == UnitType.Kg ? 1.0 : 0.5;
+                    rescuedKg += item.Quantity * unitWeight;
+
+                    if (item.Produce != null && item.Produce.Price > item.UnitPrice)
+                    {
+                        buyerSavingsLkr += (item.Produce.Price - item.UnitPrice) * item.Quantity;
+                    }
+                }
+            }
+
+            // Build daily trend series for the selected window
+            var ordersByDay = periodValidOrders
+                .GroupBy(o => o.CreatedAt.Date)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            var dailyTrends = new List<AdminDailyTrendPointDto>(days);
+            for (int i = 0; i < days; i++)
+            {
+                var date = since.AddDays(i);
+                ordersByDay.TryGetValue(date, out var dayOrders);
+                dayOrders ??= new List<Order>();
+
+                var dayKg = dayOrders
+                    .SelectMany(o => o.Items)
+                    .Sum(item => item.Quantity * (item.Produce?.Unit == UnitType.Kg ? 1.0 : 0.5));
+
+                dailyTrends.Add(new AdminDailyTrendPointDto
+                {
+                    Date = date.ToString("yyyy-MM-dd"),
+                    Orders = dayOrders.Count,
+                    CompletedOrders = dayOrders.Count(o =>
+                        o.Status == OrderStatus.Completed ||
+                        o.Status == OrderStatus.Delivered ||
+                        o.Status == OrderStatus.PickedUp),
+                    RevenueLkr = dayOrders.Sum(o => o.TotalAmount),
+                    RescuedKg = Math.Round(dayKg, 2)
+                });
+            }
+
+            var publishedActive = produces.Count(p =>
+                p.VisibilityStatus == ProduceVisibilityStatus.Published &&
+                p.StockQuantity > 0 &&
+                p.ExpiryDate > now);
+
+            var nearExpiry = produces.Count(p =>
+                p.VisibilityStatus == ProduceVisibilityStatus.Published &&
+                p.StockQuantity > 0 &&
+                p.ExpiryDate > now &&
+                (p.ExpiryDate - now).TotalHours <= 60d);
+
+            var outOfStock = produces.Count(p =>
+                p.VisibilityStatus == ProduceVisibilityStatus.Published &&
+                p.StockQuantity <= 0 &&
+                p.ExpiryDate > now);
+
+            var expired = produces.Count(p => p.ExpiryDate <= now);
+            var draft = produces.Count(p => p.VisibilityStatus == ProduceVisibilityStatus.Draft && p.ExpiryDate > now);
+            var unpublished = produces.Count(p => p.VisibilityStatus == ProduceVisibilityStatus.Unpublished && p.ExpiryDate > now);
+
+            return new AdminDashboardSummaryDto
+            {
+                Days = days,
+                TotalUsers = usersCount,
+                SuspendedUsers = suspendedUsersCount,
+                TotalApprovedStores = stores.Count(s => s == SellerStatus.Approved),
+                PendingStores = stores.Count(s => s == SellerStatus.Pending),
+                RejectedStores = stores.Count(s => s == SellerStatus.Rejected),
+                TotalApprovedDrivers = drivers.Count(d => d.IsApproved || d.Status == DriverApprovalStatus.Approved),
+                OnlineDrivers = drivers.Count(d => d.IsApproved && d.IsAvailable && d.Status != DriverApprovalStatus.Suspended),
+                PendingDrivers = drivers.Count(d => !d.IsApproved && d.Status == DriverApprovalStatus.Pending),
+
+                TotalOrdersAllTime = validOrders.Count,
+                PeriodOrders = periodValidOrders.Count,
+                PreviousPeriodOrders = prevPeriodValidOrders.Count,
+                PeriodCompletedOrders = periodValidOrders.Count(o =>
+                    o.Status == OrderStatus.Completed ||
+                    o.Status == OrderStatus.Delivered ||
+                    o.Status == OrderStatus.PickedUp),
+                TotalGmvLkr = validOrders.Sum(o => o.TotalAmount),
+                PeriodGmvLkr = periodValidOrders.Sum(o => o.TotalAmount),
+                PreviousPeriodGmvLkr = prevPeriodValidOrders.Sum(o => o.TotalAmount),
+
+                DisputedOrders = allOrders.Count(o => o.RequiresAdminReview),
+                DriverUnavailableOrders = allOrders.Count(o =>
+                    o.FulfillmentType == OrderFulfillmentType.Delivery &&
+                    o.DeliveryStatus == DeliveryStatus.DriverNotAvailable &&
+                    o.Status != OrderStatus.Rejected &&
+                    o.Status != OrderStatus.Cancelled),
+                OpenSupportTickets = openTickets.Count,
+                UrgentSupportTickets = openTickets.Count(p => p == SupportTicketPriority.Urgent || p == SupportTicketPriority.High),
+
+                PublishedListings = publishedActive,
+                NearExpiryListings = nearExpiry,
+                OutOfStockListings = outOfStock,
+                DraftListings = draft,
+                ExpiredListings = expired,
+                UnpublishedListings = unpublished,
+
+                RescuedProduceKg = Math.Round(rescuedKg, 2),
+                EstimatedCo2SavedKg = Math.Round(rescuedKg * 1.9, 2),
+                BuyerDiscountSavingsLkr = Math.Round(buyerSavingsLkr, 2),
+                DailyTrends = dailyTrends
+            };
+        }
+
         public async Task<AdminCommunityAnalyticsDto> GetCommunityAnalyticsAsync(int days)
         {
             days = Math.Clamp(days, 7, 90);
@@ -58,19 +238,23 @@ namespace SurplusPlatformApi.src.Application.Services
                 .ToListAsync();
 
             var relevantOrders = orders
-                .Where(o => o.Status != OrderStatus.Rejected)
+                .Where(o => o.Status != OrderStatus.Rejected && o.Status != OrderStatus.Cancelled)
                 .ToList();
 
             var previousOrders = await _context.Orders
                 .AsNoTracking()
                 .Include(o => o.Items)
                     .ThenInclude(i => i.Produce)
-                .Where(o => o.CreatedAt >= previousSince && o.CreatedAt < since && o.Status != OrderStatus.Rejected)
+                .Where(o =>
+                    o.CreatedAt >= previousSince &&
+                    o.CreatedAt < since &&
+                    o.Status != OrderStatus.Rejected &&
+                    o.Status != OrderStatus.Cancelled)
                 .ToListAsync();
 
             var produce = await _context.Produces
                 .AsNoTracking()
-                .Where(p => p.VisibilityStatus != ProduceVisibilityStatus.Unpublished)
+                .Where(p => !p.IsDeleted && p.VisibilityStatus != ProduceVisibilityStatus.Unpublished)
                 .ToListAsync();
 
             var stores = await _context.SellerStores
@@ -86,12 +270,14 @@ namespace SurplusPlatformApi.src.Application.Services
 
             var demandRows = relevantOrders
                 .SelectMany(o => o.Items.Select(item => new { Order = o, Item = item }))
+                .Where(r => r.Item.Produce != null)
                 .ToList();
 
             var demanded = demandRows
                 .GroupBy(row => new { row.Item.ProduceId, row.Item.Produce.Title, row.Item.Produce.Category, row.Item.Produce.Unit })
                 .Select(group => new AdminDemandInsightDto
                 {
+                    ProduceId = group.Key.ProduceId,
                     ProduceName = group.Key.Title,
                     Category = group.Key.Category.ToString(),
                     Unit = group.Key.Unit.ToString(),
@@ -142,7 +328,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 .ToDictionary(group => group.Key, group => new
                 {
                     Count = group.Count(),
-                    Stock = group.SelectMany(store => store.Produces).Sum(p => p.StockQuantity),
+                    Stock = group.SelectMany(store => store.Produces.Where(p => !p.IsDeleted)).Sum(p => p.StockQuantity),
                 });
 
             var areas = relevantOrders
@@ -158,6 +344,7 @@ namespace SurplusPlatformApi.src.Application.Services
                     DeliveryOrders = group.Count(o => o.FulfillmentType == OrderFulfillmentType.Delivery),
                     PickupOrders = group.Count(o => o.FulfillmentType == OrderFulfillmentType.Pickup),
                     TopProduce = group.SelectMany(o => o.Items)
+                        .Where(i => i.Produce != null)
                         .GroupBy(item => item.Produce.Title)
                         .OrderByDescending(items => items.Sum(item => item.Quantity))
                         .Select(items => items.Key)
@@ -167,8 +354,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 .Take(10)
                 .ToList();
 
-            var orderItemsByStore = relevantOrders
-                .SelectMany(o => o.Items.Select(item => new { Order = o, Item = item }))
+            var orderItemsByStore = demandRows
                 .GroupBy(x => x.Item.Produce.SellerStoreId)
                 .ToDictionary(
                     group => group.Key,
@@ -182,6 +368,7 @@ namespace SurplusPlatformApi.src.Application.Services
             var sellerActivity = stores
                 .Select(store =>
                 {
+                    var nonDeletedProduces = store.Produces.Where(p => !p.IsDeleted).ToList();
                     orderItemsByStore.TryGetValue(store.Id, out var activity);
                     return new AdminSellerActivityDto
                     {
@@ -190,8 +377,8 @@ namespace SurplusPlatformApi.src.Application.Services
                         City = store.City,
                         District = store.District,
                         Status = store.Status.ToString(),
-                        ListingCount = store.Produces.Count,
-                        AvailableStock = store.Produces.Sum(p => p.StockQuantity),
+                        ListingCount = nonDeletedProduces.Count,
+                        AvailableStock = nonDeletedProduces.Sum(p => p.StockQuantity),
                         OrderCount = activity?.Orders ?? 0,
                         SoldQuantity = activity?.Sold ?? 0,
                         OrderValue = activity?.Value ?? 0,
@@ -222,15 +409,14 @@ namespace SurplusPlatformApi.src.Application.Services
                 .Take(50)
                 .ToList();
 
-            var orderedByProduceArea = relevantOrders
-                .SelectMany(order => order.Items.Select(item => new { order, item }))
+            var orderedByProduceArea = demandRows
                 .GroupBy(row => new
                 {
-                    Area = string.IsNullOrWhiteSpace(row.order.DeliveryCity) ? row.order.BuyerUser.City : row.order.DeliveryCity,
-                    row.item.ProduceId,
-                    row.item.Produce.Title,
-                    row.item.Produce.Unit,
-                    row.item.Produce.StockQuantity,
+                    Area = string.IsNullOrWhiteSpace(row.Order.DeliveryCity) ? row.Order.BuyerUser.City : row.Order.DeliveryCity,
+                    row.Item.ProduceId,
+                    row.Item.Produce.Title,
+                    row.Item.Produce.Unit,
+                    row.Item.Produce.StockQuantity,
                 })
                 .Select(group => new
                 {
@@ -238,8 +424,8 @@ namespace SurplusPlatformApi.src.Application.Services
                     group.Key.Title,
                     group.Key.Unit,
                     group.Key.StockQuantity,
-                    Ordered = group.Sum(row => row.item.Quantity),
-                    Buyers = group.Select(row => row.order.BuyerUserId).Distinct().Count(),
+                    Ordered = group.Sum(row => row.Item.Quantity),
+                    Buyers = group.Select(row => row.Order.BuyerUserId).Distinct().Count(),
                 })
                 .Where(row => row.Ordered > row.StockQuantity)
                 .ToList();
@@ -282,6 +468,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 .ToDictionary(group => group.Key, group => group.Sum(row => row.Item.Quantity));
             var previousOrderedByCategory = previousOrders
                 .SelectMany(order => order.Items)
+                .Where(item => item.Produce != null)
                 .GroupBy(item => item.Produce.Category)
                 .ToDictionary(group => group.Key, group => group.Sum(item => item.Quantity));
             var categoryTrends = Enum.GetValues<ProduceCategory>()
@@ -306,7 +493,7 @@ namespace SurplusPlatformApi.src.Application.Services
             var recentOrderedByProduce = orderedByProduce;
             var sellerSurplus = stores
                 .Where(store => store.Status == SellerStatus.Approved)
-                .SelectMany(store => store.Produces.Select(product => new { store, product }))
+                .SelectMany(store => store.Produces.Where(p => !p.IsDeleted).Select(product => new { store, product }))
                 .Where(row => row.product.VisibilityStatus == ProduceVisibilityStatus.Published && row.product.StockQuantity > 0)
                 .Select(row => new AdminSellerSurplusDto
                 {
@@ -353,17 +540,26 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             var user = await _repository.GetUserByIdAsync(userId);
             if (user == null)
-                throw new Exception("User not found");
+                throw new KeyNotFoundException("User not found.");
 
             user.IsSuspended = true;
             await _repository.UpdateUserAsync(user);
+
+            // Also ensure driver availability is disabled if user has an active driver profile
+            var driverProfile = await _driverProfileRepository.GetByUserIdAsync(userId);
+            if (driverProfile != null && driverProfile.IsAvailable)
+            {
+                driverProfile.IsAvailable = false;
+                driverProfile.UpdatedAt = DateTime.UtcNow;
+                await _driverProfileRepository.UpdateAsync(driverProfile);
+            }
         }
 
         public async Task ActivateUserAsync(Guid userId)
         {
             var user = await _repository.GetUserByIdAsync(userId);
             if (user == null)
-                throw new Exception("User not found");
+                throw new KeyNotFoundException("User not found.");
 
             user.IsSuspended = false;
             await _repository.UpdateUserAsync(user);
@@ -372,13 +568,13 @@ namespace SurplusPlatformApi.src.Application.Services
         public async Task<IReadOnlyList<DriverProfileResponseDto>> GetAllDriversAsync()
         {
             var drivers = await _driverProfileRepository.GetAllAsync();
-            return drivers.Select(MapDriverProfile).ToList();
+            return drivers.Select(DriverService.MapToDto).ToList();
         }
 
         public async Task<IReadOnlyList<DriverProfileResponseDto>> GetPendingDriversAsync()
         {
             var pending = await _driverProfileRepository.GetPendingAsync();
-            return pending.Select(MapDriverProfile).ToList();
+            return pending.Select(DriverService.MapToDto).ToList();
         }
 
         public async Task<DriverProfileResponseDto> ApproveDriverAsync(Guid driverProfileId)
@@ -387,33 +583,268 @@ namespace SurplusPlatformApi.src.Application.Services
                 ?? throw new KeyNotFoundException("Driver profile not found.");
 
             profile.IsApproved = true;
+            profile.Status = DriverApprovalStatus.Approved;
+            profile.RejectionReason = null;
+            profile.UpdatedAt = DateTime.UtcNow;
             await _driverProfileRepository.UpdateAsync(profile);
 
-            return MapDriverProfile(profile);
+            return DriverService.MapToDto(profile);
         }
 
-        public async Task<DriverProfileResponseDto> RejectDriverAsync(Guid driverProfileId)
+        public async Task<DriverProfileResponseDto> RejectDriverAsync(Guid driverProfileId, string? reason = null)
         {
             var profile = await _driverProfileRepository.GetByIdAsync(driverProfileId)
                 ?? throw new KeyNotFoundException("Driver profile not found.");
 
             profile.IsApproved = false;
             profile.IsAvailable = false;
+            profile.Status = DriverApprovalStatus.Rejected;
+            profile.RejectionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            profile.UpdatedAt = DateTime.UtcNow;
             await _driverProfileRepository.UpdateAsync(profile);
 
-            return MapDriverProfile(profile);
+            return DriverService.MapToDto(profile);
         }
 
-        public async Task<DriverProfileResponseDto> SuspendDriverAsync(Guid driverProfileId)
+        public async Task<DriverProfileResponseDto> SuspendDriverAsync(Guid driverProfileId, string? reason = null)
         {
             var profile = await _driverProfileRepository.GetByIdAsync(driverProfileId)
                 ?? throw new KeyNotFoundException("Driver profile not found.");
 
             profile.IsApproved = false;
             profile.IsAvailable = false;
+            profile.Status = DriverApprovalStatus.Suspended;
+            profile.RejectionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
+            profile.UpdatedAt = DateTime.UtcNow;
             await _driverProfileRepository.UpdateAsync(profile);
 
-            return MapDriverProfile(profile);
+            return DriverService.MapToDto(profile);
+        }
+
+        public async Task<IReadOnlyList<OrderResponseDto>> GetAdminOrdersAsync(
+            string? status = null,
+            bool? requiresAdminReview = null,
+            string? search = null)
+        {
+            var query = _context.Orders
+                .AsNoTracking()
+                .Include(o => o.BuyerUser)
+                .Include(o => o.SellerStore)
+                .Include(o => o.AssignedDriver)
+                    .ThenInclude(d => d!.User)
+                .Include(o => o.Items)
+                    .ThenInclude(i => i.Produce)
+                .AsQueryable();
+
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                if (!Enum.TryParse<OrderStatus>(status, true, out var parsedStatus))
+                    throw new ArgumentException("Invalid order status filter.");
+                query = query.Where(o => o.Status == parsedStatus);
+            }
+
+            if (requiresAdminReview.HasValue)
+            {
+                query = query.Where(o => o.RequiresAdminReview == requiresAdminReview.Value);
+            }
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var term = search.Trim().ToLowerInvariant();
+                query = query.Where(o =>
+                    o.Id.ToString().ToLower().Contains(term) ||
+                    (o.BuyerUser != null && o.BuyerUser.Name.ToLower().Contains(term)) ||
+                    (o.SellerStore != null && o.SellerStore.StoreName.ToLower().Contains(term)));
+            }
+
+            var orders = await query
+                .OrderByDescending(o => o.RequiresAdminReview)
+                .ThenByDescending(o => o.CreatedAt)
+                .Take(300)
+                .ToListAsync();
+
+            return orders.Select(OrderService.MapToDto).ToList();
+        }
+
+        public async Task<OrderResponseDto> ResolveOrderDisputeAsync(Guid orderId, ResolveOrderDisputeRequestDto request)
+        {
+            var order = await _context.Orders
+                .Include(o => o.BuyerUser)
+                .Include(o => o.SellerStore)
+                .Include(o => o.AssignedDriver)
+                    .ThenInclude(d => d!.User)
+                .Include(o => o.Items)
+                    .ThenInclude(i => i.Produce)
+                .FirstOrDefaultAsync(o => o.Id == orderId)
+                ?? throw new KeyNotFoundException("Order not found.");
+
+            var now = DateTime.UtcNow;
+            var notePrefix = string.IsNullOrWhiteSpace(request.ResolutionNote)
+                ? $"Resolved ({request.Action}) at {now:yyyy-MM-dd HH:mm} UTC"
+                : $"Resolved ({request.Action}): {request.ResolutionNote.Trim()}";
+
+            switch (request.Action)
+            {
+                case AdminDisputeResolutionAction.RebroadcastDriver:
+                    if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                        throw new InvalidOperationException("Only delivery orders can be re-broadcast to drivers.");
+                    order.RequiresAdminReview = false;
+                    order.AdminReviewReason = notePrefix;
+                    order.AssignedDriverId = null;
+                    order.Status = OrderStatus.SellerConfirmed;
+                    order.DeliveryStatus = DeliveryStatus.SearchingDriver;
+                    order.UpdatedAt = now;
+                    _context.Orders.Update(order);
+                    await _context.SaveChangesAsync();
+
+                    if (_orderService != null)
+                    {
+                        await _orderService.BroadcastDeliveryRequestsAsync(order.Id);
+                        order = await _context.Orders
+                            .Include(o => o.BuyerUser)
+                            .Include(o => o.SellerStore)
+                            .Include(o => o.AssignedDriver)
+                                .ThenInclude(d => d!.User)
+                            .Include(o => o.Items)
+                                .ThenInclude(i => i.Produce)
+                            .FirstAsync(o => o.Id == orderId);
+                    }
+                    break;
+
+                case AdminDisputeResolutionAction.CancelAndRestoreStock:
+                    await using (var tx = await _context.Database.BeginTransactionAsync())
+                    {
+                        foreach (var item in order.Items)
+                        {
+                            await _context.Database.ExecuteSqlInterpolatedAsync($@"
+                                UPDATE ""Produces""
+                                SET ""StockQuantity"" = ""StockQuantity"" + {item.Quantity},
+                                    ""UpdatedAt"" = {now}
+                                WHERE ""Id"" = {item.ProduceId};");
+                            if (item.Produce != null)
+                            {
+                                _context.Entry(item.Produce).State = EntityState.Detached;
+                            }
+                        }
+
+                        order.RequiresAdminReview = false;
+                        order.AdminReviewReason = notePrefix;
+                        order.AssignedDriverId = null;
+                        order.Status = OrderStatus.Cancelled;
+                        order.DeliveryStatus = order.FulfillmentType == OrderFulfillmentType.Delivery
+                            ? DeliveryStatus.Cancelled
+                            : DeliveryStatus.None;
+                        order.UpdatedAt = now;
+                        _context.Orders.Update(order);
+                        await _context.SaveChangesAsync();
+                        await tx.CommitAsync();
+                    }
+                    break;
+
+                case AdminDisputeResolutionAction.CancelWithoutRestock:
+                    order.RequiresAdminReview = false;
+                    order.AdminReviewReason = notePrefix;
+                    order.AssignedDriverId = null;
+                    order.Status = OrderStatus.Cancelled;
+                    order.DeliveryStatus = order.FulfillmentType == OrderFulfillmentType.Delivery
+                        ? DeliveryStatus.Cancelled
+                        : DeliveryStatus.None;
+                    order.UpdatedAt = now;
+                    _context.Orders.Update(order);
+                    await _context.SaveChangesAsync();
+                    break;
+
+                case AdminDisputeResolutionAction.MarkCompleted:
+                    order.RequiresAdminReview = false;
+                    order.AdminReviewReason = notePrefix;
+                    order.Status = OrderStatus.Completed;
+                    if (order.FulfillmentType == OrderFulfillmentType.Delivery)
+                    {
+                        order.DeliveryStatus = DeliveryStatus.Delivered;
+                    }
+                    order.CompletedAt ??= now;
+                    order.UpdatedAt = now;
+                    _context.Orders.Update(order);
+                    await _context.SaveChangesAsync();
+                    break;
+
+                default:
+                    throw new ArgumentException("Unsupported dispute resolution action.");
+            }
+
+            return OrderService.MapToDto(order);
+        }
+
+        public async Task<IReadOnlyList<AdminProduceItemDto>> GetAdminProduceAsync()
+        {
+            var now = DateTime.UtcNow;
+            var produces = await _context.Produces
+                .AsNoTracking()
+                .Include(p => p.SellerStore)
+                .Where(p => !p.IsDeleted)
+                .OrderByDescending(p => p.CreatedAt)
+                .ToListAsync();
+
+            return produces.Select(p =>
+            {
+                var (effectivePrice, discountPercent) = PricingCalculator.CalculateEffectivePrice(
+                    p.Price,
+                    p.ExpiryDate,
+                    now);
+
+                return new AdminProduceItemDto
+                {
+                    Id = p.Id,
+                    SellerStoreId = p.SellerStoreId,
+                    SellerStoreName = p.SellerStore?.StoreName ?? "Unknown Store",
+                    SellerCity = p.SellerStore?.City ?? string.Empty,
+                    Title = p.Title,
+                    Description = p.Description,
+                    Category = p.Category,
+                    SubType = p.SubType,
+                    Price = p.Price,
+                    EffectivePrice = effectivePrice,
+                    DiscountPercent = discountPercent,
+                    Unit = p.Unit,
+                    StockQuantity = p.StockQuantity,
+                    ExpiryDate = p.ExpiryDate,
+                    HarvestDate = p.HarvestDate,
+                    IsOrganic = p.IsOrganic,
+                    MainImageUrl = p.MainImageUrl,
+                    GalleryImageUrls = p.GalleryImageUrls ?? Array.Empty<string>(),
+                    VisibilityStatus = p.VisibilityStatus,
+                    IsExpired = p.ExpiryDate <= now,
+                    AverageRating = p.AverageRating,
+                    ReviewCount = p.ReviewCount,
+                    CreatedAt = p.CreatedAt
+                };
+            }).ToList();
+        }
+
+        public async Task<IReadOnlyList<AdminReviewItemDto>> GetAdminReviewsAsync()
+        {
+            var reviews = await _context.Reviews
+                .AsNoTracking()
+                .Include(r => r.User)
+                .Include(r => r.Produce)
+                    .ThenInclude(p => p.SellerStore)
+                .OrderByDescending(r => r.CreatedAt)
+                .Take(300)
+                .ToListAsync();
+
+            return reviews.Select(r => new AdminReviewItemDto
+            {
+                Id = r.Id,
+                ProduceId = r.ProduceId,
+                ProduceTitle = r.Produce?.Title ?? "Deleted Produce",
+                SellerStoreName = r.Produce?.SellerStore?.StoreName ?? string.Empty,
+                UserId = r.UserId,
+                UserName = r.User?.Name ?? "User",
+                UserEmail = r.User?.Email ?? string.Empty,
+                Rating = r.Rating,
+                Comment = r.Comment,
+                CreatedAt = r.CreatedAt
+            }).ToList();
         }
 
         public async Task<IReadOnlyList<ShopBannerResponseDto>> GetShopBannersAsync(bool activeOnly = false)
@@ -477,34 +908,6 @@ namespace SurplusPlatformApi.src.Application.Services
 
             _context.ShopBanners.Remove(banner);
             await _context.SaveChangesAsync();
-        }
-
-        private static DriverProfileResponseDto MapDriverProfile(DriverProfile profile)
-        {
-            return new DriverProfileResponseDto
-            {
-                Id = profile.Id,
-                UserId = profile.UserId,
-                ApplicantName = profile.User?.Name ?? string.Empty,
-                ApplicantEmail = profile.User?.Email ?? string.Empty,
-                ApplicantPhone = profile.User?.Phone ?? string.Empty,
-                ApplicantProfileImageUrl = profile.User?.ProfileImageUrl,
-                VehicleType = profile.VehicleType,
-                VehicleYear = profile.VehicleYear,
-                VehicleImageUrl = profile.VehicleImageUrl,
-                LicenseNumber = profile.LicenseNumber,
-                NicFrontImageUrl = profile.NicFrontImageUrl,
-                NicBackImageUrl = profile.NicBackImageUrl,
-                VehicleRegistrationNumber = profile.VehicleRegistrationNumber,
-                IsApproved = profile.IsApproved,
-                IsAvailable = profile.IsAvailable,
-                CurrentLatitude = profile.CurrentLatitude,
-                CurrentLongitude = profile.CurrentLongitude,
-                MaxDeliveryRadiusKm = profile.MaxDeliveryRadiusKm,
-                Rating = profile.Rating,
-                CompletedDeliveriesCount = profile.CompletedDeliveriesCount,
-                CreatedAt = profile.CreatedAt
-            };
         }
 
         private static ShopBannerResponseDto MapShopBanner(ShopBanner banner)

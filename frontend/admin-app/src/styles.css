@@ -1,27 +1,53 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 
-/* ── Color System Tokens ─────────────────────────────── */
+/* ── Color System Tokens (Light Default) ─────────────── */
 :root {
-  --color-primary: #1e4d2b;
-  --color-secondary: #4e805b;
-  --color-accent: #d27d2d;
-  --color-bg-layout: #f8f9fa;
+  --color-primary: #166534;
+  --color-primary-dark: #163a24;
+  --color-secondary: #15803d;
+  --color-accent: #d97706;
+  --color-bg-layout: #f8fafc;
   --color-bg-container: #ffffff;
-  --color-text: #1c281f;
-  --color-text-muted: #606c62;
-  --color-border: #e2e8e4;
+  --color-bg-subtle: #f1f5f9;
+  --color-text: #0f172a;
+  --color-text-muted: #475569;
+  --color-border: #e2e8f0;
 
-  /* Derived */
-  --color-primary-light: rgba(30, 77, 43, 0.08);
-  --color-accent-light: rgba(210, 125, 45, 0.1);
-  --color-secondary-light: rgba(78, 128, 91, 0.12);
+  /* Derived tints */
+  --color-primary-light: rgba(22, 101, 52, 0.09);
+  --color-accent-light: rgba(217, 119, 6, 0.11);
+  --color-secondary-light: rgba(21, 128, 61, 0.12);
 
   /* Shadows */
   --shadow-card:
-    0 1px 3px rgba(28, 40, 31, 0.07), 0 4px 12px rgba(28, 40, 31, 0.04);
+    0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03);
   --shadow-card-hover:
-    0 4px 16px rgba(28, 40, 31, 0.12), 0 8px 32px rgba(28, 40, 31, 0.06);
-  --shadow-topbar: 0 1px 0 #e2e8e4;
+    0 6px 18px rgba(15, 23, 42, 0.09), 0 10px 28px rgba(15, 23, 42, 0.05);
+  --shadow-topbar: 0 1px 0 var(--color-border);
+}
+
+/* ── Dark Mode Tokens ────────────────────────────────── */
+[data-theme="dark"] {
+  --color-primary: #22c55e;
+  --color-primary-dark: #112a1b;
+  --color-secondary: #4ade80;
+  --color-accent: #f59e0b;
+  --color-bg-layout: #0f172a;
+  --color-bg-container: #1e293b;
+  --color-bg-subtle: #0f172a;
+  --color-text: #f8fafc;
+  --color-text-muted: #94a3b8;
+  --color-border: #334155;
+
+  --color-primary-light: rgba(34, 197, 94, 0.14);
+  --color-accent-light: rgba(245, 158, 11, 0.15);
+  --color-secondary-light: rgba(74, 222, 128, 0.14);
+
+  --shadow-card:
+    0 1px 3px rgba(0, 0, 0, 0.35), 0 4px 12px rgba(0, 0, 0, 0.25);
+  --shadow-card-hover:
+    0 6px 18px rgba(0, 0, 0, 0.45), 0 10px 28px rgba(0, 0, 0, 0.35);
+  --shadow-topbar: 0 1px 0 var(--color-border);
 }
 
 /* ── Base Reset ──────────────────────────────────────── */
@@ -45,7 +71,7 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* ── Typography ──────────────────────────────────────── */
+/* ── Typography & Tabular Numerals ───────────────────── */
 h1,
 h2,
 h3,
@@ -56,6 +82,12 @@ h6,
 .ant-typography h2,
 .ant-typography h3 {
   font-family: "Plus Jakarta Sans", sans-serif !important;
+}
+
+.tabular-nums,
+.ant-statistic-content,
+.ant-table-cell {
+  font-variant-numeric: tabular-nums;
 }
 
 /* ── Scrollbar ───────────────────────────────────────── */
@@ -71,14 +103,14 @@ h6,
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #bdc9bf;
+  background: var(--color-text-muted);
 }
 
 /* ── Micro-animations ────────────────────────────────── */
 @keyframes fadeInUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(12px);
   }
   to {
     opacity: 1;
@@ -95,17 +127,25 @@ h6,
   }
 }
 
-@keyframes slideInLeft {
-  from {
-    opacity: 0;
-    transform: translateX(-20px);
+@keyframes pulseGreen {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.4);
   }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+  50% {
+    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
   }
 }
 
+.animate-fadeInUp {
+  animation: fadeInUp 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.3s ease both;
+}
+
+/* ── Print Styles ────────────────────────────────────── */
 @media print {
   .admin-sidebar,
   .admin-topbar,
@@ -134,38 +174,18 @@ h6,
   }
 }
 
-@keyframes pulseGreen {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(78, 128, 91, 0.4);
-  }
-  50% {
-    box-shadow: 0 0 0 6px rgba(78, 128, 91, 0);
-  }
-}
-
-.animate-fadeInUp {
-  animation: fadeInUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-fadeIn {
-  animation: fadeIn 0.35s ease both;
-}
-
 /* ── Card Lift Effect ────────────────────────────────── */
 .card-lift {
   transition:
-    box-shadow 0.22s ease,
-    transform 0.22s ease;
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
 }
 .card-lift:hover {
   box-shadow: var(--shadow-card-hover) !important;
   transform: translateY(-2px);
 }
 
-/* ── Ant Design Overrides ────────────────────────────── */
-
-/* Sidebar */
+/* ── Sidebar ─────────────────────────────────────────── */
 .admin-sidebar {
   position: fixed !important;
   top: 0;
@@ -174,7 +194,7 @@ h6,
   z-index: 100;
   overflow-y: auto;
   overflow-x: hidden;
-  background: var(--color-primary) !important;
+  background: var(--color-primary-dark) !important;
   display: flex;
   flex-direction: column;
 }
@@ -191,30 +211,42 @@ h6,
   border-inline-end: none !important;
 }
 
-.admin-sidebar .ant-menu-item {
-  color: rgba(255, 255, 255, 0.72) !important;
+.admin-sidebar .ant-menu-item-group-title {
+  color: rgba(255, 255, 255, 0.48) !important;
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.09em !important;
+  text-transform: uppercase !important;
+  padding: 14px 16px 4px !important;
+}
+
+.admin-sidebar .ant-menu-item,
+.admin-sidebar .ant-menu-submenu-title {
+  color: rgba(255, 255, 255, 0.78) !important;
   border-radius: 10px !important;
   margin: 2px 8px !important;
   width: calc(100% - 16px) !important;
   transition:
-    background 0.18s ease,
-    color 0.18s ease !important;
+    background 0.16s ease,
+    color 0.16s ease !important;
 }
 
-.admin-sidebar .ant-menu-item:hover {
+.admin-sidebar .ant-menu-item:hover,
+.admin-sidebar .ant-menu-submenu-title:hover {
   background: rgba(255, 255, 255, 0.1) !important;
   color: #ffffff !important;
 }
 
 .admin-sidebar .ant-menu-item-selected {
-  background: rgba(78, 128, 91, 0.35) !important;
+  background: rgba(34, 197, 94, 0.24) !important;
   color: #ffffff !important;
-  border-left: 3px solid var(--color-accent) !important;
+  font-weight: 600 !important;
+  border-left: 3px solid #f59e0b !important;
 }
 
 .admin-sidebar .ant-menu-item-selected .ant-menu-item-icon,
 .admin-sidebar .ant-menu-item-selected .anticon {
-  color: var(--color-accent) !important;
+  color: #fbbf24 !important;
 }
 
 .admin-sidebar .ant-layout-sider-trigger {
@@ -222,9 +254,9 @@ h6,
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Top Bar */
+/* ── Top Bar ─────────────────────────────────────────── */
 .admin-topbar {
-  background: #ffffff !important;
+  background: var(--color-bg-container) !important;
   box-shadow: var(--shadow-topbar) !important;
   border-bottom: 1px solid var(--color-border);
   position: sticky;
@@ -232,58 +264,23 @@ h6,
   z-index: 99;
 }
 
-/* Ant Cards */
+/* ── Cards & Metric Cards ────────────────────────────── */
 .ant-card {
   border-color: var(--color-border) !important;
   box-shadow: var(--shadow-card) !important;
-  border-radius: 12px !important;
+  border-radius: 14px !important;
 }
 
-/* Ant Buttons Primary */
-.ant-btn-primary {
-  background: var(--color-primary) !important;
-  border-color: var(--color-primary) !important;
-  font-weight: 600 !important;
-  letter-spacing: 0.01em;
-}
-.ant-btn-primary:hover {
-  background: #2a6338 !important;
-  border-color: #2a6338 !important;
-}
-
-/* Login specific */
-.login-page {
-  height: 100vh;
-  display: flex;
-  overflow: hidden;
-}
-
-.login-left {
-  flex: 0 0 58%;
-  position: relative;
-  background: var(--color-primary);
-  overflow: hidden;
-}
-
-.login-right {
-  flex: 0 0 42%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px 56px;
-  background: #ffffff;
-  overflow-y: auto;
-}
-
-/* Dashboard metric cards */
 .metric-card {
   border-radius: 14px !important;
   border: 1px solid var(--color-border) !important;
+  background: var(--color-bg-container) !important;
   box-shadow: var(--shadow-card) !important;
   transition:
-    box-shadow 0.22s ease,
-    transform 0.22s ease !important;
+    box-shadow 0.2s ease,
+    transform 0.2s ease !important;
   overflow: hidden;
+  height: 100%;
 }
 
 .metric-card:hover {
@@ -302,59 +299,68 @@ h6,
   flex-shrink: 0;
 }
 
-/* Farmer activity cards */
+/* ── Triage & Farmer Activity Cards ──────────────────── */
 .farmer-stat-card {
   border-radius: 12px;
   padding: 16px 20px;
-  background: #fff;
+  background: var(--color-bg-container);
   border: 1px solid var(--color-border);
   display: flex;
   flex-direction: column;
   gap: 6px;
   transition:
     box-shadow 0.2s ease,
-    transform 0.2s ease;
+    transform 0.2s ease,
+    border-color 0.2s ease;
 }
 .farmer-stat-card:hover {
   box-shadow: var(--shadow-card-hover);
   transform: translateY(-2px);
 }
 
-/* Search input in top bar */
-.topbar-search .ant-input-wrapper .ant-input {
-  border-color: var(--color-border) !important;
-  background: var(--color-bg-layout);
-}
-.topbar-search .ant-input-wrapper .ant-input:focus {
-  border-color: var(--color-secondary) !important;
-  box-shadow: 0 0 0 2px rgba(78, 128, 91, 0.15) !important;
-}
-.topbar-search .ant-input-search-button {
-  background: var(--color-primary) !important;
-  border-color: var(--color-primary) !important;
-}
-
-/* Avatar dropdown */
+/* ── Avatar & Header Controls ────────────────────────── */
 .admin-avatar-btn {
   cursor: pointer;
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border-radius: 8px;
+  border-radius: 9px;
   border: 1px solid var(--color-border);
-  background: #fff;
+  background: var(--color-bg-container);
+  color: var(--color-text);
   transition:
     background 0.15s ease,
     box-shadow 0.15s ease;
 }
 .admin-avatar-btn:hover {
-  background: var(--color-bg-layout);
-  box-shadow: 0 1px 4px rgba(28, 40, 31, 0.08);
+  background: var(--color-bg-subtle);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
 }
 
-/* Segmented control (activity window) */
-.ant-segmented-item-selected {
-  background: var(--color-primary) !important;
-  color: #fff !important;
+.admin-header-icon-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: var(--color-bg-container);
+  color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.admin-header-icon-btn:hover {
+  background: var(--color-bg-subtle);
+  color: var(--color-text);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+}
+
+/* ── Clickable Table Rows ────────────────────────────── */
+.ant-table-tbody > tr.clickable-row {
+  cursor: pointer;
 }

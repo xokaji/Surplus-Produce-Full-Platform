@@ -1,20 +1,33 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
   User,
-  onAuthStateChanged,
+  onIdTokenChanged,
   signInWithEmailAndPassword,
-  signOut,
+  signOut as firebaseSignOut,
   getIdToken,
   getIdTokenResult,
 } from 'firebase/auth'
-import { Result, message } from 'antd'
+import { useQueryClient } from '@tanstack/react-query'
+import { Result } from 'antd'
 import { getFirebaseAuth } from './firebase'
 import { getMe, registerUser } from '../api/users'
+
+const TOKEN_REFRESH_INTERVAL_MS = 50 * 60 * 1000 // 50 minutes
+
+export class AdminAccessRequiredError extends Error {
+  constructor(
+    message = 'This account does not have Administrator privileges. Please sign in with an authorized Admin account.',
+  ) {
+    super(message)
+    this.name = 'AdminAccessRequiredError'
+  }
+}
 
 type AuthState = {
   user: User | null
   idToken: string | null
   role: string | null
+  isAdmin: boolean
   loading: boolean
   signIn: (email: string, password: string) => Promise<void>
   signOut: () => Promise<void>
@@ -29,7 +42,7 @@ async function ensureBackendRegistration(idToken: string, email?: string | null)
     if (!me.requiresRegistration) return
 
     const name = (email?.split('@')?.[0] ?? 'Admin').trim() || 'Admin'
-    // Backend currently requires non-empty phone; use a placeholder for admin accounts.
+    // Backend requires non-empty phone; use a placeholder for admin accounts.
     await registerUser(idToken, { name, phone: '0000000000' })
   } catch {
     // Best-effort: don't block auth if registration call fails.
@@ -39,6 +52,7 @@ async function ensureBackendRegistration(idToken: string, email?: string | null)
 export function AuthProvider({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const queryClient = useQueryClient()
   const [user, setUser] = useState<User | null>(null)
   const [idToken, setIdToken] = useState<string | null>(null)
   const [role, setRole] = useState<string | null>(null)
@@ -56,7 +70,7 @@ export function AuthProvider({
       return
     }
 
-    const unsub = onAuthStateChanged(auth, async (nextUser) => {
+    const unsub = onIdTokenChanged(auth, async (nextUser) => {
       setUser(nextUser)
       if (!nextUser) {
         setIdToken(null)
@@ -66,8 +80,8 @@ export function AuthProvider({
       }
 
       try {
-        const token = await getIdToken(nextUser, true)
-        const tokenResult = await getIdTokenResult(nextUser, true)
+        const token = await getIdToken(nextUser, false)
+        const tokenResult = await getIdTokenResult(nextUser, false)
         const nextRole = (tokenResult.claims?.role as string | undefined) ?? null
 
         setIdToken(token)
@@ -87,63 +101,85 @@ export function AuthProvider({
     return () => unsub()
   }, [])
 
-  const signInHandler = async (email: string, password: string) => {
+  // Proactive 50-minute token refresh so active Admin sessions never hit 60-minute expiry
+  useEffect(() => {
+    if (!user) return
+
+    const intervalId = globalThis.setInterval(async () => {
+      try {
+        const auth = getFirebaseAuth()
+        if (auth.currentUser) {
+          const refreshed = await getIdToken(auth.currentUser, true)
+          setIdToken(refreshed)
+        }
+      } catch {
+        // Handled reactively by Axios 401 interceptor if network is briefly offline
+      }
+    }, TOKEN_REFRESH_INTERVAL_MS)
+
+    return () => globalThis.clearInterval(intervalId)
+  }, [user])
+
+  const signInHandler = useCallback(async (email: string, password: string) => {
     setLoading(true)
     try {
       const auth = getFirebaseAuth()
       const creds = await signInWithEmailAndPassword(auth, email, password)
       const tokenResult = await getIdTokenResult(creds.user, true)
       const nextRole = (tokenResult.claims?.role as string | undefined) ?? null
-      if (nextRole !== 'Admin') {
-        await signOut(auth)
-        message.error('This account is not an admin (missing role=Admin claim).')
-        return
-      }
-
-      const token = await getIdToken(creds.user, true)
-
-      await ensureBackendRegistration(token, creds.user.email)
 
       setUser(creds.user)
-      setIdToken(token)
       setRole(nextRole)
+
+      if (nextRole !== 'Admin') {
+        setIdToken(null)
+        throw new AdminAccessRequiredError()
+      }
+
+      const token = await getIdToken(creds.user, false)
+      await ensureBackendRegistration(token, creds.user.email)
+      setIdToken(token)
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  const signOutHandler = async () => {
+  const signOutHandler = useCallback(async () => {
     const auth = getFirebaseAuth()
-    await signOut(auth)
+    queryClient.clear()
+    await firebaseSignOut(auth)
     setUser(null)
     setIdToken(null)
     setRole(null)
-  }
+  }, [queryClient])
 
-  const refreshToken = async () => {
+  const refreshToken = useCallback(async () => {
     const auth = getFirebaseAuth()
     if (!auth.currentUser) return null
     const token = await getIdToken(auth.currentUser, true)
     setIdToken(token)
     return token
-  }
+  }, [])
+
+  const isAdmin = Boolean(user && role === 'Admin')
 
   const value = useMemo<AuthState>(
     () => ({
       user,
       idToken,
       role,
+      isAdmin,
       loading,
       signIn: signInHandler,
       signOut: signOutHandler,
       refreshToken,
     }),
-    [user, idToken, role, loading],
+    [user, idToken, role, isAdmin, loading, signInHandler, signOutHandler, refreshToken],
   )
 
   if (configError) {
     return (
-      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center' }}>
+      <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
         <Result
           status="error"
           title="App configuration missing"

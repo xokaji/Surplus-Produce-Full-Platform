@@ -27,6 +27,11 @@ class SellerRepository {
     return isApprovedStatus(store['status']);
   }
 
+  Future<Map<String, dynamic>> resubmitStore() async {
+    final response = await _dio.put('/seller/my-store/resubmit');
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> createStore({
     required String storeName,
     String? storeLogoUrl,

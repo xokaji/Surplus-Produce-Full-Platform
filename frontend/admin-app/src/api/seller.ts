@@ -20,9 +20,14 @@ export async function approveStore(idToken: string, id: string): Promise<SellerS
   return normalizeSellerStore(res.data)
 }
 
-export async function rejectStore(idToken: string, id: string): Promise<SellerStore> {
+export async function rejectStore(
+  idToken: string,
+  id: string,
+  reason?: string,
+): Promise<SellerStore> {
   const res = await apiClient(idToken).put<unknown>(
     `/seller/stores/${id}/reject`,
+    { reason: reason?.trim() || null },
   )
   return normalizeSellerStore(res.data)
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/network/api_error_formatter.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../data/support_repository.dart';
@@ -103,9 +104,13 @@ class _SupportReportPageState extends State<SupportReportPage> {
       }
     } catch (e) {
       if (!mounted) return;
+      final msg = ApiErrorFormatter.format(
+        e,
+        fallback: 'Failed to submit support ticket.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Failed to submit ticket: $e')));
+      ).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -640,50 +645,68 @@ class _SupportReportPageState extends State<SupportReportPage> {
   _StatusMeta _readStatus(Map<String, dynamic> map) {
     final raw = map['status'] ?? map['Status'];
     final asInt = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
-    if (asInt == 0)
+    if (asInt == 0) {
       return const _StatusMeta(label: 'Open', color: Color(0xFFF59E0B));
-    if (asInt == 1)
+    }
+    if (asInt == 1) {
       return const _StatusMeta(label: 'In Review', color: Color(0xFF2563EB));
-    if (asInt == 2)
+    }
+    if (asInt == 2) {
       return const _StatusMeta(label: 'Waiting User', color: Color(0xFF7C3AED));
-    if (asInt == 3)
+    }
+    if (asInt == 3) {
       return const _StatusMeta(label: 'Resolved', color: Color(0xFF059669));
-    if (asInt == 4)
+    }
+    if (asInt == 4) {
       return const _StatusMeta(label: 'Closed', color: Color(0xFF475569));
-    final text = '${raw ?? ''}'.trim();
-    if (text.toLowerCase() == 'open')
+    }
+    final text = '${raw ?? ''}'.trim().toLowerCase();
+    if (text == 'open') {
       return const _StatusMeta(label: 'Open', color: Color(0xFFF59E0B));
-    if (text.toLowerCase() == 'inreview')
+    }
+    if (text == 'inreview') {
       return const _StatusMeta(label: 'In Review', color: Color(0xFF2563EB));
-    if (text.toLowerCase() == 'waitinguser')
+    }
+    if (text == 'waitinguser') {
       return const _StatusMeta(label: 'Waiting User', color: Color(0xFF7C3AED));
-    if (text.toLowerCase() == 'resolved')
+    }
+    if (text == 'resolved') {
       return const _StatusMeta(label: 'Resolved', color: Color(0xFF059669));
-    if (text.toLowerCase() == 'closed')
+    }
+    if (text == 'closed') {
       return const _StatusMeta(label: 'Closed', color: Color(0xFF475569));
+    }
     return const _StatusMeta(label: 'Unknown', color: Color(0xFF475569));
   }
 
   _PriorityMeta _readPriority(Map<String, dynamic> map) {
     final raw = map['priority'] ?? map['Priority'];
     final asInt = raw is num ? raw.toInt() : int.tryParse('${raw ?? ''}');
-    if (asInt == 0)
+    if (asInt == 0) {
       return const _PriorityMeta(label: 'Low', color: Color(0xFF0EA5E9));
-    if (asInt == 1)
+    }
+    if (asInt == 1) {
       return const _PriorityMeta(label: 'Medium', color: Color(0xFF2563EB));
-    if (asInt == 2)
+    }
+    if (asInt == 2) {
       return const _PriorityMeta(label: 'High', color: Color(0xFFF59E0B));
-    if (asInt == 3)
+    }
+    if (asInt == 3) {
       return const _PriorityMeta(label: 'Urgent', color: Color(0xFFDC2626));
+    }
     final text = '${raw ?? ''}'.trim().toLowerCase();
-    if (text == 'low')
+    if (text == 'low') {
       return const _PriorityMeta(label: 'Low', color: Color(0xFF0EA5E9));
-    if (text == 'medium')
+    }
+    if (text == 'medium') {
       return const _PriorityMeta(label: 'Medium', color: Color(0xFF2563EB));
-    if (text == 'high')
+    }
+    if (text == 'high') {
       return const _PriorityMeta(label: 'High', color: Color(0xFFF59E0B));
-    if (text == 'urgent')
+    }
+    if (text == 'urgent') {
       return const _PriorityMeta(label: 'Urgent', color: Color(0xFFDC2626));
+    }
     return const _PriorityMeta(label: 'Unknown', color: Color(0xFF475569));
   }
 
@@ -701,8 +724,9 @@ class _SupportReportPageState extends State<SupportReportPage> {
     if (text == 'bug') return const _CategoryMeta(label: 'Bug');
     if (text == 'orderissue') return const _CategoryMeta(label: 'Order Issue');
     if (text == 'paymentissue') return const _CategoryMeta(label: 'Payment');
-    if (text == 'abusereport')
+    if (text == 'abusereport') {
       return const _CategoryMeta(label: 'Abuse Report');
+    }
     if (text == 'accountissue') return const _CategoryMeta(label: 'Account');
     if (text == 'featurerequest') return const _CategoryMeta(label: 'Feature');
     return const _CategoryMeta(label: 'General');

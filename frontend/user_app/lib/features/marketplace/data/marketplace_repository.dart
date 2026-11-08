@@ -1,9 +1,22 @@
 import 'package:dio/dio.dart';
 
 import '../../../core/network/dio_client.dart';
-import '../domain/marketplace_product.dart';
+import '../../../core/services/backend_image_upload_service.dart';
 import '../domain/marketplace_order.dart';
+import '../domain/marketplace_product.dart';
 import '../domain/marketplace_shop_banner.dart';
+
+class MarketplaceServerCartItem {
+  const MarketplaceServerCartItem({
+    required this.productId,
+    required this.quantity,
+    this.productSnapshot,
+  });
+
+  final String productId;
+  final int quantity;
+  final MarketplaceProduct? productSnapshot;
+}
 
 class MarketplaceRepository {
   MarketplaceRepository({Dio? dio}) : _dio = dio ?? DioClient.instance;
@@ -20,7 +33,7 @@ class MarketplaceRepository {
   Future<MarketplaceProduct> getProductById({required String id}) async {
     final response = await _dio.get('/produce/$id');
     if (response.data is Map) {
-      return _toProduct(Map<String, dynamic>.from(response.data));
+      return _toProduct(Map<String, dynamic>.from(response.data as Map));
     }
     throw Exception('Invalid product response');
   }
@@ -37,6 +50,73 @@ class MarketplaceRepository {
 
     final rows = _extractList(response.data);
     return rows.map(_toNearbyProduct).toList();
+  }
+
+  Future<List<MarketplaceServerCartItem>> getCart() async {
+    final response = await _dio.get('/cart');
+    final rows = _extractList(response.data);
+    final items = <MarketplaceServerCartItem>[];
+
+    for (final row in rows) {
+      final productId =
+          (_first(row, const ['produceId', 'productId', 'id']) ?? '')
+              .toString()
+              .trim();
+      final qty = _int(_first(row, const ['quantity', 'qty']));
+      if (productId.isEmpty || qty <= 0) continue;
+
+      MarketplaceProduct? snapshot;
+      final title = (_first(row, const ['title', 'produceTitle', 'name']) ?? '')
+          .toString()
+          .trim();
+      if (title.isNotEmpty) {
+        final rawPrice = _num(
+          _first(row, const ['originalPrice', 'basePrice', 'price', 'unitPrice']),
+        );
+        final rawEffective = _num(
+          _first(row, const ['effectivePrice', 'unitPrice', 'price']),
+        );
+        final rawDiscount = _int(_first(row, const ['discountPercent']));
+        final price = rawPrice > 0 ? rawPrice : rawEffective;
+        final effectivePrice = rawEffective > 0 ? rawEffective : price;
+        final imageUrl = BackendImageUploadService.resolveMediaUrl(
+          (_first(row, const ['imageUrl', 'mainImageUrl', 'produceImageUrl']) ??
+                  '')
+              .toString(),
+        );
+        final stockQty = _first(row, const ['stockQuantity', 'availableStock']);
+        final sellerStoreId =
+            (_first(row, const ['sellerStoreId']) ?? '').toString().trim();
+
+        snapshot = MarketplaceProduct(
+          id: productId,
+          title: title,
+          category: _categoryLabel(_first(row, const ['category'])),
+          price: price,
+          effectivePrice: effectivePrice,
+          discountPercent: rawDiscount,
+          unit: _unitLabel(_first(row, const ['unit'])),
+          rating: _num(_first(row, const ['averageRating'])),
+          reviews: _int(_first(row, const ['reviewCount'])),
+          location: 'Sri Lanka',
+          inStock: true,
+          isOrganic: _bool(_first(row, const ['isOrganic'])),
+          imageUrl: imageUrl,
+          sellerStoreId: sellerStoreId.isEmpty ? null : sellerStoreId,
+          stockQuantity: stockQty == null ? null : _num(stockQty),
+        );
+      }
+
+      items.add(
+        MarketplaceServerCartItem(
+          productId: productId,
+          quantity: qty,
+          productSnapshot: snapshot,
+        ),
+      );
+    }
+
+    return items;
   }
 
   Future<void> setCartItemQuantity({
@@ -68,7 +148,7 @@ class MarketplaceRepository {
       },
     );
     if (response.data is Map) {
-      final map = Map<String, dynamic>.from(response.data);
+      final map = Map<String, dynamic>.from(response.data as Map);
       final id = (map['id'] ?? map['orderId'] ?? '').toString();
       if (id.isNotEmpty) return id;
     }
@@ -97,6 +177,10 @@ class MarketplaceRepository {
     return rows.map(MarketplaceOrder.fromJson).toList();
   }
 
+  Future<void> cancelOrder(String orderId) async {
+    await _dio.put('/orders/$orderId/cancel');
+  }
+
   Future<void> switchOrderToPickup(String orderId) async {
     await _dio.put('/orders/$orderId/switch-to-pickup');
   }
@@ -107,6 +191,32 @@ class MarketplaceRepository {
 
   Future<void> confirmDeliveryReceived(String orderId) async {
     await _dio.put('/orders/$orderId/confirm-received');
+  }
+
+  Future<void> completeOrder(String orderId) async {
+    await _dio.put('/orders/$orderId/complete');
+  }
+
+  Future<List<MarketplaceProductReview>> getProductReviews(
+    String produceId,
+  ) async {
+    final response = await _dio.get('/produce/$produceId/reviews');
+    final rows = _extractList(response.data);
+    return rows.map(MarketplaceProductReview.fromJson).toList();
+  }
+
+  Future<void> submitProductReview({
+    required String produceId,
+    required int rating,
+    required String comment,
+  }) async {
+    await _dio.post(
+      '/produce/$produceId/reviews',
+      data: {
+        'rating': rating.clamp(1, 5),
+        'comment': comment.trim(),
+      },
+    );
   }
 
   Future<List<MarketplaceShopBanner>> getShopBanners() async {
@@ -145,7 +255,8 @@ class MarketplaceRepository {
           map['items'] ??
           map['results'] ??
           map['produces'] ??
-          map['products'];
+          map['products'] ??
+          map['reviews'];
       if (nested is List) {
         return nested
             .whereType<Map>()
@@ -156,6 +267,22 @@ class MarketplaceRepository {
     return const [];
   }
 
+  int _computeFallbackDiscountPercent(DateTime? expiryDate) {
+    if (expiryDate == null) return 0;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final localExpiry = expiryDate.toLocal();
+    final expiryDay = DateTime(
+      localExpiry.year,
+      localExpiry.month,
+      localExpiry.day,
+    );
+    final daysLeft = expiryDay.difference(today).inDays;
+    if (daysLeft == 1) return 50;
+    if (daysLeft == 2) return 20;
+    return 0;
+  }
+
   MarketplaceProduct _toProduct(Map<String, dynamic> row) {
     final id = (_first(row, const ['id']) ?? '').toString();
     final title = (_first(row, const ['title']) ?? 'Unnamed Produce')
@@ -163,20 +290,40 @@ class MarketplaceRepository {
     final sellerStoreId = (_first(row, const ['sellerStoreId']) ?? '')
         .toString()
         .trim();
+    final storeName =
+        (_first(row, const ['sellerStoreName', 'storeName']) ?? '')
+            .toString()
+            .trim();
     final description = (_first(row, const ['description']) ?? '').toString();
     final category = _categoryLabel(_first(row, const ['category']));
     final price = _num(_first(row, const ['price']));
     final unit = _unitLabel(_first(row, const ['unit']));
     final stockQty = _num(_first(row, const ['stockQuantity']));
     final expiryDate = _date(_first(row, const ['expiryDate']));
+    final harvestDate = _date(_first(row, const ['harvestDate']));
     final visibility = _first(row, const ['visibilityStatus']);
     final isOrganic = _bool(_first(row, const ['isOrganic']));
-    final imageUrl = (_first(row, const ['mainImageUrl']) ?? '').toString();
+    final rawImageUrl = (_first(row, const ['mainImageUrl']) ?? '').toString();
+    final imageUrl = BackendImageUploadService.resolveMediaUrl(rawImageUrl);
     final gallery = _stringList(
       _first(row, const ['galleryImageUrls', 'gallery']),
-    );
+    ).map(BackendImageUploadService.resolveMediaUrl).where((e) => e.isNotEmpty).toList();
     final rating = _num(_first(row, const ['averageRating']));
     final reviews = _int(_first(row, const ['reviewCount']));
+
+    final rawDiscount = _first(row, const ['discountPercent']);
+    final discountPercent = rawDiscount != null
+        ? _int(rawDiscount)
+        : _computeFallbackDiscountPercent(expiryDate);
+
+    final rawEffectivePrice = _first(row, const ['effectivePrice']);
+    final effectivePrice = rawEffectivePrice != null && _num(rawEffectivePrice) > 0
+        ? _num(rawEffectivePrice)
+        : (discountPercent > 0
+              ? double.parse(
+                  (price * (1 - (discountPercent / 100.0))).toStringAsFixed(2),
+                )
+              : price);
 
     final isOwnedByCurrentUser = _bool(
       _first(row, const ['isOwnedByCurrentUser']),
@@ -189,6 +336,8 @@ class MarketplaceRepository {
       title: title,
       category: category,
       price: price,
+      effectivePrice: effectivePrice,
+      discountPercent: discountPercent,
       unit: unit,
       rating: rating,
       reviews: reviews,
@@ -197,10 +346,12 @@ class MarketplaceRepository {
       isOrganic: isOrganic,
       imageUrl: imageUrl,
       sellerStoreId: sellerStoreId.isEmpty ? null : sellerStoreId,
+      storeName: storeName.isEmpty ? null : storeName,
       isOwnedByCurrentUser: isOwnedByCurrentUser,
       description: description.trim().isEmpty ? null : description.trim(),
       stockQuantity: stockQty,
       expiryDate: expiryDate,
+      harvestDate: harvestDate,
       galleryImageUrls: gallery,
     );
   }
@@ -238,6 +389,8 @@ class MarketplaceRepository {
       title: base.title,
       category: base.category,
       price: base.price,
+      effectivePrice: base.effectivePrice,
+      discountPercent: base.discountPercent,
       unit: base.unit,
       rating: base.rating,
       reviews: base.reviews,
@@ -246,14 +399,16 @@ class MarketplaceRepository {
       isOrganic: base.isOrganic,
       imageUrl: base.imageUrl,
       sellerStoreId: sellerStoreId.isEmpty ? base.sellerStoreId : sellerStoreId,
+      isOwnedByCurrentUser: base.isOwnedByCurrentUser,
       description: base.description,
       stockQuantity: base.stockQuantity,
       expiryDate: base.expiryDate,
+      harvestDate: base.harvestDate,
       galleryImageUrls: base.galleryImageUrls,
       distanceKm: distanceKm,
       latitude: lat,
       longitude: lng,
-      storeName: storeName.trim().isEmpty ? null : storeName.trim(),
+      storeName: storeName.trim().isEmpty ? base.storeName : storeName.trim(),
     );
   }
 
@@ -352,15 +507,7 @@ class MarketplaceRepository {
   String _resolveImageUrl(String raw, Uri baseUri) {
     final value = raw.trim();
     if (value.isEmpty) return '';
-    if (value.startsWith('http://') || value.startsWith('https://')) {
-      return value;
-    }
-
-    final path = value.startsWith('/') ? value : '/$value';
-    final hostWithPort = baseUri.hasPort
-        ? '${baseUri.host}:${baseUri.port}'
-        : baseUri.host;
-    return '${baseUri.scheme}://$hostWithPort$path';
+    return BackendImageUploadService.resolveMediaUrl(value);
   }
 
   bool _bool(dynamic value) {

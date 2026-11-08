@@ -15,6 +15,8 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? SubType { get; set; }
 
         public decimal Price { get; set; }
+        public decimal EffectivePrice { get; set; }
+        public int DiscountPercent { get; set; }
         public UnitType Unit { get; set; }
         public double StockQuantity { get; set; }
 

@@ -16,8 +16,12 @@ namespace SurplusPlatformApi.src.Application.DTOs
 
         public Guid SellerStoreId { get; set; }
         public string SellerStoreName { get; set; } = string.Empty;
+        public string? SellerStreetAddress { get; set; }
+        public string? SellerCity { get; set; }
+        public string? SellerPhone { get; set; }
 
         public OrderFulfillmentType FulfillmentType { get; set; }
+        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
         public string? ContactPhone { get; set; }
         public string? DeliveryStreet { get; set; }
         public string? DeliveryCity { get; set; }
@@ -31,12 +35,18 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public OrderStatus Status { get; set; }
         public DeliveryStatus DeliveryStatus { get; set; }
         public Guid? AssignedDriverId { get; set; }
+        public string? AssignedDriverName { get; set; }
+        public string? AssignedDriverPhone { get; set; }
         public decimal DeliveryFee { get; set; }
         public bool RequiresAdminReview { get; set; }
         public string? AdminReviewReason { get; set; }
+        public string? RejectionReason { get; set; }
+        public int? DriverRating { get; set; }
 
         public decimal TotalAmount { get; set; }
         public DateTime CreatedAt { get; set; }
+        public DateTime UpdatedAt { get; set; }
+        public DateTime? CompletedAt { get; set; }
 
         public List<OrderItemResponseDto> Items { get; set; } = new();
     }

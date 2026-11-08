@@ -1,10 +1,10 @@
 // ignore_for_file: use_build_context_synchronously
 
-import 'package:dio/dio.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_error_formatter.dart';
+import '../../../core/services/auth_session_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../data/auth_repository.dart';
 import 'widgets/auth_layout.dart';
@@ -12,7 +12,12 @@ import 'widgets/auth_primary_button.dart';
 import 'widgets/auth_text_field.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key});
+  const RegisterPage({
+    super.key,
+    this.authRepository,
+  });
+
+  final AuthRepository? authRepository;
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -47,9 +52,11 @@ class _RegisterPageState extends State<RegisterPage> {
   bool _passwordTouched = false;
   bool _confirmPasswordTouched = false;
 
-  final _authRepository = AuthRepository();
+  late final AuthRepository _authRepository =
+      widget.authRepository ?? AuthRepository();
   bool _isLoading = false;
   bool _obscurePassword = true;
+  bool _obscureConfirmPassword = true;
 
   @override
   void initState() {
@@ -132,7 +139,7 @@ class _RegisterPageState extends State<RegisterPage> {
     final phone = (value ?? '').trim();
     if (phone.isEmpty) return 'Enter your phone number';
     if (!_phoneRegex.hasMatch(phone)) {
-      return 'Use Sri Lankan format';
+      return 'Use Sri Lankan format (+94XXXXXXXXX or 0XXXXXXXXX)';
     }
     return null;
   }
@@ -161,6 +168,14 @@ class _RegisterPageState extends State<RegisterPage> {
       return 'Passwords do not match';
     }
     return null;
+  }
+
+  static String _normalizePhone(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('0') && trimmed.length == 10) {
+      return '+94${trimmed.substring(1)}';
+    }
+    return trimmed;
   }
 
   double get _passwordStrength {
@@ -192,30 +207,6 @@ class _RegisterPageState extends State<RegisterPage> {
     return const Color(0xFF166534);
   }
 
-  String _mapRegisterError(Object error) {
-    if (error is FirebaseAuthException) {
-      switch (error.code) {
-        case 'email-already-in-use':
-          return 'This email is already in use';
-        case 'invalid-email':
-          return 'Invalid email address';
-        case 'weak-password':
-          return 'Password is too weak';
-        default:
-          return error.message ?? 'Registration failed. Please try again.';
-      }
-    }
-
-    if (error is DioException) {
-      final message = error.response?.data?['message'];
-      if (message is String && message.trim().isNotEmpty) {
-        return message;
-      }
-    }
-
-    return 'Registration failed. Please try again.';
-  }
-
   Future<void> _register() async {
     FocusScope.of(context).unfocus();
     setState(() {
@@ -229,13 +220,15 @@ class _RegisterPageState extends State<RegisterPage> {
     if (!isValid) return;
 
     setState(() => _isLoading = true);
+    AuthSessionService.isAuthFlowInProgress = true;
 
     try {
       await _authRepository.register(
         name: _nameController.text.trim(),
-        phone: _phoneController.text.trim(),
+        phone: _normalizePhone(_phoneController.text),
         email: _emailController.text.trim(),
-        password: _passwordController.text.trim(),
+        // NEVER call .trim() on password inputs.
+        password: _passwordController.text,
       );
 
       if (!mounted) return;
@@ -265,12 +258,15 @@ class _RegisterPageState extends State<RegisterPage> {
             ),
           ),
         );
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      await Future<void>.delayed(const Duration(milliseconds: 450));
       if (!mounted) return;
       context.go('/profile/buyer');
     } catch (e) {
       if (!mounted) return;
-      final errorMessage = _mapRegisterError(e);
+      final errorMessage = ApiErrorFormatter.format(
+        e,
+        fallback: 'Registration failed. Please try again.',
+      );
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -300,6 +296,7 @@ class _RegisterPageState extends State<RegisterPage> {
           ),
         );
     } finally {
+      AuthSessionService.isAuthFlowInProgress = false;
       if (mounted) {
         setState(() => _isLoading = false);
       }
@@ -395,6 +392,7 @@ class _RegisterPageState extends State<RegisterPage> {
                   ).requestFocus(_confirmPasswordFocusNode);
                 },
                 suffixIcon: IconButton(
+                  tooltip: _obscurePassword ? 'Show password' : 'Hide password',
                   onPressed: _isLoading
                       ? null
                       : () {
@@ -432,11 +430,30 @@ class _RegisterPageState extends State<RegisterPage> {
                 focusNode: _confirmPasswordFocusNode,
                 label: 'Confirm password',
                 prefixIcon: Icons.lock_outline_rounded,
-                obscureText: true,
+                obscureText: _obscureConfirmPassword,
                 textInputAction: TextInputAction.done,
                 validator: _confirmPasswordValidator,
                 helperText: 'Retype the same password to continue.',
                 onFieldSubmitted: (_) => _register(),
+                suffixIcon: IconButton(
+                  key: const ValueKey('toggle_confirm_password_visibility'),
+                  tooltip: _obscureConfirmPassword
+                      ? 'Show confirm password'
+                      : 'Hide confirm password',
+                  onPressed: _isLoading
+                      ? null
+                      : () {
+                          setState(
+                            () => _obscureConfirmPassword =
+                                !_obscureConfirmPassword,
+                          );
+                        },
+                  icon: Icon(
+                    _obscureConfirmPassword
+                        ? Icons.visibility_off_rounded
+                        : Icons.visibility_rounded,
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
               AuthPrimaryButton(
@@ -444,7 +461,6 @@ class _RegisterPageState extends State<RegisterPage> {
                 isLoading: _isLoading,
                 onPressed: _register,
               ),
-
               const SizedBox(height: AppSpacing.md),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,

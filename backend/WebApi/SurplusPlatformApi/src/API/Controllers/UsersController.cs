@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SurplusPlatformApi.src.Application.DTOs;
@@ -51,13 +51,21 @@ namespace SurplusPlatformApi.src.API.Controllers
             var user = await _userService.GetCurrentUserAsync(firebaseUid);
 
             if (user == null)
+            {
                 return Ok(new
                 {
                     requiresRegistration = true
                 });
+            }
 
             if (user.IsSuspended)
-                return Forbid();
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    code = "ACCOUNT_SUSPENDED",
+                    message = "Your account has been suspended. Please contact support."
+                });
+            }
 
             var hasSellerStore = user.SellerStores?.Any() == true;
 
@@ -83,7 +91,13 @@ namespace SurplusPlatformApi.src.API.Controllers
                 return NotFound(new { message = "User not found." });
 
             if (user.IsSuspended)
-                return Forbid();
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new
+                {
+                    code = "ACCOUNT_SUSPENDED",
+                    message = "Your account has been suspended. Please contact support."
+                });
+            }
 
             return Ok(ToUserProfileResponse(user));
         }
@@ -140,7 +154,13 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (existingUser != null)
             {
                 if (existingUser.IsSuspended)
-                    return Forbid();
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        code = "ACCOUNT_SUSPENDED",
+                        message = "Your account has been suspended. Please contact support."
+                    });
+                }
 
                 return Ok(ToUserProfileResponse(existingUser));
             }
@@ -169,7 +189,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             return Ok(ToUserProfileResponse(user));
         }
 
-      
+        [Authorize]
         [HttpPut("complete-profile")]
         public async Task<IActionResult> CompleteProfile([FromBody] CompleteProfileDto dto)
         {
@@ -183,17 +203,14 @@ namespace SurplusPlatformApi.src.API.Controllers
                 var user = await _userService.CompleteProfileAsync(firebaseUid, dto.AddressLine1, dto.City, dto.Country, dto.PostalCode);
 
                 if (user == null)
-                    return NotFound();
+                    return NotFound(new { message = "User not found." });
 
-                return Ok(user);
+                return Ok(ToUserProfileResponse(user));
             }
             catch (ArgumentException ex)
             {
                 return BadRequest(new { message = ex.Message });
             }
         }
-
-        
-
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Domain.Entities;
+using SurplusPlatformApi.src.Domain.Enums;
 using SurplusPlatformApi.src.Infrastructure.Persistence;
 
 namespace SurplusPlatformApi.src.Infrastructure.Repositories
@@ -35,13 +36,20 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
             => await _context.DriverProfiles
                 .AsNoTracking()
                 .Include(d => d.User)
-                .Where(d => !d.IsApproved)
+                .Where(d => !d.IsApproved
+                    && d.Status == DriverApprovalStatus.Pending
+                    && (d.User == null || !d.User.IsSuspended))
                 .OrderBy(d => d.CreatedAt)
                 .ToListAsync();
 
         public async Task<IReadOnlyList<DriverProfile>> GetApprovedAndAvailableAsync()
             => await _context.DriverProfiles
-                .Where(d => d.IsApproved && d.IsAvailable)
+                .Include(d => d.User)
+                .Where(d => d.IsApproved
+                    && d.IsAvailable
+                    && d.Status != DriverApprovalStatus.Rejected
+                    && d.Status != DriverApprovalStatus.Suspended
+                    && (d.User == null || !d.User.IsSuspended))
                 .ToListAsync();
 
         public async Task AddAsync(DriverProfile profile)

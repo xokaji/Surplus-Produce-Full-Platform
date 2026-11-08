@@ -1,29 +1,144 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import '../../features/auth/presentation/get_started_page.dart';
+
 import '../../features/auth/presentation/forgot_password_page.dart';
+import '../../features/auth/presentation/get_started_page.dart';
 import '../../features/auth/presentation/login_page.dart';
 import '../../features/auth/presentation/register_guide_page.dart';
 import '../../features/auth/presentation/register_page.dart';
 import '../../features/dashboard/presentation/buyer_dashboard_page.dart';
 import '../../features/dashboard/presentation/seller_dashboard_page.dart';
+import '../../features/driver/presentation/driver_hub_page.dart';
+import '../../features/marketplace/domain/marketplace_product.dart';
 import '../../features/marketplace/presentation/cart_page.dart';
 import '../../features/marketplace/presentation/checkout_page.dart';
 import '../../features/marketplace/presentation/product_details_page.dart';
-import '../../features/marketplace/domain/marketplace_product.dart';
-
 import '../../features/profile/presentation/buyer_profile_page.dart';
 import '../../features/profile/presentation/driver_profile_page.dart';
 import '../../features/profile/presentation/seller_profile_page.dart';
-import '../../features/driver/presentation/driver_hub_page.dart';
-import '../../features/support/presentation/support_report_page.dart';
 import '../../features/seller/presentation/seller_pending_approval_page.dart';
 import '../../features/seller/presentation/seller_store_page.dart';
+import '../../features/support/presentation/support_report_page.dart';
+import '../services/auth_session_service.dart';
+
+class _RouterAuthRefreshNotifier extends ChangeNotifier {
+  _RouterAuthRefreshNotifier() {
+    _tryAttach();
+  }
+
+  StreamSubscription<User?>? _sub;
+
+  void _tryAttach() {
+    if (_sub != null) return;
+    try {
+      if (Firebase.apps.isNotEmpty) {
+        _sub = FirebaseAuth.instance.authStateChanges().listen((_) {
+          notifyListeners();
+        });
+      }
+    } catch (_) {
+      // Safe no-op in unit/widget test environments without Firebase init.
+    }
+  }
+
+  void ensureAttached() => _tryAttach();
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+}
+
+final _authRefreshNotifier = _RouterAuthRefreshNotifier();
+
+bool _isProtectedPath(String path) {
+  const protectedPrefixes = <String>[
+    '/dashboard',
+    '/home',
+    '/seller',
+    '/driver',
+    '/marketplace',
+    '/cart',
+    '/checkout',
+    '/profile',
+    '/complete-profile',
+    '/support',
+  ];
+  for (final prefix in protectedPrefixes) {
+    if (path == prefix || path.startsWith('$prefix/')) {
+      return true;
+    }
+  }
+  return false;
+}
 
 final appRouter = GoRouter(
   initialLocation: '/',
+  refreshListenable: _authRefreshNotifier,
+  redirect: (context, state) {
+    _authRefreshNotifier.ensureAttached();
+    final path = state.matchedLocation;
+
+    final isAuthenticated = AuthSessionService.currentUser != null;
+
+    if (_isProtectedPath(path) && !isAuthenticated) {
+      return '/login';
+    }
+
+    // Alias canonical routes while keeping all existing internal paths working.
+    if (path == '/home') return '/dashboard/buyer';
+    if (path == '/seller') return '/dashboard/seller';
+    if (path == '/cart') return '/marketplace/cart';
+    if (path == '/checkout') return '/marketplace/checkout';
+    if (path == '/complete-profile' || path == '/profile') {
+      return '/profile/buyer';
+    }
+    if (path == '/support') return '/support/report';
+
+    // Redirect already-signed-in users away from `/login` or `/register` unless
+    // an active login/registration submission is still completing.
+    if (isAuthenticated && !AuthSessionService.isAuthFlowInProgress) {
+      final fromLogin = state.uri.queryParameters['from'] == 'login';
+      if (path == '/login' ||
+          path == '/register-guide' ||
+          (path == '/register' && !fromLogin)) {
+        return '/';
+      }
+    }
+
+    return null;
+  },
   routes: [
     GoRoute(path: '/', builder: (context, state) => const GetStartedPage()),
+    GoRoute(
+      path: '/home',
+      redirect: (context, state) => '/dashboard/buyer',
+    ),
+    GoRoute(
+      path: '/seller',
+      redirect: (context, state) => '/dashboard/seller',
+    ),
+    GoRoute(
+      path: '/cart',
+      redirect: (context, state) => '/marketplace/cart',
+    ),
+    GoRoute(
+      path: '/checkout',
+      redirect: (context, state) => '/marketplace/checkout',
+    ),
+    GoRoute(
+      path: '/complete-profile',
+      redirect: (context, state) => '/profile/buyer',
+    ),
+    GoRoute(
+      path: '/support',
+      redirect: (context, state) => '/support/report',
+    ),
     GoRoute(
       path: '/login',
       pageBuilder: (context, state) {
@@ -128,7 +243,6 @@ final appRouter = GoRouter(
         return ProductDetailsPage(productId: id, initial: initial);
       },
     ),
-
     GoRoute(
       path: '/seller/create-store',
       builder: (context, state) => const SellerStorePage(),

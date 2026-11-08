@@ -134,11 +134,11 @@ namespace SurplusPlatformApi.src.API.Controllers
 
         [Authorize(Roles = "Admin")]
         [HttpPut("stores/{id:guid}/reject")]
-        public async Task<IActionResult> RejectStore(Guid id)
+        public async Task<IActionResult> RejectStore(Guid id, [FromBody] AdminModerationReasonDto? body = null)
         {
             try
             {
-                var store = await _sellerService.RejectStoreAsync(id);
+                var store = await _sellerService.RejectStoreAsync(id, body?.Reason);
                 return Ok(store);
             }
             catch (KeyNotFoundException ex)

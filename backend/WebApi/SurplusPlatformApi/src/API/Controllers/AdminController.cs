@@ -1,5 +1,6 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
 using System.Security.Claims;
 
@@ -24,7 +25,7 @@ public class AdminController : ControllerBase
 
         try
         {
-            await _adminService.SwitchUserModeAsync(firebaseUid, mode);
+            await _adminService.SwitchUserModeAsync(firebaseUid!, mode);
         }
         catch (UnauthorizedAccessException ex)
         {
@@ -51,6 +52,13 @@ public class AdminController : ControllerBase
     }
 
     [Authorize(Roles = "Admin")]
+    [HttpGet("dashboard-summary")]
+    public async Task<IActionResult> GetDashboardSummary([FromQuery] int days = 30)
+    {
+        return Ok(await _adminService.GetDashboardSummaryAsync(days));
+    }
+
+    [Authorize(Roles = "Admin")]
     [HttpGet("community-analytics")]
     public async Task<IActionResult> GetCommunityAnalytics([FromQuery] int days = 30)
     {
@@ -61,30 +69,43 @@ public class AdminController : ControllerBase
     [HttpPut("suspend/{id}")]
     public async Task<IActionResult> Suspend(Guid id)
     {
-        await _adminService.SuspendUserAsync(id);
-        return Ok("User suspended");
+        var callerUserId = User.FindFirst("UserId")?.Value;
+        if (Guid.TryParse(callerUserId, out var callerGuid) && callerGuid == id)
+        {
+            return BadRequest(new { message = "You cannot suspend your own administrator account." });
+        }
+
+        try
+        {
+            await _adminService.SuspendUserAsync(id);
+            return Ok(new { message = "User suspended." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 
     [Authorize(Roles = "Admin")]
     [HttpPut("activate/{id}")]
     public async Task<IActionResult> Activate(Guid id)
     {
-        await _adminService.ActivateUserAsync(id);
-        return Ok("User activated");
+        try
+        {
+            await _adminService.ActivateUserAsync(id);
+            return Ok(new { message = "User activated." });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
     }
 
     [Authorize(Roles = "Admin")]
     [HttpGet("drivers")]
     public async Task<IActionResult> GetDrivers()
     {
-        try
-        {
-            return Ok(await _adminService.GetAllDriversAsync());
-        }
-        catch (Exception ex)
-        {
-            return StatusCode(StatusCodes.Status500InternalServerError, new { message = ex.Message });
-        }
+        return Ok(await _adminService.GetAllDriversAsync());
     }
 
     [Authorize(Roles = "Admin")]
@@ -110,11 +131,11 @@ public class AdminController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPut("drivers/{id:guid}/reject")]
-    public async Task<IActionResult> RejectDriver(Guid id)
+    public async Task<IActionResult> RejectDriver(Guid id, [FromBody] AdminModerationReasonDto? body = null)
     {
         try
         {
-            return Ok(await _adminService.RejectDriverAsync(id));
+            return Ok(await _adminService.RejectDriverAsync(id, body?.Reason));
         }
         catch (KeyNotFoundException ex)
         {
@@ -124,16 +145,72 @@ public class AdminController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPut("drivers/{id:guid}/suspend")]
-    public async Task<IActionResult> SuspendDriver(Guid id)
+    public async Task<IActionResult> SuspendDriver(Guid id, [FromBody] AdminModerationReasonDto? body = null)
     {
         try
         {
-            return Ok(await _adminService.SuspendDriverAsync(id));
+            return Ok(await _adminService.SuspendDriverAsync(id, body?.Reason));
         }
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
         }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("orders")]
+    public async Task<IActionResult> GetOrders(
+        [FromQuery] string? status = null,
+        [FromQuery] bool? requiresAdminReview = null,
+        [FromQuery] string? search = null)
+    {
+        try
+        {
+            return Ok(await _adminService.GetAdminOrdersAsync(status, requiresAdminReview, search));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("orders/{id:guid}/resolve-dispute")]
+    public async Task<IActionResult> ResolveOrderDispute(Guid id, [FromBody] ResolveOrderDisputeRequestDto request)
+    {
+        if (request == null)
+            return BadRequest(new { message = "Resolution payload is required." });
+
+        try
+        {
+            return Ok(await _adminService.ResolveOrderDisputeAsync(id, request));
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("produce")]
+    public async Task<IActionResult> GetAdminProduce()
+    {
+        return Ok(await _adminService.GetAdminProduceAsync());
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("reviews")]
+    public async Task<IActionResult> GetAdminReviews()
+    {
+        return Ok(await _adminService.GetAdminReviewsAsync());
     }
 
     [Authorize(Roles = "Admin")]
@@ -145,7 +222,7 @@ public class AdminController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPost("shop-banners")]
-    public async Task<IActionResult> CreateShopBanner([FromBody] SurplusPlatformApi.src.Application.DTOs.CreateShopBannerRequestDto request)
+    public async Task<IActionResult> CreateShopBanner([FromBody] CreateShopBannerRequestDto request)
     {
         try
         {
@@ -159,7 +236,7 @@ public class AdminController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPut("shop-banners/{id:guid}")]
-    public async Task<IActionResult> UpdateShopBanner(Guid id, [FromBody] SurplusPlatformApi.src.Application.DTOs.UpdateShopBannerRequestDto request)
+    public async Task<IActionResult> UpdateShopBanner(Guid id, [FromBody] UpdateShopBannerRequestDto request)
     {
         try
         {
@@ -210,7 +287,7 @@ public class AdminController : ControllerBase
 
     [Authorize(Roles = "Admin")]
     [HttpPut("support-tickets/{id:guid}")]
-    public async Task<IActionResult> UpdateSupportTicket(Guid id, [FromBody] SurplusPlatformApi.src.Application.DTOs.UpdateSupportTicketRequestDto request)
+    public async Task<IActionResult> UpdateSupportTicket(Guid id, [FromBody] UpdateSupportTicketRequestDto request)
     {
         try
         {

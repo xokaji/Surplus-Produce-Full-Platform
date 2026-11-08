@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'interceptors/auth_interceptor.dart';
 
 class DioClient {
-  static const String _defaultApiBaseUrl = "http://localhost:5200/api";
+  static const String _defaultApiBaseUrl = "https://api.surplify.dpdns.org/api";
   static const String _envApiBaseUrl = String.fromEnvironment("API_BASE_URL");
 
   static String _resolveApiBaseUrl() {
@@ -14,7 +14,7 @@ class DioClient {
     if (kIsWeb) {
       final host = Uri.base.host;
       if (host.isNotEmpty) {
-        return "http://$host:5200/api";
+        return "https://api.surplify.dpdns.org/api";
       }
     }
 

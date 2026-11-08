@@ -1,4 +1,4 @@
-﻿using SurplusPlatformApi.src.Domain.Enums;
+using SurplusPlatformApi.src.Domain.Enums;
 
 namespace SurplusPlatformApi.src.Domain.Entities
 {
@@ -31,6 +31,7 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public bool FoodSafetyAgreementAccepted { get; set; }
 
         public SellerStatus Status { get; set; } = SellerStatus.Pending;
+        public string? RejectionReason { get; set; }
 
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

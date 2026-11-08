@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/network/api_error_formatter.dart';
 import '../../../core/ui/app_back_button.dart';
 import '../../../core/services/backend_image_upload_service.dart';
 import '../../user/data/user_repository.dart';
@@ -200,9 +201,13 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       context.go('/dashboard/buyer');
     } catch (e) {
       if (!mounted) return;
+      final msg = ApiErrorFormatter.format(
+        e,
+        fallback: 'Profile update failed.',
+      );
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Profile update failed: $e')));
+      ).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -276,22 +281,10 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       );
     } catch (e) {
       if (!mounted) return;
-      String msg = 'Profile image upload failed.';
-      if (e is DioException) {
-        if (e.response != null) {
-          final data = e.response!.data;
-          if (data is Map && data['message'] != null) {
-            msg = data['message'].toString();
-          } else {
-            msg = 'Upload failed (${e.response!.statusCode}).';
-          }
-        } else {
-          // Network-level error (e.g. CORS on web / no connection)
-          msg =
-              'Upload failed: could not reach the server. '
-              'Make sure the backend is running and accessible.';
-        }
-      }
+      final msg = ApiErrorFormatter.format(
+        e,
+        fallback: 'Profile image upload failed.',
+      );
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _uploadingPhoto = false);

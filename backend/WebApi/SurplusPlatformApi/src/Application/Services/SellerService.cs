@@ -1,7 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
+using SurplusPlatformApi.src.Infrastructure.Persistence;
 
 namespace SurplusPlatformApi.src.Application.Services
 {
@@ -9,11 +11,16 @@ namespace SurplusPlatformApi.src.Application.Services
     {
         private readonly IUserRepository _userRepository;
         private readonly ISellerStoreRepository _sellerStoreRepository;
+        private readonly AppDbContext? _context;
 
-        public SellerService(IUserRepository userRepository, ISellerStoreRepository sellerStoreRepository)
+        public SellerService(
+            IUserRepository userRepository,
+            ISellerStoreRepository sellerStoreRepository,
+            AppDbContext? context = null)
         {
             _userRepository = userRepository;
             _sellerStoreRepository = sellerStoreRepository;
+            _context = context;
         }
 
         public async Task<SellerStoreResponseDto> CreateStoreAsync(string firebaseUid, CreateSellerDto dto)
@@ -48,6 +55,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 BusinessRegistration = dto.BusinessRegistration?.Trim(),
                 FoodSafetyAgreementAccepted = dto.FoodSafetyAgreementAccepted,
                 Status = SellerStatus.Pending,
+                RejectionReason = null,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -64,7 +72,7 @@ namespace SurplusPlatformApi.src.Application.Services
             var store = await _sellerStoreRepository.GetByUserIdAsync(user.Id)
                 ?? throw new KeyNotFoundException("Seller store not found.");
 
-            return MapToDto(store);
+            return await MapToDtoWithStatsAsync(store);
         }
 
         public async Task<SellerStoreResponseDto> UpdateMyStoreAsync(string firebaseUid, UpdateSellerStoreDto dto)
@@ -94,7 +102,7 @@ namespace SurplusPlatformApi.src.Application.Services
             store.UpdatedAt = DateTime.UtcNow;
 
             await _sellerStoreRepository.UpdateAsync(store);
-            return MapToDto(store);
+            return await MapToDtoWithStatsAsync(store);
         }
 
         public async Task<SellerStoreResponseDto> ResubmitMyStoreAsync(string firebaseUid)
@@ -106,10 +114,11 @@ namespace SurplusPlatformApi.src.Application.Services
                 ?? throw new KeyNotFoundException("Seller store not found.");
 
             store.Status = SellerStatus.Pending;
+            store.RejectionReason = null;
             store.UpdatedAt = DateTime.UtcNow;
 
             await _sellerStoreRepository.UpdateAsync(store);
-            return MapToDto(store);
+            return await MapToDtoWithStatsAsync(store);
         }
 
         public async Task<IEnumerable<SellerStoreResponseDto>> GetStoresAsync(string? status)
@@ -125,7 +134,12 @@ namespace SurplusPlatformApi.src.Application.Services
             }
 
             var stores = await _sellerStoreRepository.GetAllAsync(parsedStatus);
-            return stores.Select(MapToDto);
+            var result = new List<SellerStoreResponseDto>();
+            foreach (var store in stores)
+            {
+                result.Add(await MapToDtoWithStatsAsync(store));
+            }
+            return result;
         }
 
         public async Task<SellerStoreResponseDto> ApproveStoreAsync(Guid id)
@@ -134,22 +148,24 @@ namespace SurplusPlatformApi.src.Application.Services
                 ?? throw new KeyNotFoundException("Store not found.");
 
             store.Status = SellerStatus.Approved;
+            store.RejectionReason = null;
             store.UpdatedAt = DateTime.UtcNow;
 
             await _sellerStoreRepository.UpdateAsync(store);
-            return MapToDto(store);
+            return await MapToDtoWithStatsAsync(store);
         }
 
-        public async Task<SellerStoreResponseDto> RejectStoreAsync(Guid id)
+        public async Task<SellerStoreResponseDto> RejectStoreAsync(Guid id, string? reason = null)
         {
             var store = await _sellerStoreRepository.GetByIdAsync(id)
                 ?? throw new KeyNotFoundException("Store not found.");
 
             store.Status = SellerStatus.Rejected;
+            store.RejectionReason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
             store.UpdatedAt = DateTime.UtcNow;
 
             await _sellerStoreRepository.UpdateAsync(store);
-            return MapToDto(store);
+            return await MapToDtoWithStatsAsync(store);
         }
 
         private static void ValidateStoreRequest(
@@ -205,9 +221,47 @@ namespace SurplusPlatformApi.src.Application.Services
                 BusinessRegistration = store.BusinessRegistration,
                 FoodSafetyAgreementAccepted = store.FoodSafetyAgreementAccepted,
                 Status = store.Status,
+                RejectionReason = store.RejectionReason,
                 CreatedAt = store.CreatedAt,
                 UpdatedAt = store.UpdatedAt
             };
+        }
+
+        private async Task<SellerStoreResponseDto> MapToDtoWithStatsAsync(SellerStore store)
+        {
+            var dto = MapToDto(store);
+            if (_context != null)
+            {
+                var ratings = await (from r in _context.Reviews
+                                     join p in _context.Produces on r.ProduceId equals p.Id
+                                     where p.SellerStoreId == store.Id && !p.IsDeleted
+                                     select r.Rating).ToListAsync();
+
+                if (ratings.Count > 0)
+                {
+                    dto.ReviewCount = ratings.Count;
+                    dto.AverageRating = Math.Round(ratings.Average(), 1);
+                }
+                else
+                {
+                    var produceWithRatings = await _context.Produces
+                        .Where(p => p.SellerStoreId == store.Id && !p.IsDeleted && p.ReviewCount > 0)
+                        .Select(p => new { p.AverageRating, p.ReviewCount })
+                        .ToListAsync();
+
+                    if (produceWithRatings.Count > 0)
+                    {
+                        dto.ReviewCount = produceWithRatings.Sum(p => p.ReviewCount);
+                        dto.AverageRating = Math.Round((double)produceWithRatings.Average(p => p.AverageRating), 1);
+                    }
+                }
+
+                dto.TotalSales = await _context.Orders.CountAsync(o =>
+                    o.SellerStoreId == store.Id &&
+                    o.Status != OrderStatus.Rejected &&
+                    o.Status != OrderStatus.Cancelled);
+            }
+            return dto;
         }
     }
 }

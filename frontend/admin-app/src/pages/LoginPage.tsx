@@ -1,23 +1,50 @@
-import { Alert, Button, Form, Input, Typography } from 'antd'
+import { Alert, Button, Form, Input, Space, Typography } from 'antd'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowRightOutlined, LockOutlined, MailOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
-import { useAuth } from '../auth/AuthContext'
-import surplifyLogo from '../../../user_app/assets/logos/logo1.png'
+import { Navigate, useNavigate } from 'react-router-dom'
+import {
+  ArrowRightOutlined,
+  LockOutlined,
+  LogoutOutlined,
+  MailOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons'
+import { AdminAccessRequiredError, useAuth } from '../auth/AuthContext'
+import surplifyLogo from '../assets/logo.png'
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { signIn, loading } = useAuth()
+  const { user, isAdmin, role, signIn, signOut, loading } = useAuth()
   const [error, setError] = useState<string | null>(null)
+  const [nonAdminAlert, setNonAdminAlert] = useState<boolean>(false)
+
+  // Redirect already-authenticated Admin users straight to the dashboard
+  if (!loading && user && isAdmin) {
+    return <Navigate to="/" replace />
+  }
+
+  const isSignedInNonAdmin = Boolean(!loading && user && role !== 'Admin')
 
   const onFinish = async (values: { email: string; password: string }) => {
     setError(null)
+    setNonAdminAlert(false)
     try {
       await signIn(values.email, values.password)
-      navigate('/')
-    } catch (e: any) {
-      setError(e?.message ?? 'Login failed')
+      navigate('/', { replace: true })
+    } catch (e: unknown) {
+      if (e instanceof AdminAccessRequiredError) {
+        setNonAdminAlert(true)
+        return
+      }
+      const messageText =
+        e instanceof Error ? e.message : 'Unable to sign in. Please verify your email and password.'
+      setError(messageText)
     }
+  }
+
+  const handleSwitchAccount = async () => {
+    setError(null)
+    setNonAdminAlert(false)
+    await signOut()
   }
 
   return (
@@ -30,9 +57,9 @@ export function LoginPage() {
           justify-content: center;
           padding: 24px;
           background:
-            radial-gradient(circle at top, rgba(255,255,255,0.9), transparent 34%),
-            radial-gradient(circle at 12% 18%, rgba(78,128,91,0.12), transparent 24%),
-            radial-gradient(circle at 88% 20%, rgba(210,125,45,0.10), transparent 22%),
+            radial-gradient(circle at top, rgba(255,255,255,0.92), transparent 34%),
+            radial-gradient(circle at 12% 18%, rgba(22,101,52,0.12), transparent 26%),
+            radial-gradient(circle at 88% 20%, rgba(210,125,45,0.10), transparent 24%),
             linear-gradient(180deg, #eef4ea 0%, #f6f2eb 100%);
           font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
           position: relative;
@@ -65,11 +92,11 @@ export function LoginPage() {
         }
         .auth-card {
           width: 100%;
-          max-width: 440px;
+          max-width: 452px;
           padding: 40px 36px 30px;
           border-radius: 28px;
-          background: rgba(255,255,255,0.84);
-          border: 1px solid rgba(255,255,255,0.72);
+          background: rgba(255,255,255,0.92);
+          border: 1px solid rgba(255,255,255,0.78);
           box-shadow: 0 24px 60px -22px rgba(20,40,25,0.24);
           backdrop-filter: blur(18px);
           position: relative;
@@ -117,12 +144,12 @@ export function LoginPage() {
         .brand-wrap {
           display: flex;
           justify-content: center;
-          margin-bottom: 22px;
+          margin-bottom: 20px;
         }
         .brand-logo {
           display: block;
           width: 100%;
-          max-width: 360px;
+          max-width: 280px;
           height: auto;
         }
         .login-kicker {
@@ -130,21 +157,21 @@ export function LoginPage() {
           align-items: center;
           justify-content: center;
           width: 100%;
-          margin-bottom: 20px;
+          margin-bottom: 16px;
         }
         .login-kicker span {
-          padding: 6px 12px;
+          padding: 6px 14px;
           border-radius: 999px;
-          background: rgba(30,77,43,0.08);
-          border: 1px solid rgba(30,77,43,0.12);
-          color: #1e4d2b;
-          font-size: 12px;
-          font-weight: 600;
+          background: rgba(22,101,52,0.09);
+          border: 1px solid rgba(22,101,52,0.16);
+          color: #166534;
+          font-size: 11px;
+          font-weight: 700;
           letter-spacing: 0.08em;
           text-transform: uppercase;
         }
         .login-title {
-          color: #1c281f !important;
+          color: #0f172a !important;
           text-align: center;
           letter-spacing: -0.03em;
           margin: 0 0 8px !important;
@@ -152,66 +179,59 @@ export function LoginPage() {
         .login-subtitle {
           display: block;
           text-align: center;
-          color: #4b564d;
-          line-height: 1.65;
-          margin-bottom: 28px;
+          color: #475569;
+          line-height: 1.6;
+          margin-bottom: 24px;
         }
         .field-input .ant-input,
         .field-input .ant-input-affix-wrapper {
-          border-radius: 14px !important;
-          padding: 12px 15px !important;
-          background: #f7f8f4 !important;
-          border-color: #dfe6de !important;
+          border-radius: 12px !important;
+          padding: 11px 14px !important;
+          background: #f8fafc !important;
+          border-color: #cbd5e1 !important;
           transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
         }
         .field-input .ant-input-affix-wrapper:hover,
         .field-input .ant-input:hover {
-          border-color: #adc7b1 !important;
+          border-color: #15803d !important;
         }
         .field-input .ant-input-affix-wrapper-focused,
         .field-input .ant-input:focus {
-          border-color: #1e4d2b !important;
+          border-color: #166534 !important;
           background: #ffffff !important;
-          box-shadow: 0 0 0 3px rgba(30,77,43,0.10) !important;
+          box-shadow: 0 0 0 3px rgba(22,101,52,0.12) !important;
         }
         .field-input input {
-          color: #1c281f !important;
-          -webkit-text-fill-color: #1c281f !important;
-          caret-color: #1e4d2b;
+          color: #0f172a !important;
+          -webkit-text-fill-color: #0f172a !important;
+          caret-color: #166534;
         }
         .field-input input::placeholder {
-          color: #a8b3ab !important;
-          -webkit-text-fill-color: #a8b3ab !important;
+          color: #94a3b8 !important;
+          -webkit-text-fill-color: #94a3b8 !important;
         }
         .signin-btn {
-          height: 50px !important;
-          border-radius: 14px !important;
+          height: 48px !important;
+          border-radius: 12px !important;
           font-size: 15px !important;
           font-weight: 600 !important;
-          background: linear-gradient(135deg, #1e4d2b 0%, #24592f 100%) !important;
-          border-color: #1e4d2b !important;
-          letter-spacing: 0.02em;
-          box-shadow: 0 10px 24px rgba(30,77,43,0.22) !important;
+          background: linear-gradient(135deg, #166534 0%, #15803d 100%) !important;
+          border-color: #166534 !important;
+          letter-spacing: 0.01em;
+          box-shadow: 0 10px 24px rgba(22,101,52,0.22) !important;
         }
         .signin-btn:hover {
-          background: linear-gradient(135deg, #24592f 0%, #2d6a36 100%) !important;
-          border-color: #24592f !important;
-          box-shadow: 0 14px 28px rgba(30,77,43,0.24) !important;
+          background: linear-gradient(135deg, #14532d 0%, #166534 100%) !important;
+          border-color: #14532d !important;
           transform: translateY(-1px);
-        }
-        .signin-btn:active {
-          transform: translateY(0);
         }
         .footer-note {
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 6px;
-          margin-top: 26px;
-          color: #8a948c;
-          font-size: 12px;
-        }
-        .footer-note .anticon {
+          margin-top: 24px;
+          color: #64748b;
           font-size: 12px;
         }
         @keyframes bubbleFloat {
@@ -237,46 +257,75 @@ export function LoginPage() {
         </div>
 
         <div className="login-kicker">
-          <span>Admin Portal</span>
+          <span>Executive Operations Portal</span>
         </div>
 
         <Typography.Title level={2} className="login-title">
           Welcome back
         </Typography.Title>
         <Typography.Text className="login-subtitle">
-          Sign in to your admin account to continue managing the platform.
+          Sign in with your administrator credentials to manage marketplace governance, KYC, and community intelligence.
         </Typography.Text>
 
-        {error && (
+        {(isSignedInNonAdmin || nonAdminAlert) && (
           <Alert
             type="error"
-            message={error}
             showIcon
-            style={{ marginBottom: 20, borderRadius: 8 }}
+            message="Administrator Access Required"
+            description={
+              <Space direction="vertical" size={10} style={{ width: '100%' }}>
+                <span>
+                  This account ({user?.email ?? 'current user'}) does not have Administrator privileges. Please sign in with an authorized Admin account.
+                </span>
+                <Button
+                  size="small"
+                  danger
+                  icon={<LogoutOutlined />}
+                  onClick={handleSwitchAccount}
+                >
+                  Sign Out & Switch Account
+                </Button>
+              </Space>
+            }
+            style={{ marginBottom: 20, borderRadius: 10 }}
+          />
+        )}
+
+        {error && !nonAdminAlert && (
+          <Alert
+            type="error"
+            message="Authentication Error"
+            description={error}
+            showIcon
+            style={{ marginBottom: 20, borderRadius: 10 }}
           />
         )}
 
         <Form layout="vertical" onFinish={onFinish} size="large">
           <Form.Item
             label={
-              <Typography.Text style={{ color: '#1C281F', fontWeight: 500, fontSize: 13 }}>
+              <Typography.Text style={{ color: '#0f172a', fontWeight: 600, fontSize: 13 }}>
                 Email address
               </Typography.Text>
             }
             name="email"
-            rules={[{ required: true, message: 'Email is required' }]}
+            rules={[
+              { required: true, message: 'Email is required' },
+              { type: 'email', message: 'Enter a valid email address' },
+            ]}
             style={{ marginBottom: 16 }}
             className="field-input"
           >
             <Input
-              prefix={<MailOutlined style={{ color: '#8A948C' }} />}
+              prefix={<MailOutlined style={{ color: '#64748b' }} />}
               placeholder="admin@surplify.com"
+              autoComplete="email"
             />
           </Form.Item>
 
           <Form.Item
             label={
-              <Typography.Text style={{ color: '#1C281F', fontWeight: 500, fontSize: 13 }}>
+              <Typography.Text style={{ color: '#0f172a', fontWeight: 600, fontSize: 13 }}>
                 Password
               </Typography.Text>
             }
@@ -286,8 +335,9 @@ export function LoginPage() {
             className="field-input"
           >
             <Input.Password
-              prefix={<LockOutlined style={{ color: '#8A948C' }} />}
+              prefix={<LockOutlined style={{ color: '#64748b' }} />}
               placeholder="Enter your password"
+              autoComplete="current-password"
             />
           </Form.Item>
 
@@ -300,14 +350,14 @@ export function LoginPage() {
             iconPosition="end"
             className="signin-btn"
           >
-            Sign In
+            Sign In to Admin Console
           </Button>
         </Form>
 
         <div className="footer-note">
           <SafetyCertificateOutlined />
-          <Typography.Text style={{ color: '#8A948C', fontSize: 12 }}>
-            Secured access - Surplify Admin Console - v1.0
+          <Typography.Text style={{ color: '#64748b', fontSize: 12 }}>
+            Secured access • Surplify Marketplace Governance
           </Typography.Text>
         </div>
       </div>

@@ -81,8 +81,13 @@ class SellerDashboardRepository {
     return _toOrder(_extractMap(response.data));
   }
 
-  Future<SellerOrder> rejectOrder(String orderId) async {
-    final response = await _dio.put('/orders/$orderId/reject');
+  Future<SellerOrder> rejectOrder(String orderId, {String? reason}) async {
+    final response = await _dio.put(
+      '/orders/$orderId/reject',
+      data: reason != null && reason.trim().isNotEmpty
+          ? {'reason': reason.trim()}
+          : null,
+    );
     return _toOrder(_extractMap(response.data));
   }
 
@@ -701,6 +706,14 @@ class SellerDashboardRepository {
               .isEmpty
           ? null
           : (_first(row, const ['deliveryDistrict']) ?? '').toString(),
+      rejectionReason:
+          (_first(row, const ['rejectionReason', 'RejectionReason']) ?? '')
+              .toString()
+              .trim()
+              .isEmpty
+          ? null
+          : (_first(row, const ['rejectionReason', 'RejectionReason']) ?? '')
+              .toString(),
     );
   }
 

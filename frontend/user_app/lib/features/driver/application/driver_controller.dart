@@ -123,6 +123,41 @@ class DriverController extends AsyncNotifier<DriverState> {
     });
   }
 
+  Future<void> resubmit({
+    required DriverVehicleType vehicleType,
+    required int vehicleYear,
+    required String vehicleImageUrl,
+    required String licenseNumber,
+    required String nicFrontImageUrl,
+    required String nicBackImageUrl,
+    required String vehicleRegistrationNumber,
+    required double latitude,
+    required double longitude,
+    required double maxDeliveryRadiusKm,
+  }) async {
+    final previous = state.valueOrNull;
+    state = const AsyncLoading();
+    state = await AsyncValue.guard(() async {
+      final updated = await _repo.resubmit(
+        vehicleType: vehicleType,
+        vehicleYear: vehicleYear,
+        vehicleImageUrl: vehicleImageUrl,
+        licenseNumber: licenseNumber,
+        nicFrontImageUrl: nicFrontImageUrl,
+        nicBackImageUrl: nicBackImageUrl,
+        vehicleRegistrationNumber: vehicleRegistrationNumber,
+        latitude: latitude,
+        longitude: longitude,
+        maxDeliveryRadiusKm: maxDeliveryRadiusKm,
+      );
+      return DriverState(
+        profile: updated,
+        orders: previous?.orders ?? const [],
+        requests: previous?.requests ?? const [],
+      );
+    });
+  }
+
   Future<void> updateLocation({
     required double latitude,
     required double longitude,

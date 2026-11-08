@@ -1,17 +1,18 @@
-import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
-import 'package:dio/dio.dart';
-import 'package:geolocator/geolocator.dart';
+import 'dart:async';
 import 'dart:math';
 
-import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/network/api_error_formatter.dart';
 import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../user/data/user_repository.dart';
 import '../application/marketplace_store.dart';
 import '../data/marketplace_repository.dart';
-import '../../user/data/user_repository.dart';
 import 'widgets/marketplace_bottom_nav.dart';
 
 enum FulfillmentType { delivery, pickup }
@@ -24,8 +25,9 @@ class CheckoutPage extends StatefulWidget {
 }
 
 class _CheckoutPageState extends State<CheckoutPage> {
-  final _formKey = GlobalKey<FormState>();
+  static final RegExp _slPhoneRegex = RegExp(r'^(?:\+94|0)\d{9}$');
 
+  final _formKey = GlobalKey<FormState>();
   final _repository = MarketplaceRepository();
 
   FulfillmentType _fulfillment = FulfillmentType.delivery;
@@ -37,12 +39,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
   double _deliveryFee = 60;
   String? _profileCity;
   bool _loadingProfile = true;
-
+  bool _capturingGps = false;
   bool _placing = false;
 
   @override
   void initState() {
     super.initState();
+    final store = MarketplaceStore.instance;
+    if (store.hasUserLocation) {
+      _deliveryLat = store.userLatitude;
+      _deliveryLng = store.userLongitude;
+      unawaited(_refreshDeliveryFee());
+    }
     _loadBuyerProfile();
   }
 
@@ -90,10 +98,19 @@ class _CheckoutPageState extends State<CheckoutPage> {
   String? _phoneValidator(String? value) {
     final base = _required(value, 'phone number');
     if (base != null) return base;
-    final cleaned = value!.replaceAll(RegExp(r'[\s-]'), '');
-    final pattern = RegExp(r'^\+?\d{7,15}$');
-    if (!pattern.hasMatch(cleaned)) return 'Enter a valid phone number';
+    final cleaned = value!.trim().replaceAll(RegExp(r'[\s-]'), '');
+    if (!_slPhoneRegex.hasMatch(cleaned)) {
+      return 'Use Sri Lankan format (+94XXXXXXXXX or 0XXXXXXXXX)';
+    }
     return null;
+  }
+
+  static String _normalizeSlPhone(String raw) {
+    final cleaned = raw.trim().replaceAll(RegExp(r'[\s-]'), '');
+    if (cleaned.startsWith('0') && cleaned.length == 10) {
+      return '+94${cleaned.substring(1)}';
+    }
+    return cleaned;
   }
 
   Future<void> _placeOrder() async {
@@ -145,6 +162,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
         );
         return;
       }
+    } else if (_phone.text.trim().isNotEmpty) {
+      final ok = _formKey.currentState?.validate() ?? false;
+      if (!ok) return;
     }
 
     final unavailable = store.cartItems.where((item) {
@@ -161,6 +181,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
       return;
     }
 
+    final normalizedPhone = _phone.text.trim().isEmpty
+        ? null
+        : _normalizeSlPhone(_phone.text);
+
     setState(() => _placing = true);
     try {
       final orderId = await _repository.placeOrderFromCart(
@@ -171,9 +195,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
         deliveryCity: _fulfillment == FulfillmentType.delivery
             ? _profileCity
             : null,
-        contactPhone: _fulfillment == FulfillmentType.delivery
-            ? _phone.text.trim()
+        deliveryDistrict: _fulfillment == FulfillmentType.delivery
+            ? _profileCity
             : null,
+        contactPhone: normalizedPhone,
         deliveryLat: _fulfillment == FulfillmentType.delivery
             ? _deliveryLat
             : null,
@@ -197,8 +222,12 @@ class _CheckoutPageState extends State<CheckoutPage> {
       context.go('/dashboard/buyer');
     } catch (e) {
       if (!mounted) return;
+      final message = ApiErrorFormatter.format(
+        e,
+        fallback: 'Failed to place order. Please try again.',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_errorMessage(e) ?? 'Failed to place order.')),
+        SnackBar(content: Text(message)),
       );
     } finally {
       if (mounted) setState(() => _placing = false);
@@ -206,52 +235,80 @@ class _CheckoutPageState extends State<CheckoutPage> {
   }
 
   Future<void> _captureDeliveryLocation() async {
-    final serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
+    if (_capturingGps) return;
+    setState(() => _capturingGps = true);
+
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (_fallbackToStoreLocation()) return;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Location services are disabled. Please enable GPS and try again.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        if (_fallbackToStoreLocation()) return;
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Location permission is required for delivery.'),
+          ),
+        );
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 10),
+        ),
+      ).timeout(const Duration(seconds: 10));
+
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Location services are disabled.')),
-      );
-      return;
-    }
-
-    var permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-    }
-
-    if (permission == LocationPermission.denied ||
-        permission == LocationPermission.deniedForever) {
+      setState(() {
+        _deliveryLat = position.latitude;
+        _deliveryLng = position.longitude;
+      });
+      await _refreshDeliveryFee();
+    } catch (_) {
+      if (_fallbackToStoreLocation()) return;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Location permission is required for delivery.'),
+          content: Text(
+            'Could not lock GPS signal indoors. Move near a window or select a pin on the Shop map first.',
+          ),
         ),
       );
-      return;
+    } finally {
+      if (mounted) setState(() => _capturingGps = false);
     }
-
-    final position = await Geolocator.getCurrentPosition();
-    if (!mounted) return;
-    setState(() {
-      _deliveryLat = position.latitude;
-      _deliveryLng = position.longitude;
-    });
-    await _refreshDeliveryFee();
   }
 
-  String? _errorMessage(Object error) {
-    if (error is DioException) {
-      final data = error.response?.data;
-      if (data is Map) {
-        final message = data['message'] ?? data['title'];
-        if (message != null) {
-          return message.toString();
-        }
-      }
-      return error.message;
+  bool _fallbackToStoreLocation() {
+    final store = MarketplaceStore.instance;
+    if (store.hasUserLocation && mounted) {
+      setState(() {
+        _deliveryLat = store.userLatitude;
+        _deliveryLng = store.userLongitude;
+      });
+      unawaited(_refreshDeliveryFee());
+      return true;
     }
-    return null;
+    return false;
   }
 
   String _shortOrderCode(String id) {
@@ -279,16 +336,13 @@ class _CheckoutPageState extends State<CheckoutPage> {
         animation: store,
         builder: (context, _) {
           final items = store.cartItems;
-          final subtotal = items.fold<double>(
-            0,
-            (sum, item) => sum + item.price * store.cartQuantity(item.id),
-          );
-          // Mirrors backend DeliveryFeeConfig (appsettings.json)
-          // BaseFee=40, MinimumFee=60, MaximumFee=500, PerKmRate=30
+          final originalSubtotal = store.cartOriginalSubtotal;
+          final effectiveSubtotal = store.cartEffectiveSubtotal;
+          final discountSavings = store.cartTotalDiscountSaved;
           final double deliveryFee = _fulfillment == FulfillmentType.delivery
               ? _deliveryFee
               : 0.0;
-          final double grandTotal = subtotal + deliveryFee;
+          final double grandTotal = effectiveSubtotal + deliveryFee;
 
           return Form(
             key: _formKey,
@@ -301,40 +355,254 @@ class _CheckoutPageState extends State<CheckoutPage> {
                     children: [
                       const Text(
                         'Order Summary',
-                        style: TextStyle(fontWeight: FontWeight.w800),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       if (items.isEmpty)
-                        const Text('No items in cart.')
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 24),
+                            child: Column(
+                              children: [
+                                Icon(Icons.remove_shopping_cart_outlined, size: 48, color: Colors.grey.shade400),
+                                const SizedBox(height: 8),
+                                const Text('Your cart is empty', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                                const SizedBox(height: 12),
+                                OutlinedButton(
+                                  onPressed: () => context.go('/marketplace/shop'),
+                                  child: const Text('Browse Marketplace'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
                       else
                         ...items.map((p) {
                           final qty = store.cartQuantity(p.id);
-                          final line = p.price * qty;
-                          return Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Row(
+                          final line = p.effectivePrice * qty;
+                          final stockMax = (p.stockQuantity != null && p.stockQuantity! > 0)
+                              ? p.stockQuantity!.floor()
+                              : 999;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Expanded(
-                                  child: Text(
-                                    '${p.title} × $qty',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            p.title,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            children: [
+                                              Text(
+                                                '${CurrencyFormatter.lkr(p.effectivePrice, decimals: 2)} / ${p.unit}',
+                                                style: const TextStyle(
+                                                  color: Color(0xFF1F7A4D),
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 12,
+                                                ),
+                                              ),
+                                              if (p.hasDiscount) ...[
+                                                const SizedBox(width: 6),
+                                                Text(
+                                                  CurrencyFormatter.lkr(p.price, decimals: 2),
+                                                  style: const TextStyle(
+                                                    fontSize: 11,
+                                                    color: Color(0xFF94A3B8),
+                                                    decoration: TextDecoration.lineThrough,
+                                                  ),
+                                                ),
+                                              ],
+                                            ],
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
+                                    Column(
+                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      children: [
+                                        Text(
+                                          CurrencyFormatter.lkr(line, decimals: 2),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 15,
+                                            color: Color(0xFF0F172A),
+                                          ),
+                                        ),
+                                        if (p.hasDiscount)
+                                          Text(
+                                            CurrencyFormatter.lkr(p.price * qty, decimals: 2),
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: Color(0xFF94A3B8),
+                                              decoration: TextDecoration.lineThrough,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
                                 ),
-                                Text(
-                                  'LKR ${line.toStringAsFixed(2)}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    if (p.hasDiscount)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF2F2),
+                                          borderRadius: BorderRadius.circular(6),
+                                          border: Border.all(color: const Color(0xFFFECACA)),
+                                        ),
+                                        child: Text(
+                                          'Rescue Deal -${p.discountPercent}%',
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w800,
+                                            color: Color(0xFFB91C1C),
+                                          ),
+                                        ),
+                                      ),
+                                    const Spacer(),
+                                    Container(
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(color: const Color(0xFFCBD5E1)),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          InkWell(
+                                            borderRadius: const BorderRadius.horizontal(left: Radius.circular(7)),
+                                            onTap: () {
+                                              if (qty <= 1) {
+                                                store.removeFromCart(p.id);
+                                              } else {
+                                                store.setCartQuantity(p.id, qty - 1);
+                                              }
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              child: Icon(
+                                                qty <= 1 ? Icons.delete_outline : Icons.remove,
+                                                size: 16,
+                                                color: qty <= 1 ? Colors.red.shade400 : const Color(0xFF475569),
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            constraints: const BoxConstraints(minWidth: 32),
+                                            alignment: Alignment.center,
+                                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                                            child: Text(
+                                              '$qty ${p.unit}',
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                          ),
+                                          InkWell(
+                                            borderRadius: const BorderRadius.horizontal(right: Radius.circular(7)),
+                                            onTap: qty >= stockMax
+                                                ? null
+                                                : () => store.setCartQuantity(p.id, qty + 1),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              child: Icon(
+                                                Icons.add,
+                                                size: 16,
+                                                color: qty >= stockMax ? const Color(0xFFCBD5E1) : const Color(0xFF475569),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ],
                             ),
                           );
                         }),
                       const Divider(height: 18),
+                      if (discountSavings > 0) ...[
+                        Row(
+                          children: [
+                            const Text(
+                              'Original Price',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              CurrencyFormatter.lkr(
+                                originalSubtotal,
+                                decimals: 2,
+                              ),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF64748B),
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.eco_outlined,
+                              size: 15,
+                              color: Color(0xFF16A34A),
+                            ),
+                            const SizedBox(width: 6),
+                            const Expanded(
+                              child: Text(
+                                'Rescue Discount Savings',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF16A34A),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '-${CurrencyFormatter.lkr(discountSavings, decimals: 2)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF16A34A),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                      ],
                       Row(
                         children: [
                           const Text(
@@ -346,7 +614,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
                           ),
                           const Spacer(),
                           Text(
-                            'LKR ${subtotal.toStringAsFixed(2)}',
+                            CurrencyFormatter.lkr(
+                              effectiveSubtotal,
+                              decimals: 2,
+                            ),
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ],
@@ -371,7 +642,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               ),
                             ),
                             Text(
-                              'LKR ${deliveryFee.toStringAsFixed(2)}',
+                              CurrencyFormatter.lkr(deliveryFee, decimals: 2),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF0EA5E9),
@@ -381,7 +652,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         ),
                         const SizedBox(height: 4),
                         const Text(
-                          'Estimated from your saved delivery location and distance',
+                          'Estimated from your delivery location and distance',
                           style: TextStyle(
                             fontSize: 11,
                             color: Color(0xFF94A3B8),
@@ -392,14 +663,17 @@ class _CheckoutPageState extends State<CheckoutPage> {
                       Row(
                         children: [
                           const Text(
-                            'Total',
-                            style: TextStyle(fontWeight: FontWeight.w800),
+                            'Total Payable',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
                           ),
                           const Spacer(),
                           Text(
-                            'LKR ${grandTotal.toStringAsFixed(2)}',
+                            CurrencyFormatter.lkr(grandTotal, decimals: 2),
                             style: const TextStyle(
-                              fontSize: 16,
+                              fontSize: 17,
                               fontWeight: FontWeight.w900,
                               color: Color(0xFF1F7A4D),
                             ),
@@ -410,12 +684,73 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.md),
+
+                // Payment Method Card (Cash on Delivery)
+                PremiumSurfaceCard(
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.payments_outlined,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Payment Method',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              'Cash on Delivery (COD)',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F172A),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _fulfillment == FulfillmentType.pickup
+                                  ? 'Pay in LKR directly at the seller store upon pickup.'
+                                  : 'Pay in LKR upon delivery to your doorstep.',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: Color(0xFF1F7A4D),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // Fulfillment Card
                 PremiumSurfaceCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Fulfillment',
+                        'Fulfillment & Contact',
                         style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 10),
@@ -429,11 +764,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         items: const [
                           DropdownMenuItem(
                             value: FulfillmentType.delivery,
-                            child: Text('Delivery'),
+                            child: Text('Home Delivery'),
                           ),
                           DropdownMenuItem(
                             value: FulfillmentType.pickup,
-                            child: Text('Pickup'),
+                            child: Text('Store Pickup (No Delivery Fee)'),
                           ),
                         ],
                         onChanged: (v) {
@@ -446,7 +781,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 12),
                           child: Text(
-                            'Pickup at the seller location shown on the product. Contact details below are optional.',
+                            'Pickup at the seller store address shown on your order confirmation.',
                             style: TextStyle(color: Colors.grey.shade700),
                           ),
                         ),
@@ -469,7 +804,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         decoration: InputDecoration(
                           labelText: _fulfillment == FulfillmentType.pickup
                               ? 'Phone number (Optional)'
-                              : 'Phone number',
+                              : 'Phone number (+94XXXXXXXXX or 07XXXXXXXX)',
                           prefixIcon: const Icon(Icons.phone_outlined),
                         ),
                         validator: (v) => _fulfillment == FulfillmentType.pickup
@@ -491,23 +826,36 @@ class _CheckoutPageState extends State<CheckoutPage> {
                               ),
                             ),
                             TextButton.icon(
-                              onPressed: _captureDeliveryLocation,
-                              icon: const Icon(Icons.my_location_outlined),
-                              label: const Text('Use GPS'),
+                              onPressed: _capturingGps
+                                  ? null
+                                  : _captureDeliveryLocation,
+                              icon: _capturingGps
+                                  ? const SizedBox(
+                                      width: 14,
+                                      height: 14,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
+                                    )
+                                  : const Icon(Icons.my_location_outlined),
+                              label: Text(
+                                _capturingGps ? 'Locating...' : 'Use GPS',
+                              ),
                             ),
                           ],
                         ),
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
                 const SizedBox(height: AppSpacing.lg),
                 PremiumPrimaryButton(
-                  label: 'Place Order',
+                  label:
+                      'Place Order (${CurrencyFormatter.lkr(grandTotal, decimals: 0)})',
                   isLoading: _placing,
                   leading: const Icon(Icons.check_circle_outline, size: 18),
-                  onPressed: _placing ? null : _placeOrder,
+                  onPressed: (_placing || items.isEmpty) ? null : _placeOrder,
                 ),
+                const SizedBox(height: AppSpacing.md),
               ],
             ),
           );

@@ -48,6 +48,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   bool _uploadingVehicleImage = false;
   bool _uploadingNicFront = false;
   bool _uploadingNicBack = false;
+  bool _isResubmittingMode = false;
   int _driverTabIndex = 0;
   static const double _driverMapZoom = 15;
   static const List<DriverVehicleType> _vehicleTypeOptions =
@@ -161,6 +162,24 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     return zoom.clamp(10.0, 17.0);
   }
 
+  void _openResubmitForm(DriverProfile profile) {
+    setState(() {
+      _isResubmittingMode = true;
+      _vehicleType.value = profile.vehicleType;
+      _vehicleYear.text = profile.vehicleYear.toString();
+      _licenseNumber.text = profile.licenseNumber;
+      _vehicleRegistration.text = profile.vehicleRegistrationNumber;
+      _radiusKm.text = profile.maxDeliveryRadiusKm > 0
+          ? profile.maxDeliveryRadiusKm.toStringAsFixed(0)
+          : '5';
+      _vehicleImageUrl = profile.vehicleImageUrl;
+      _nicFrontImageUrl = profile.nicFrontImageUrl;
+      _nicBackImageUrl = profile.nicBackImageUrl;
+      _currentLat = profile.currentLatitude;
+      _currentLng = profile.currentLongitude;
+    });
+  }
+
   void _showSnack(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(
@@ -268,21 +287,40 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
 
     try {
-      await ref
-          .read(driverControllerProvider.notifier)
-          .apply(
-            vehicleType: _vehicleType.value,
-            vehicleYear: year,
-            vehicleImageUrl: _vehicleImageUrl!,
-            licenseNumber: _licenseNumber.text.trim(),
-            nicFrontImageUrl: _nicFrontImageUrl!,
-            nicBackImageUrl: _nicBackImageUrl!,
-            vehicleRegistrationNumber: _vehicleRegistration.text.trim(),
-            latitude: _currentLat!,
-            longitude: _currentLng!,
-            maxDeliveryRadiusKm: radius,
-          );
-      _showSnack('Application submitted. Pending approval.');
+      if (_isResubmittingMode) {
+        await ref
+            .read(driverControllerProvider.notifier)
+            .resubmit(
+              vehicleType: _vehicleType.value,
+              vehicleYear: year,
+              vehicleImageUrl: _vehicleImageUrl!,
+              licenseNumber: _licenseNumber.text.trim(),
+              nicFrontImageUrl: _nicFrontImageUrl!,
+              nicBackImageUrl: _nicBackImageUrl!,
+              vehicleRegistrationNumber: _vehicleRegistration.text.trim(),
+              latitude: _currentLat!,
+              longitude: _currentLng!,
+              maxDeliveryRadiusKm: radius,
+            );
+        setState(() => _isResubmittingMode = false);
+        _showSnack('Application resubmitted successfully. Pending review.');
+      } else {
+        await ref
+            .read(driverControllerProvider.notifier)
+            .apply(
+              vehicleType: _vehicleType.value,
+              vehicleYear: year,
+              vehicleImageUrl: _vehicleImageUrl!,
+              licenseNumber: _licenseNumber.text.trim(),
+              nicFrontImageUrl: _nicFrontImageUrl!,
+              nicBackImageUrl: _nicBackImageUrl!,
+              vehicleRegistrationNumber: _vehicleRegistration.text.trim(),
+              latitude: _currentLat!,
+              longitude: _currentLng!,
+              maxDeliveryRadiusKm: radius,
+            );
+        _showSnack('Application submitted. Pending approval.');
+      }
     } catch (e) {
       _showSnack(_errorMessage(e));
     }
@@ -411,6 +449,14 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           ),
         ),
         actions: [
+          if (_driverTabIndex == 0 &&
+              state.valueOrNull?.profile != null &&
+              !_isResubmittingMode) ...[
+            const DashboardModeSwitcher.compact(
+              currentMode: DashboardMode.driver,
+            ),
+            const SizedBox(width: 4),
+          ],
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Row(
@@ -442,7 +488,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             ],
           ),
           data: (data) {
-            if (data.profile == null) {
+            if (data.profile == null || _isResubmittingMode) {
               return _buildApplyView(context);
             }
 
@@ -459,7 +505,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           },
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: (state.valueOrNull?.profile == null || _isResubmittingMode)
+          ? null
+          : NavigationBar(
         selectedIndex: _driverTabIndex,
         onDestinationSelected: (index) =>
             setState(() => _driverTabIndex = index),
@@ -493,6 +541,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           children: [
             IconButton.filledTonal(
               onPressed: () {
+                if (_isResubmittingMode) {
+                  setState(() => _isResubmittingMode = false);
+                  return;
+                }
                 if (context.canPop()) {
                   context.pop();
                 } else {
@@ -509,7 +561,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             ),
             const SizedBox(width: 10),
             Text(
-              'Driver Registration',
+              _isResubmittingMode ? 'Update Application' : 'Driver Registration',
               style: GoogleFonts.inter(
                 fontWeight: FontWeight.w700,
                 fontSize: 17,
@@ -734,7 +786,9 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                 ),
                 const SizedBox(height: AppSpacing.sm),
                 PremiumPrimaryButton(
-                  label: 'Submit Driver Application',
+                  label: _isResubmittingMode
+                      ? 'Resubmit Driver Application'
+                      : 'Submit Driver Application',
                   onPressed: _submitApply,
                 ),
               ],
@@ -783,18 +837,402 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     final pickedUpCount = data.orders
         .where((o) => o.deliveryStatus == DriverDeliveryStatus.pickedUp)
         .length;
+    final activeOrders = data.orders
+        .where(
+          (o) =>
+              o.deliveryStatus == DriverDeliveryStatus.assigned ||
+              o.deliveryStatus == DriverDeliveryStatus.pickedUp,
+        )
+        .toList();
 
+    final isRejected = profile.status == DriverApprovalStatus.rejected;
+    final isSuspended = profile.status == DriverApprovalStatus.suspended;
     final canToggleAvailability = profile.isApproved;
     final statusText = profile.isApproved
         ? (profile.isAvailable
               ? 'Online and ready'
               : 'Approved, currently offline')
-        : 'Awaiting admin approval';
+        : (isRejected
+              ? 'Application rejected'
+              : (isSuspended
+                    ? 'Account suspended'
+                    : 'Awaiting admin approval'));
 
     return ListView(
       padding: pagePadding(context),
       children: [
         const SizedBox(height: AppSpacing.xs),
+        if (isRejected) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFFCA5A5)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      color: Color(0xFFDC2626),
+                      size: 24,
+                    ),
+                    SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        'Application Requires Resubmission',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          color: Color(0xFF991B1B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  profile.rejectionReason != null &&
+                          profile.rejectionReason!.trim().isNotEmpty
+                      ? 'Admin Feedback: "${profile.rejectionReason!.trim()}"'
+                      : 'Your driver application or KYC documents were not approved by the admin team.',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    color: Color(0xFF7F1D1D),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                FilledButton.icon(
+                  onPressed: () => _openResubmitForm(profile),
+                  icon: const Icon(Icons.edit_document),
+                  label: const Text('Update & Resubmit Application'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF1E5E3A),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (isSuspended) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFFCD34D)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.warning_amber_rounded,
+                  color: Color(0xFFD97706),
+                  size: 24,
+                ),
+                SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Text(
+                    'Your driver account has been suspended. Please contact platform support.',
+                    style: TextStyle(
+                      color: Color(0xFF92400E),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (data.requests.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF93C5FD)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x141E40AF),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.bolt_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        '${data.requests.length} Delivery Request${data.requests.length > 1 ? "s" : ""} Received',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: Color(0xFF1E3A8A),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2563EB),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const Text(
+                        'New Dispatch',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ...data.requests.take(2).map((request) {
+                  final destination = [
+                    request.deliveryStreet,
+                    request.deliveryCity,
+                    request.deliveryDistrict,
+                  ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFBFDBFE)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.storefront_outlined,
+                              size: 16,
+                              color: Color(0xFF2563EB),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                request.sellerStoreName.isNotEmpty
+                                    ? request.sellerStoreName
+                                    : 'Partner Store',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'LKR ${request.totalAmount.toStringAsFixed(0)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14,
+                                color: Color(0xFF16A34A),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (destination.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.location_on_outlined,
+                                size: 14,
+                                color: Color(0xFF64748B),
+                              ),
+                              const SizedBox(width: 4),
+                              Expanded(
+                                child: Text(
+                                  destination,
+                                  style: const TextStyle(
+                                    color: Color(0xFF64748B),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF16A34A),
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                            ),
+                            icon: const Icon(Icons.check_circle_outline, size: 16),
+                            label: const Text(
+                              'Accept Delivery',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            onPressed: () => _acceptRequest(request.id),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        ],
+        if (activeOrders.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFF86EFAC)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x1016A34A),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF16A34A),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.local_shipping_outlined,
+                        color: Colors.white,
+                        size: 18,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Expanded(
+                      child: Text(
+                        'Active Delivery in Progress',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        activeOrders.first.deliveryStatus ==
+                                DriverDeliveryStatus.assigned
+                            ? 'Go to Pickup'
+                            : 'On the Way',
+                        style: const TextStyle(
+                          color: Color(0xFF166534),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Store: ${activeOrders.first.sellerStoreName.isNotEmpty ? activeOrders.first.sellerStoreName : "Store"}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: Color(0xFF1E293B),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Deliver to: ${[activeOrders.first.deliveryStreet, activeOrders.first.deliveryCity, activeOrders.first.deliveryDistrict].where((e) => (e ?? "").trim().isNotEmpty).join(", ")}',
+                  style: const TextStyle(
+                    color: Color(0xFF475569),
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: activeOrders.first.deliveryStatus ==
+                              DriverDeliveryStatus.assigned
+                          ? const Color(0xFF0284C7)
+                          : const Color(0xFF16A34A),
+                    ),
+                    icon: Icon(
+                      activeOrders.first.deliveryStatus ==
+                              DriverDeliveryStatus.assigned
+                          ? Icons.inventory_2_outlined
+                          : Icons.check_circle_outline,
+                      size: 18,
+                    ),
+                    label: Text(
+                      activeOrders.first.deliveryStatus ==
+                              DriverDeliveryStatus.assigned
+                          ? 'Confirm Picked Up from Store'
+                          : 'Complete Delivery to Buyer',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    onPressed: () => _setOrderStatus(
+                      activeOrders.first.id,
+                      activeOrders.first.deliveryStatus ==
+                              DriverDeliveryStatus.assigned
+                          ? DriverDeliveryStatus.pickedUp
+                          : DriverDeliveryStatus.delivered,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         PremiumSurfaceCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -820,15 +1258,23 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       borderRadius: BorderRadius.circular(999),
                       color: profile.isApproved
                           ? const Color(0xFFEAF6EE)
-                          : const Color(0xFFFEF3C7),
+                          : (isRejected
+                                ? const Color(0xFFFEF2F2)
+                                : const Color(0xFFFEF3C7)),
                       border: Border.all(
                         color: profile.isApproved
                             ? const Color(0xFF86EFAC)
-                            : const Color(0xFFFDE68A),
+                            : (isRejected
+                                  ? const Color(0xFFFCA5A5)
+                                  : const Color(0xFFFDE68A)),
                       ),
                     ),
                     child: Text(
-                      profile.isApproved ? 'Verified' : 'Pending',
+                      profile.isApproved
+                          ? 'Verified'
+                          : (isRejected
+                                ? 'Rejected'
+                                : (isSuspended ? 'Suspended' : 'Pending')),
                       style: const TextStyle(
                         color: Color(0xFF0F172A),
                         fontWeight: FontWeight.w700,

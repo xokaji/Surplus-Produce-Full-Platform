@@ -18,12 +18,31 @@ class TokenService {
     await _storage.delete(key: _key);
   }
 
-  static Future<void> saveLastLogoutMode(String mode) async {
-    await _storage.write(key: _lastLogoutModeKey, value: mode.toLowerCase());
+  static Future<void> saveLastLogoutMode(
+    String mode, {
+    String? userKey,
+  }) async {
+    final normalizedMode = mode.trim().toLowerCase();
+    if (userKey != null && userKey.trim().isNotEmpty) {
+      await _storage.write(
+        key: _scopedKey(_lastLogoutModeKey, userKey),
+        value: normalizedMode,
+      );
+    }
+    await _storage.write(key: _lastLogoutModeKey, value: normalizedMode);
   }
 
-  static Future<String?> getLastLogoutMode() async {
-    return await _storage.read(key: _lastLogoutModeKey);
+  static Future<String?> getLastLogoutMode({String? userKey}) async {
+    if (userKey != null && userKey.trim().isNotEmpty) {
+      final scoped = await _storage.read(
+        key: _scopedKey(_lastLogoutModeKey, userKey),
+      );
+      if (scoped != null && scoped.trim().isNotEmpty) {
+        return scoped.trim().toLowerCase();
+      }
+    }
+    final fallback = await _storage.read(key: _lastLogoutModeKey);
+    return fallback?.trim().toLowerCase();
   }
 
   static Future<void> saveHasSellerStoreCreated(
@@ -36,7 +55,10 @@ class TokenService {
     // causes cross-account leakage where one user's seller-store status affects
     // another user's onboarding.
     if (userKey != null && userKey.trim().isNotEmpty) {
-      await _storage.write(key: _sellerStoreKey(userKey), value: serialized);
+      await _storage.write(
+        key: _scopedKey(_hasSellerStoreCreatedKey, userKey),
+        value: serialized,
+      );
       return;
     }
 
@@ -45,7 +67,9 @@ class TokenService {
 
   static Future<bool> getHasSellerStoreCreated({String? userKey}) async {
     if (userKey != null && userKey.trim().isNotEmpty) {
-      final scopedValue = await _storage.read(key: _sellerStoreKey(userKey));
+      final scopedValue = await _storage.read(
+        key: _scopedKey(_hasSellerStoreCreatedKey, userKey),
+      );
       return scopedValue == 'true';
     }
 
@@ -53,15 +77,15 @@ class TokenService {
     return globalValue == 'true';
   }
 
-  static String _sellerStoreKey(String? userKey) {
+  static String _scopedKey(String baseKey, String? userKey) {
     if (userKey == null || userKey.trim().isEmpty) {
-      return _hasSellerStoreCreatedKey;
+      return baseKey;
     }
 
     final normalized = userKey
         .trim()
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9_\-]'), '_');
-    return '${_hasSellerStoreCreatedKey}_$normalized';
+    return '${baseKey}_$normalized';
   }
 }

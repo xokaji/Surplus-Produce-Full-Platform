@@ -1,6 +1,10 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
 using SurplusPlatformApi.src.Domain.Entities;
+using SurplusPlatformApi.src.Domain.Enums;
+using SurplusPlatformApi.src.Infrastructure.Persistence;
 
 namespace SurplusPlatformApi.src.Application.Services
 {
@@ -9,6 +13,7 @@ namespace SurplusPlatformApi.src.Application.Services
         private readonly IReviewRepository _reviewRepository;
         private readonly IProduceRepository _produceRepository;
         private readonly IUserRepository _userRepository;
+        private readonly AppDbContext? _context;
 
         public ReviewService(
             IReviewRepository reviewRepository,
@@ -21,7 +26,23 @@ namespace SurplusPlatformApi.src.Application.Services
             _userRepository = userRepository;
         }
 
-        public async Task<ReviewResponseDto> AddReviewAsync(Guid produceId, string firebaseUid, AddReviewRequest request)
+        [ActivatorUtilitiesConstructor]
+        public ReviewService(
+            IReviewRepository reviewRepository,
+            IProduceRepository produceRepository,
+            IUserRepository userRepository,
+            AppDbContext context
+        )
+            : this(reviewRepository, produceRepository, userRepository)
+        {
+            _context = context;
+        }
+
+        public async Task<ReviewResponseDto> AddReviewAsync(
+            Guid produceId,
+            string firebaseUid,
+            AddReviewRequest request,
+            bool requireVerifiedPurchase = false)
         {
             if (request.Rating < 1 || request.Rating > 5)
                 throw new ArgumentException("Rating must be between 1 and 5.");
@@ -35,6 +56,21 @@ namespace SurplusPlatformApi.src.Application.Services
             if (produce.SellerStore.UserId == user.Id)
                 throw new InvalidOperationException("Sellers cannot review their own products.");
 
+            if (requireVerifiedPurchase && _context != null)
+            {
+                var hasCompletedPurchase = await _context.Orders
+                    .AsNoTracking()
+                    .AnyAsync(o =>
+                        o.BuyerUserId == user.Id &&
+                        (o.Status == OrderStatus.Completed ||
+                         o.Status == OrderStatus.Delivered ||
+                         o.Status == OrderStatus.PickedUp) &&
+                        o.Items.Any(i => i.ProduceId == produceId));
+
+                if (!hasCompletedPurchase)
+                    throw new InvalidOperationException("You can only review produce from a completed order.");
+            }
+
             var existing = await _reviewRepository.GetByProduceAndUserAsync(produceId, user.Id);
             if (existing != null)
                 throw new InvalidOperationException("You have already reviewed this product.");
@@ -44,6 +80,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 Id = Guid.NewGuid(),
                 ProduceId = produceId,
                 UserId = user.Id,
+                User = user,
                 Rating = request.Rating,
                 Comment = request.Comment?.Trim() ?? string.Empty,
                 CreatedAt = DateTime.UtcNow
@@ -59,6 +96,34 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             var reviews = await _reviewRepository.GetByProduceIdAsync(produceId);
             return reviews.Select(MapToDto);
+        }
+
+        public async Task DeleteReviewAsAdminAsync(Guid produceId, Guid reviewId)
+        {
+            var review = await _reviewRepository.GetByIdAsync(reviewId)
+                ?? throw new KeyNotFoundException("Review not found.");
+
+            if (review.ProduceId != produceId)
+                throw new KeyNotFoundException("Review does not belong to the specified produce.");
+
+            await _reviewRepository.DeleteAsync(review);
+
+            if (_context != null)
+            {
+                var produce = await _context.Produces.FirstOrDefaultAsync(p => p.Id == produceId);
+                if (produce != null)
+                {
+                    await RecalculateRatingAsync(produce);
+                }
+            }
+            else
+            {
+                var produce = await _produceRepository.GetByIdAsync(produceId);
+                if (produce != null)
+                {
+                    await RecalculateRatingAsync(produce);
+                }
+            }
         }
 
         private async Task RecalculateRatingAsync(Produce produce)
@@ -77,11 +142,20 @@ namespace SurplusPlatformApi.src.Application.Services
 
         private static ReviewResponseDto MapToDto(Review review)
         {
+            var userName = !string.IsNullOrWhiteSpace(review.User?.Name)
+                ? review.User.Name.Trim()
+                : (!string.IsNullOrWhiteSpace(review.User?.Email)
+                    ? review.User.Email.Split('@')[0]
+                    : (!string.IsNullOrWhiteSpace(review.User?.Phone)
+                        ? review.User.Phone.Trim()
+                        : "Verified Buyer"));
+
             return new ReviewResponseDto
             {
                 Id = review.Id,
                 ProduceId = review.ProduceId,
                 UserId = review.UserId,
+                UserName = userName,
                 Rating = review.Rating,
                 Comment = review.Comment,
                 CreatedAt = review.CreatedAt

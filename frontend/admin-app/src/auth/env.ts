@@ -8,8 +8,8 @@ type FirebaseEnv = {
 }
 
 function readEnv(key: string): string | undefined {
-  const value = (import.meta as any).env?.[key] as string | undefined
-  return value && value.trim().length > 0 ? value : undefined
+  const value = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.[key]
+  return value && value.trim().length > 0 ? value.trim() : undefined
 }
 
 const requiredFirebaseKeys = [
@@ -19,7 +19,7 @@ const requiredFirebaseKeys = [
   'VITE_FIREBASE_APP_ID',
 ] as const
 
-function getMissingFirebaseKeys(firebase: FirebaseEnv) {
+function getMissingFirebaseKeys(firebase: FirebaseEnv): string[] {
   const missing: string[] = []
   if (!firebase.apiKey) missing.push('VITE_FIREBASE_API_KEY')
   if (!firebase.authDomain) missing.push('VITE_FIREBASE_AUTH_DOMAIN')
@@ -28,8 +28,14 @@ function getMissingFirebaseKeys(firebase: FirebaseEnv) {
   return missing
 }
 
+const rawApiBaseUrl = readEnv('VITE_API_BASE_URL')
+const normalizedApiBaseUrl = rawApiBaseUrl ? rawApiBaseUrl.replace(/\/+$/, '') : ''
+
 export const env = {
-  apiBaseUrl: readEnv('VITE_API_BASE_URL') ?? 'http://localhost:5200/api',
+  apiBaseUrl: normalizedApiBaseUrl,
+  get hasApiBaseUrl(): boolean {
+    return normalizedApiBaseUrl.length > 0
+  },
   firebase: {
     apiKey: readEnv('VITE_FIREBASE_API_KEY'),
     authDomain: readEnv('VITE_FIREBASE_AUTH_DOMAIN'),
@@ -38,15 +44,37 @@ export const env = {
     storageBucket: readEnv('VITE_FIREBASE_STORAGE_BUCKET'),
     messagingSenderId: readEnv('VITE_FIREBASE_MESSAGING_SENDER_ID'),
   } satisfies FirebaseEnv,
-  get missingFirebaseKeys() {
+  get missingFirebaseKeys(): string[] {
     return getMissingFirebaseKeys(this.firebase)
   },
-  get hasFirebaseConfig() {
+  get missingRequiredKeys(): string[] {
+    const missing: string[] = []
+    if (!this.hasApiBaseUrl) missing.push('VITE_API_BASE_URL')
+    missing.push(...this.missingFirebaseKeys)
+    return missing
+  },
+  get hasFirebaseConfig(): boolean {
     return this.missingFirebaseKeys.length === 0
   },
 }
 
+export function getApiBaseUrlOrThrow(): string {
+  if (!env.hasApiBaseUrl) {
+    throw new Error(
+      'Missing VITE_API_BASE_URL in environment configuration. Copy .env.example to .env and set VITE_API_BASE_URL to your backend /api URL.',
+    )
+  }
+  return env.apiBaseUrl
+}
+
 export function getFirebaseConfigOrThrow() {
+  if (!env.hasApiBaseUrl) {
+    const missing = env.missingRequiredKeys
+    throw new Error(
+      `Missing required environment configuration: ${missing.join(', ')}. Copy .env.example to .env and configure VITE_API_BASE_URL and Firebase web keys.`,
+    )
+  }
+
   if (env.hasFirebaseConfig) {
     return {
       apiKey: env.firebase.apiKey as string,

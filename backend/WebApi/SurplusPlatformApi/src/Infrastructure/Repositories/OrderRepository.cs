@@ -27,8 +27,9 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
                 .Include(o => o.BuyerUser)
                 .Include(o => o.SellerStore)
                 .Include(o => o.AssignedDriver)
+                    .ThenInclude(d => d!.User)
                 .Include(o => o.Items)
-                .ThenInclude(i => i.Produce)
+                    .ThenInclude(i => i.Produce)
                 .FirstOrDefaultAsync(o => o.Id == id);
         }
 
@@ -39,8 +40,9 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
                 .Include(o => o.BuyerUser)
                 .Include(o => o.SellerStore)
                 .Include(o => o.AssignedDriver)
+                    .ThenInclude(d => d!.User)
                 .Include(o => o.Items)
-                .ThenInclude(i => i.Produce)
+                    .ThenInclude(i => i.Produce)
                 .Where(o => o.BuyerUserId == buyerUserId)
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync();
@@ -53,8 +55,9 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
                 .Include(o => o.BuyerUser)
                 .Include(o => o.SellerStore)
                 .Include(o => o.AssignedDriver)
+                    .ThenInclude(d => d!.User)
                 .Include(o => o.Items)
-                .ThenInclude(i => i.Produce)
+                    .ThenInclude(i => i.Produce)
                 .Where(o => o.SellerStoreId == sellerStoreId)
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync();
@@ -67,8 +70,9 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
                 .Include(o => o.BuyerUser)
                 .Include(o => o.SellerStore)
                 .Include(o => o.AssignedDriver)
+                    .ThenInclude(d => d!.User)
                 .Include(o => o.Items)
-                .ThenInclude(i => i.Produce)
+                    .ThenInclude(i => i.Produce)
                 .Where(o => o.AssignedDriverId == driverProfileId)
                 .OrderByDescending(o => o.CreatedAt)
                 .ToListAsync();

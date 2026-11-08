@@ -8,7 +8,8 @@ enum MarketplaceOrderStatus {
   readyForPickup('Ready for pickup'),
   pickedUp('Picked up'),
   pendingSellerConfirmation('Pending seller confirmation'),
-  sellerConfirmed('Seller confirmed');
+  sellerConfirmed('Seller confirmed'),
+  cancelled('Cancelled');
 
   const MarketplaceOrderStatus(this.label);
   final String label;
@@ -22,6 +23,9 @@ enum MarketplaceOrderStatus {
     }
     if (value is String) {
       final normalized = value.trim().toLowerCase();
+      if (normalized == 'cancelled' || normalized == 'canceled') {
+        return MarketplaceOrderStatus.cancelled;
+      }
       for (final status in MarketplaceOrderStatus.values) {
         if (status.name.toLowerCase() == normalized) return status;
       }
@@ -76,6 +80,9 @@ enum MarketplaceDeliveryStatus {
     }
     if (value is String) {
       final normalized = value.trim().toLowerCase();
+      if (normalized == 'cancelled' || normalized == 'canceled') {
+        return MarketplaceDeliveryStatus.cancelled;
+      }
       for (final item in MarketplaceDeliveryStatus.values) {
         if (item.name.toLowerCase() == normalized) return item;
       }
@@ -96,10 +103,23 @@ class MarketplaceOrder {
     required this.itemCount,
     required this.items,
     this.sellerStoreRating,
+    this.sellerStreetAddress,
+    this.sellerCity,
+    this.sellerPhone,
+    this.paymentMethod = 'CashOnDelivery',
+    this.assignedDriverName,
+    this.assignedDriverPhone,
+    this.driverRating,
+    this.deliveryFee,
+    this.updatedAt,
+    this.completedAt,
+    this.requiresAdminReview = false,
+    this.adminReviewReason,
     this.contactPhone,
     this.deliveryStreet,
     this.deliveryCity,
     this.deliveryDistrict,
+    this.rejectionReason,
   });
 
   final String id;
@@ -112,10 +132,47 @@ class MarketplaceOrder {
   final int itemCount;
   final List<MarketplaceOrderItem> items;
   final double? sellerStoreRating;
+  final String? sellerStreetAddress;
+  final String? sellerCity;
+  final String? sellerPhone;
+  final String paymentMethod;
+  final String? assignedDriverName;
+  final String? assignedDriverPhone;
+  final double? driverRating;
+  final double? deliveryFee;
+  final DateTime? updatedAt;
+  final DateTime? completedAt;
+  final bool requiresAdminReview;
+  final String? adminReviewReason;
   final String? contactPhone;
   final String? deliveryStreet;
   final String? deliveryCity;
   final String? deliveryDistrict;
+  final String? rejectionReason;
+
+  bool get canCancel {
+    if (status == MarketplaceOrderStatus.pending ||
+        status == MarketplaceOrderStatus.pendingSellerConfirmation) {
+      return true;
+    }
+    if (status == MarketplaceOrderStatus.sellerConfirmed &&
+        deliveryStatus == MarketplaceDeliveryStatus.driverNotAvailable &&
+        (assignedDriverName == null || assignedDriverName!.trim().isEmpty)) {
+      return true;
+    }
+    return false;
+  }
+
+  String get formattedPaymentMethod {
+    final lower = paymentMethod.trim().toLowerCase();
+    if (lower.isEmpty ||
+        lower == 'cashondelivery' ||
+        lower == 'cod' ||
+        lower == 'cash on delivery') {
+      return 'Cash on Delivery';
+    }
+    return paymentMethod;
+  }
 
   factory MarketplaceOrder.fromJson(Map<String, dynamic> json) {
     final id = _string(json['id']);
@@ -161,10 +218,26 @@ class MarketplaceOrder {
             json['storeRating'] ??
             json['averageRating'],
       ),
+      sellerStreetAddress: _nullableString(json['sellerStreetAddress']),
+      sellerCity: _nullableString(json['sellerCity']),
+      sellerPhone: _nullableString(json['sellerPhone']),
+      paymentMethod:
+          _nullableString(json['paymentMethod']) ?? 'CashOnDelivery',
+      assignedDriverName: _nullableString(json['assignedDriverName']),
+      assignedDriverPhone: _nullableString(json['assignedDriverPhone']),
+      driverRating: _nullableNum(json['driverRating']),
+      deliveryFee: _nullableNum(json['deliveryFee']),
+      updatedAt: DateTime.tryParse(_string(json['updatedAt'])),
+      completedAt: DateTime.tryParse(_string(json['completedAt'])),
+      requiresAdminReview: json['requiresAdminReview'] == true,
+      adminReviewReason: _nullableString(json['adminReviewReason']),
       contactPhone: _nullableString(json['contactPhone']),
       deliveryStreet: _nullableString(json['deliveryStreet']),
       deliveryCity: _nullableString(json['deliveryCity']),
       deliveryDistrict: _nullableString(json['deliveryDistrict']),
+      rejectionReason: _nullableString(
+        json['rejectionReason'] ?? json['RejectionReason'],
+      ),
     );
   }
 
@@ -198,16 +271,20 @@ class MarketplaceOrderItem {
     required this.produceId,
     required this.title,
     required this.quantity,
+    this.unitPrice,
   });
 
   final String produceId;
   final String title;
   final int quantity;
+  final double? unitPrice;
 
   factory MarketplaceOrderItem.fromJson(Map<String, dynamic> json) {
     final rawId = json['produceId'] ?? json['productId'] ?? json['id'];
-    final rawTitle = json['title'] ?? json['name'];
+    final rawTitle = json['title'] ?? json['produceTitle'] ?? json['name'];
     final rawQty = json['quantity'];
+    final rawUnitPrice =
+        json['unitPrice'] ?? json['effectivePrice'] ?? json['price'];
     final id = rawId == null ? '' : rawId.toString();
     final title = (rawTitle == null ? 'Item' : rawTitle.toString()).trim();
 
@@ -220,10 +297,71 @@ class MarketplaceOrderItem {
       qty = int.tryParse(rawQty) ?? 0;
     }
 
+    double? unitPrice;
+    if (rawUnitPrice is num) {
+      unitPrice = rawUnitPrice.toDouble();
+    } else if (rawUnitPrice is String) {
+      unitPrice = double.tryParse(rawUnitPrice);
+    }
+
     return MarketplaceOrderItem(
       produceId: id,
       title: title.isEmpty ? 'Item' : title,
       quantity: qty < 0 ? 0 : qty,
+      unitPrice: unitPrice,
+    );
+  }
+}
+
+class MarketplaceProductReview {
+  const MarketplaceProductReview({
+    required this.id,
+    required this.produceId,
+    required this.userId,
+    required this.userName,
+    required this.rating,
+    required this.comment,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String produceId;
+  final String userId;
+  final String userName;
+  final int rating;
+  final String comment;
+  final DateTime createdAt;
+
+  factory MarketplaceProductReview.fromJson(Map<String, dynamic> json) {
+    final rawRating = json['rating'] ?? json['Rating'];
+    var rating = 5;
+    if (rawRating is num) {
+      rating = rawRating.round().clamp(1, 5);
+    } else if (rawRating is String) {
+      rating = (int.tryParse(rawRating) ?? 5).clamp(1, 5);
+    }
+
+    final rawName = (json['userName'] ??
+            json['UserName'] ??
+            json['reviewerName'] ??
+            json['ReviewerName'] ??
+            json['buyerName'] ??
+            (json['user'] is Map ? json['user']['name'] : null) ??
+            (json['User'] is Map ? json['User']['Name'] : null) ??
+            'Verified Buyer')
+        .toString()
+        .trim();
+
+    return MarketplaceProductReview(
+      id: (json['id'] ?? '').toString(),
+      produceId: (json['produceId'] ?? '').toString(),
+      userId: (json['userId'] ?? '').toString(),
+      userName: rawName.isEmpty ? 'Verified Buyer' : rawName,
+      rating: rating,
+      comment: (json['comment'] ?? '').toString().trim(),
+      createdAt:
+          DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
+          DateTime.now(),
     );
   }
 }

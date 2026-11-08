@@ -27,7 +27,11 @@ namespace SurplusPlatformApi.src.API.Controllers
 
             try
             {
-                var result = await _reviewService.AddReviewAsync(produceId, firebaseUid, request);
+                var result = await _reviewService.AddReviewAsync(
+                    produceId,
+                    firebaseUid,
+                    request,
+                    requireVerifiedPurchase: true);
                 return Ok(result);
             }
             catch (ArgumentException ex)
@@ -44,11 +48,27 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [AllowAnonymous]
         [HttpGet]
         public async Task<IActionResult> GetByProduce(Guid produceId)
         {
             var result = await _reviewService.GetByProduceIdAsync(produceId);
             return Ok(result);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpDelete("{reviewId:guid}")]
+        public async Task<IActionResult> DeleteReview(Guid produceId, Guid reviewId)
+        {
+            try
+            {
+                await _reviewService.DeleteReviewAsAdminAsync(produceId, reviewId);
+                return Ok(new { message = "Review deleted successfully." });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
         }
     }
 }

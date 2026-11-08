@@ -189,25 +189,40 @@ export function SupportTicketsPage() {
 }
 
 function categoryLabel(value: SupportTicketCategory) {
-  if (value === 0) return 'Bug'
-  if (value === 1) return 'Order Issue'
-  if (value === 2) return 'Payment Issue'
-  if (value === 3) return 'Abuse Report'
-  if (value === 4) return 'Account Issue'
-  return 'Feature Request'
+  switch (value) {
+    case 'Bug':
+    case 'BugReport':
+      return 'Bug Report'
+    case 'OrderIssue':
+      return 'Order Issue'
+    case 'DeliveryIssue':
+      return 'Delivery Issue'
+    case 'PaymentIssue':
+      return 'Payment Issue'
+    case 'AbuseReport':
+      return 'Abuse Report'
+    case 'SellerIssue':
+      return 'Seller Issue'
+    case 'AccountIssue':
+      return 'Account Issue'
+    case 'FeatureRequest':
+      return 'Feature Request'
+    default:
+      return String(value) || 'Other'
+  }
 }
 
 function priorityTag(value: SupportTicketPriority) {
-  if (value === 3) return <Tag color="red">Urgent</Tag>
-  if (value === 2) return <Tag color="orange">High</Tag>
-  if (value === 1) return <Tag color="blue">Medium</Tag>
+  if (value === 'Urgent') return <Tag color="red">Urgent</Tag>
+  if (value === 'High') return <Tag color="orange">High</Tag>
+  if (value === 'Medium') return <Tag color="blue">Medium</Tag>
   return <Tag>Low</Tag>
 }
 
 function statusTag(value: SupportTicketStatus) {
-  if (value === 0) return <Tag color="gold">Open</Tag>
-  if (value === 1) return <Tag color="blue">In Review</Tag>
-  if (value === 2) return <Tag color="purple">Waiting User</Tag>
-  if (value === 3) return <Tag color="green">Resolved</Tag>
+  if (value === 'Open') return <Tag color="gold">Open</Tag>
+  if (value === 'InReview') return <Tag color="blue">In Review</Tag>
+  if (value === 'WaitingUser') return <Tag color="purple">Waiting User</Tag>
+  if (value === 'Resolved') return <Tag color="green">Resolved</Tag>
   return <Tag>Closed</Tag>
 }

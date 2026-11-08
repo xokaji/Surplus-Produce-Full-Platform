@@ -108,6 +108,7 @@ class SellerOrder {
     this.deliveryStreet,
     this.deliveryCity,
     this.deliveryDistrict,
+    this.rejectionReason,
   });
 
   final String id;
@@ -128,6 +129,7 @@ class SellerOrder {
   final String? deliveryStreet;
   final String? deliveryCity;
   final String? deliveryDistrict;
+  final String? rejectionReason;
 
   SellerOrder copyWith({
     String? id,
@@ -148,6 +150,7 @@ class SellerOrder {
     String? deliveryStreet,
     String? deliveryCity,
     String? deliveryDistrict,
+    String? rejectionReason,
   }) {
     return SellerOrder(
       id: id ?? this.id,
@@ -168,6 +171,7 @@ class SellerOrder {
       deliveryStreet: deliveryStreet ?? this.deliveryStreet,
       deliveryCity: deliveryCity ?? this.deliveryCity,
       deliveryDistrict: deliveryDistrict ?? this.deliveryDistrict,
+      rejectionReason: rejectionReason ?? this.rejectionReason,
     );
   }
 }

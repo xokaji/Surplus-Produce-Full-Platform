@@ -22,6 +22,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
 
     public class AdminDemandInsightDto
     {
+        public Guid ProduceId { get; set; }
         public string ProduceName { get; set; } = string.Empty;
         public string Category { get; set; } = string.Empty;
         public string Unit { get; set; } = string.Empty;
@@ -133,5 +134,4 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public double ChangePercentage { get; set; }
         public string Trend { get; set; } = string.Empty;
     }
-
 }
