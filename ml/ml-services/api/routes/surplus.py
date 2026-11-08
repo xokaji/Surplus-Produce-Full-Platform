@@ -65,6 +65,7 @@ class SurplusRequest(BaseModel):
 
 
 class SurplusResponse(BaseModel):
+    model_config = {'protected_namespaces': ()}
     surplus_detected:     bool
     label:                str   = Field(..., description="Surplus | No Surplus")
     surplus_probability:  float = Field(..., description="Probability of surplus (0–1)")

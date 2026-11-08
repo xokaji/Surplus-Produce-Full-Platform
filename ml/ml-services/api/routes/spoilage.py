@@ -79,6 +79,7 @@ class SpoilageRequest(BaseModel):
 
 
 class SpoilageResponse(BaseModel):
+    model_config = {'protected_namespaces': ()}
     product_name:        str
     spoilage_risk:       str   = Field(..., description="Low | Medium | High")
     probabilities:       dict

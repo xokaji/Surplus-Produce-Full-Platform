@@ -684,8 +684,8 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                                             : daysLeft <= 0
                                             ? 'Best consumed today'
                                             : daysLeft == 1
-                                            ? 'Urgent Rescue — Expires Tomorrow'
-                                            : 'Freshness Window — $daysLeft days remaining',
+                                            ? 'Urgent Rescue - Expires Tomorrow'
+                                            : 'Freshness Window - $daysLeft days remaining',
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w800,
                                           color: Color(0xFF0F172A),

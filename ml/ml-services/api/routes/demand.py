@@ -63,6 +63,7 @@ class DemandRequest(BaseModel):
 
 
 class DemandResponse(BaseModel):
+    model_config = {'protected_namespaces': ()}
     meal_id:           int
     center_id:         int
     demand_class:      str   = Field(..., description="High | Medium | Low")
