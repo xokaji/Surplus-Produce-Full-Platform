@@ -10,6 +10,12 @@ namespace SurplusPlatformApi.src.Application.DTOs
         [JsonPropertyName("prev_price")]
         public decimal? PrevPrice { get; set; }
 
+        [JsonPropertyName("stock_quantity")]
+        public decimal? StockQuantity { get; set; }
+
+        [JsonPropertyName("days_to_expiry")]
+        public int? DaysToExpiry { get; set; }
+
         [JsonPropertyName("rolling_avg_7")]
         public decimal? RollingAvg7 { get; set; }
 

@@ -31,6 +31,8 @@ class AddProductSheet extends StatefulWidget {
     required String productName,
     required String category,
     double? currentPrice,
+    double? stockQuantity,
+    int? daysToExpiry,
   })? onPriceRecommend;
 
   @override
@@ -64,9 +66,11 @@ class _AddProductSheetState extends State<AddProductSheet> {
   double _benchmarkPrice = 0;
   double _trendPct = 0;
   String _priceUnit = 'kg';
-  String _season = 'Maha';
   String _modelName = 'ML Price Model';
   String _confidence = 'High';
+  double _lotStock = 0;
+  double _lotRevenue = 0;
+  int? _lotDaysLeft;
   bool _submitting = false;
   bool _imageRejected = false;
 
@@ -450,6 +454,14 @@ class _AddProductSheetState extends State<AddProductSheet> {
 
     final categoryLabel = _category == 1 ? 'Fruits' : 'Vegetables';
     final currentPrice = double.tryParse(_price.text.trim());
+    final stockQty = double.tryParse(_stock.text.trim());
+    int? daysLeft;
+    if (_expiryDate != null) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final expiryDay = DateTime(_expiryDate!.year, _expiryDate!.month, _expiryDate!.day);
+      daysLeft = expiryDay.difference(today).inDays;
+    }
 
     setState(() => _optimizingPrice = true);
 
@@ -460,6 +472,8 @@ class _AddProductSheetState extends State<AddProductSheet> {
           productName: productName,
           category: categoryLabel,
           currentPrice: currentPrice,
+          stockQuantity: stockQty,
+          daysToExpiry: daysLeft,
         );
       }
 
@@ -469,25 +483,36 @@ class _AddProductSheetState extends State<AddProductSheet> {
         _suggestedPrice = rec.predictedPriceLkr;
         _marketMin = rec.minPriceLkr;
         _marketMax = rec.maxPriceLkr;
-        _benchmarkPrice = rec.latestObservedPriceLkr;
+        _benchmarkPrice = rec.baseBenchmarkPriceLkr ?? rec.latestObservedPriceLkr;
         _trendPct = rec.priceTrendPct;
         _priceUnit = rec.unit;
-        _season = rec.season;
         _modelName = rec.modelName;
         _confidence = 'High';
+        _lotStock = stockQty ?? (rec.stockQuantity ?? 1.0);
+        _lotDaysLeft = daysLeft ?? rec.daysToExpiry;
+        _lotRevenue = rec.estimatedLotRevenueLkr ?? (_suggestedPrice * _lotStock);
       } else {
         // Fallback calculation if offline or server unreachable
         final base =
             (currentPrice != null && currentPrice > 0) ? currentPrice : 150.0;
-        _suggestedPrice = double.parse((base * 0.88).toStringAsFixed(2));
-        _marketMin = double.parse((base * 0.78).toStringAsFixed(2));
-        _marketMax = double.parse((base * 0.95).toStringAsFixed(2));
+        final qty = (stockQty != null && stockQty > 0) ? stockQty : 1.0;
+        double discount = 0.12;
+        if (qty > 50) {
+          discount = 0.20;
+        } else if (qty > 20) {
+          discount = 0.15;
+        }
+        _suggestedPrice = double.parse((base * (1.0 - discount)).toStringAsFixed(2));
+        _marketMin = double.parse((_suggestedPrice * 0.90).toStringAsFixed(2));
+        _marketMax = double.parse((_suggestedPrice * 1.10).toStringAsFixed(2));
         _benchmarkPrice = base;
         _trendPct = 0.0;
         _priceUnit = 'LKR per kg';
-        _season = 'Maha';
-        _modelName = 'HARTI Baseline';
+        _modelName = 'AI Price Model';
         _confidence = 'Medium';
+        _lotStock = qty;
+        _lotDaysLeft = daysLeft;
+        _lotRevenue = double.parse((_suggestedPrice * qty).toStringAsFixed(2));
       }
 
       setState(() {
@@ -558,7 +583,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                         ),
                       ),
                       Text(
-                        '$_modelName • HARTI Peliyagoda Wholesale Market',
+                        _modelName,
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade600,
@@ -569,7 +594,37 @@ class _AddProductSheetState extends State<AddProductSheet> {
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 18),
+            if (_lotStock > 0) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F8E9),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFC8E6C9)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.inventory_2_outlined, size: 18, color: Color(0xFF2E7D32)),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Lot: ${_lotStock % 1 == 0 ? _lotStock.toInt() : _lotStock} ${_unit == 0 ? "kg" : (_unit == 1 ? "g" : "units")}',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF1B5E20)),
+                    ),
+                    if (_lotDaysLeft != null && _lotDaysLeft! >= 0) ...[
+                      const Spacer(),
+                      const Icon(Icons.timer_outlined, size: 18, color: Color(0xFF2E7D32)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$_lotDaysLeft days left',
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Color(0xFF1B5E20)),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -611,6 +666,41 @@ class _AddProductSheetState extends State<AddProductSheet> {
                       ),
                     ],
                   ),
+                  if (_lotRevenue > 0 && _lotStock > 1) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Estimated Lot Revenue',
+                              style: TextStyle(
+                                color: Colors.black54,
+                                fontSize: 13,
+                              ),
+                            ),
+                            Text(
+                              '(${_lotStock % 1 == 0 ? _lotStock.toInt() : _lotStock} × Rs ${_suggestedPrice.toStringAsFixed(2)})',
+                              style: const TextStyle(
+                                color: Colors.black45,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Text(
+                          'Rs ${_lotRevenue.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF2E7D32),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const Divider(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -634,7 +724,7 @@ class _AddProductSheetState extends State<AddProductSheet> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'Market Benchmark (HARTI)',
+                          'Market Benchmark',
                           style: TextStyle(fontSize: 13, color: Colors.black87),
                         ),
                         Text(
@@ -694,26 +784,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                       ),
                     ],
                   ),
-                  if (_season.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Harvest Season',
-                          style: TextStyle(fontSize: 13, color: Colors.black87),
-                        ),
-                        Text(
-                          '$_season Season',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.blue.shade700,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
                   if (_confidence.isNotEmpty) ...[
                     const SizedBox(height: 10),
                     Row(

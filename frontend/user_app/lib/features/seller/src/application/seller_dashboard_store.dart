@@ -439,11 +439,15 @@ class SellerDashboardStore extends ChangeNotifier {
     required String productName,
     String? category,
     double? currentPrice,
+    double? stockQuantity,
+    int? daysToExpiry,
   }) {
     return _repository.predictPriceForDraft(
       productName: productName,
       category: category,
       currentPrice: currentPrice,
+      stockQuantity: stockQuantity,
+      daysToExpiry: daysToExpiry,
     );
   }
 }

@@ -95,6 +95,8 @@ def _resolve_item(query: str, supported: list) -> str:
 # ── Schemas ───────────────────────────────────────────────────────────────────
 class PriceRequest(BaseModel):
     item_name:       str             = Field(..., example="Tomato", description="Name of the fruit or vegetable")
+    stock_quantity:  Optional[float] = Field(None, gt=0, example=25.0, description="Available stock quantity")
+    days_to_expiry:  Optional[int]   = Field(None, ge=0, example=3, description="Days left until produce expires")
     prev_price:      Optional[float] = Field(None, gt=0, example=350.0, description="Yesterday's market price in LKR/kg (optional)")
     rolling_avg_7:   Optional[float] = Field(None, gt=0, example=320.0, description="7-day rolling average price (optional)")
     rolling_avg_14:  Optional[float] = Field(None, gt=0, example=310.0, description="14-day rolling average price (optional)")
@@ -118,15 +120,19 @@ class ReferenceBenchmark(BaseModel):
 
 class PriceResponse(BaseModel):
     model_config = {"protected_namespaces": ()}
-    item:                    str
-    category:                str
-    unit:                    str
-    predicted_price_lkr:     float
-    recommended_price_range: PriceRange
-    reference_benchmark:     ReferenceBenchmark
-    season:                  str
-    model_name:              str
-    inference_time_ms:       float
+    item:                       str
+    category:                   str
+    unit:                       str
+    predicted_price_lkr:        float
+    base_benchmark_price_lkr:   Optional[float] = None
+    estimated_lot_revenue_lkr:  Optional[float] = None
+    stock_quantity:             Optional[float] = None
+    days_to_expiry:             Optional[int]   = None
+    recommended_price_range:    PriceRange
+    reference_benchmark:        ReferenceBenchmark
+    season:                     str
+    model_name:                 str
+    inference_time_ms:          float
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -216,12 +222,33 @@ def predict_price(req: PriceRequest):
     if meta.get("use_scaler", True):
         row = pd.DataFrame(sc.transform(row), columns=fcols)
         
-    pred = float(model.predict(row)[0])
-    pred = max(5.0, round(pred, 2))
+    raw_pred = max(5.0, round(float(model.predict(row)[0]), 2))
+    base_benchmark = raw_pred
+
+    # Quantity and urgency elasticity adjustment
+    qty = float(req.stock_quantity) if req.stock_quantity is not None and req.stock_quantity > 0 else 1.0
+    vol_discount = 0.0
+    if qty > 50:
+        vol_discount = 0.15
+    elif qty > 20:
+        vol_discount = 0.10
+    elif qty > 5:
+        vol_discount = 0.05
+
+    urgency_discount = 0.0
+    if req.days_to_expiry is not None:
+        if req.days_to_expiry <= 1:
+            urgency_discount = 0.15
+        elif req.days_to_expiry <= 3:
+            urgency_discount = 0.08
+
+    total_discount = min(0.35, vol_discount + urgency_discount)
+    pred = max(5.0, round(base_benchmark * (1.0 - total_discount), 2))
     
     test_mae = float(meta["test_metrics"]["mae_lkr"])
     p_min = max(5.0, round(pred - test_mae, 2))
     p_max = round(pred + test_mae, 2)
+    lot_revenue = round(pred * qty, 2)
     
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 2)
     
@@ -230,6 +257,10 @@ def predict_price(req: PriceRequest):
         category=category,
         unit=f"LKR per {unit}",
         predicted_price_lkr=pred,
+        base_benchmark_price_lkr=base_benchmark,
+        estimated_lot_revenue_lkr=lot_revenue,
+        stock_quantity=qty,
+        days_to_expiry=req.days_to_expiry,
         recommended_price_range=PriceRange(min_lkr=p_min, max_lkr=p_max),
         reference_benchmark=ReferenceBenchmark(
             latest_observed_price_lkr=item_ref["latest_price"],

@@ -50,7 +50,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             if (request == null || string.IsNullOrWhiteSpace(request.ItemName))
                 return BadRequest(new { message = "Item name is required for price prediction." });
 
-            var cacheKey = $"ml:price:{request.ItemName.Trim().ToLowerInvariant()}:{request.PrevPrice:F2}:{request.RollingAvg7:F2}";
+            var cacheKey = $"ml:price:{request.ItemName.Trim().ToLowerInvariant()}:{request.PrevPrice:F2}:{request.StockQuantity:F1}:{request.DaysToExpiry}:{request.RollingAvg7:F2}";
             if (_cache.TryGetValue<MlPricePredictResponseDto>(cacheKey, out var cached) && cached != null)
             {
                 return Ok(cached);

@@ -281,11 +281,15 @@ class SellerProductsTab extends StatelessWidget {
                 required String productName,
                 required String category,
                 double? currentPrice,
+                double? stockQuantity,
+                int? daysToExpiry,
               }) {
                 return store.recommendPriceForDraft(
                   productName: productName,
                   category: category,
                   currentPrice: currentPrice,
+                  stockQuantity: stockQuantity,
+                  daysToExpiry: daysToExpiry,
                 );
               },
             ),

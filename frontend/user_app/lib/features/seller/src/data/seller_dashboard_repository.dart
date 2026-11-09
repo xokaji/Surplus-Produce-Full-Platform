@@ -252,11 +252,15 @@ class SellerDashboardRepository {
     required String productName,
     String? category,
     double? currentPrice,
+    double? stockQuantity,
+    int? daysToExpiry,
   }) async {
     try {
       final payload = <String, dynamic>{
         'item_name': productName,
         if (currentPrice != null && currentPrice > 0) 'prev_price': currentPrice,
+        if (stockQuantity != null && stockQuantity > 0) 'stock_quantity': stockQuantity,
+        if (daysToExpiry != null && daysToExpiry >= 0) 'days_to_expiry': daysToExpiry,
         'month': DateTime.now().month,
         'day_of_week': DateTime.now().weekday - 1,
       };
@@ -274,6 +278,14 @@ class SellerDashboardRepository {
         unit: (map['unit'] ?? 'LKR per kg').toString(),
         predictedPriceLkr:
             (map['predicted_price_lkr'] as num?)?.toDouble() ?? 0.0,
+        baseBenchmarkPriceLkr:
+            (map['base_benchmark_price_lkr'] as num?)?.toDouble(),
+        estimatedLotRevenueLkr:
+            (map['estimated_lot_revenue_lkr'] as num?)?.toDouble(),
+        stockQuantity:
+            (map['stock_quantity'] as num?)?.toDouble() ?? stockQuantity,
+        daysToExpiry:
+            (map['days_to_expiry'] as num?)?.toInt() ?? daysToExpiry,
         minPriceLkr: (range['min_lkr'] as num?)?.toDouble() ?? 0.0,
         maxPriceLkr: (range['max_lkr'] as num?)?.toDouble() ?? 0.0,
         latestObservedPriceLkr:

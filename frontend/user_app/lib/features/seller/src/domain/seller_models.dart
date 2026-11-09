@@ -276,6 +276,10 @@ class SellerPriceRecommendation {
     required this.lastReportedDate,
     required this.season,
     required this.modelName,
+    this.estimatedLotRevenueLkr,
+    this.baseBenchmarkPriceLkr,
+    this.stockQuantity,
+    this.daysToExpiry,
   });
 
   final String item;
@@ -291,4 +295,8 @@ class SellerPriceRecommendation {
   final String lastReportedDate;
   final String season;
   final String modelName;
+  final double? estimatedLotRevenueLkr;
+  final double? baseBenchmarkPriceLkr;
+  final double? stockQuantity;
+  final int? daysToExpiry;
 }

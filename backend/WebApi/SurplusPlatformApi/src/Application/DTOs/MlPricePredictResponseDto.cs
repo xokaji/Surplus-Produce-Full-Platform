@@ -16,6 +16,18 @@ namespace SurplusPlatformApi.src.Application.DTOs
         [JsonPropertyName("predicted_price_lkr")]
         public decimal PredictedPriceLkr { get; set; }
 
+        [JsonPropertyName("base_benchmark_price_lkr")]
+        public decimal? BaseBenchmarkPriceLkr { get; set; }
+
+        [JsonPropertyName("estimated_lot_revenue_lkr")]
+        public decimal? EstimatedLotRevenueLkr { get; set; }
+
+        [JsonPropertyName("stock_quantity")]
+        public decimal? StockQuantity { get; set; }
+
+        [JsonPropertyName("days_to_expiry")]
+        public int? DaysToExpiry { get; set; }
+
         [JsonPropertyName("recommended_price_range")]
         public PriceRangeDto RecommendedPriceRange { get; set; } = new();
 
