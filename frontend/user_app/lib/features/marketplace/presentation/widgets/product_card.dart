@@ -4,6 +4,7 @@ import '../../../../core/ui/premium_widgets.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../application/marketplace_store.dart';
 import '../../domain/marketplace_product.dart';
+import 'store_conflict_dialog.dart';
 
 class ProductCard extends StatelessWidget {
   final MarketplaceProduct product;
@@ -14,6 +15,20 @@ class ProductCard extends StatelessWidget {
     required this.product,
     this.onTap,
   });
+
+  Future<void> _handleAddToCart(BuildContext context) async {
+    final store = MarketplaceStore.instance;
+    if (store.isDifferentStore(product)) {
+      final confirmed = await showStoreConflictDialog(
+        context,
+        currentStoreName: store.currentCartStoreName ?? 'another store',
+        newStoreName: product.storeName ?? 'this store',
+      );
+      if (!confirmed) return;
+      await store.clearCart(syncToBackend: true);
+    }
+    store.addToCart(product.id);
+  }
 
   String _stockLabel(MarketplaceProduct p) {
     if (!p.inStock) return 'Out of stock';
@@ -297,7 +312,7 @@ class ProductCard extends StatelessWidget {
                             color: Colors.transparent,
                             child: InkWell(
                               borderRadius: BorderRadius.circular(16),
-                              onTap: () => store.addToCart(product.id),
+                              onTap: () => _handleAddToCart(context),
                               child: Container(
                                 padding: const EdgeInsets.all(5),
                                 decoration: BoxDecoration(

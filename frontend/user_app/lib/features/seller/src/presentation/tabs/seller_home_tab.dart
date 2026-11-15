@@ -4,14 +4,38 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../../core/ui/app_spacing.dart';
-import '../../../../../core/ui/premium_widgets.dart';
+import '../../../../seller/data/seller_repository.dart';
 import '../../application/seller_dashboard_store.dart';
 import '../../domain/seller_models.dart';
 
-class SellerHomeTab extends StatelessWidget {
+class SellerHomeTab extends StatefulWidget {
   const SellerHomeTab({super.key, required this.store});
 
   final SellerDashboardStore store;
+
+  @override
+  State<SellerHomeTab> createState() => _SellerHomeTabState();
+}
+
+class _SellerHomeTabState extends State<SellerHomeTab> {
+  final _sellerRepository = SellerRepository();
+  String _storeName = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadStoreProfile();
+  }
+
+  Future<void> _loadStoreProfile() async {
+    try {
+      final store = await _sellerRepository.getMyStore();
+      if (!mounted) return;
+      final name =
+          (store['storeName'] ?? store['name'] ?? '').toString().trim();
+      setState(() => _storeName = name);
+    } catch (_) {}
+  }
 
   String _shortOrderCode(String id) {
     final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
@@ -172,7 +196,7 @@ class SellerHomeTab extends StatelessWidget {
                             : 'Order rejected by seller')
                         : (customText.isNotEmpty ? customText : selectedReason);
                     Navigator.of(dialogCtx).pop();
-                    store.updateOrderStatus(
+                    widget.store.updateOrderStatus(
                       order.id,
                       SellerOrderStatus.rejected,
                       reason: reason,
@@ -192,10 +216,12 @@ class SellerHomeTab extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: AnimatedBuilder(
-        animation: store,
+        animation: widget.store,
         builder: (context, _) {
+          final store = widget.store;
           final stats = store.stats;
           final allOrders = store.recentOrders;
+
           final pendingOrders = allOrders
               .where(
                 (o) =>
@@ -203,13 +229,14 @@ class SellerHomeTab extends StatelessWidget {
                     o.status == SellerOrderStatus.pendingSellerConfirmation,
               )
               .toList();
+
           final nonPendingOrders = allOrders
               .where(
                 (o) =>
                     o.status != SellerOrderStatus.pending &&
                     o.status != SellerOrderStatus.pendingSellerConfirmation,
               )
-              .take(4)
+              .take(5)
               .toList();
 
           final spoilageSuggestions = store.mlSuggestions
@@ -225,451 +252,102 @@ class SellerHomeTab extends StatelessWidget {
               .take(1)
               .toList();
 
+          // Dynamically compute total units/kg saved from waste from completed/confirmed orders
+          final rescuedUnits = store.orders
+              .where(
+                (o) =>
+                    o.status == SellerOrderStatus.pickedUp ||
+                    o.status == SellerOrderStatus.completed ||
+                    o.status == SellerOrderStatus.sellerConfirmed,
+              )
+              .fold<double>(
+                0.0,
+                (sum, o) =>
+                    sum +
+                    o.items.fold<double>(
+                      0.0,
+                      (iSum, i) => iSum + i.quantity,
+                    ),
+              );
+
           return RefreshIndicator(
-            onRefresh: store.load,
+            onRefresh: () async {
+              await store.load();
+              await _loadStoreProfile();
+            },
             child: ListView(
-              padding: pagePadding(context).copyWith(top: 0),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               children: [
                 if (store.errorMessage != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    store.errorMessage!,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: const Color(0xFFB45309),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: AppSpacing.md),
-
-                // Urgent Incoming Orders Banner
-                if (pendingOrders.isNotEmpty) ...[
                   Container(
-                    margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFFFFBEB), Color(0xFFFEF3C7)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: const Color(0xFFFCD34D)),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x12D97706),
-                          blurRadius: 10,
-                          offset: Offset(0, 4),
-                        ),
-                      ],
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFFECACA)),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFD97706),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: const Icon(
-                                Icons.notifications_active_rounded,
-                                color: Colors.white,
-                                size: 16,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${pendingOrders.length} New Order${pendingOrders.length > 1 ? 's' : ''} Require Action',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 15,
-                                  color: Color(0xFF92400E),
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFF59E0B),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: const Text(
-                                'Awaiting Confirmation',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                          ],
+                        const Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: Color(0xFFDC2626),
                         ),
-                        const SizedBox(height: 12),
-                        ...pendingOrders.take(2).map((order) {
-                          final isUpdating = store.isUpdatingOrder(order.id);
-                          final itemsDesc = order.items.isEmpty
-                              ? '${order.itemCount} item(s)'
-                              : order.items
-                                  .map((i) => '${i.title} x${i.quantity}')
-                                  .join(', ');
-
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border:
-                                  Border.all(color: const Color(0xFFFDE68A)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            store.errorMessage!,
+                            style: const TextStyle(
+                              color: Color(0xFF991B1B),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Text(
-                                      _shortOrderCode(order.id),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                        color: Color(0xFF0F172A),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '• ${order.buyerName.isEmpty ? 'Buyer' : order.buyerName}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                        color: Color(0xFF475569),
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                    const Spacer(),
-                                    Text(
-                                      'LKR ${order.totalAmount.toStringAsFixed(0)}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 14,
-                                        color: Color(0xFF166534),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  itemsDesc,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xFF64748B),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: FilledButton.tonal(
-                                        style: FilledButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          backgroundColor:
-                                              const Color(0xFFEAF6EE),
-                                          foregroundColor:
-                                              const Color(0xFF166534),
-                                        ),
-                                        onPressed: isUpdating
-                                            ? null
-                                            : () => store.updateOrderStatus(
-                                                  order.id,
-                                                  SellerOrderStatus
-                                                      .sellerConfirmed,
-                                                ),
-                                        child: Text(
-                                          isUpdating
-                                              ? 'Confirming...'
-                                              : 'Accept Order',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: OutlinedButton(
-                                        style: OutlinedButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(
-                                            vertical: 8,
-                                          ),
-                                          side: const BorderSide(
-                                            color: Color(0xFFFCA5A5),
-                                          ),
-                                          foregroundColor:
-                                              const Color(0xFFDC2626),
-                                        ),
-                                        onPressed: isUpdating
-                                            ? null
-                                            : () => _showRejectOrderDialog(
-                                                  context,
-                                                  order,
-                                                ),
-                                        child: const Text(
-                                          'Reject',
-                                          style: TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
+                          ),
+                        ),
                       ],
                     ),
                   ),
                 ],
 
-                // Store Status Card
-                PremiumSurfaceCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEAF6EE),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.storefront_outlined,
-                          color: Color(0xFF1F7A4D),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Store Status',
-                              style: TextStyle(
-                                color: Color(0xFF64748B),
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                            Text(
-                              stats.storeStatusLabel,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                                color: Color(0xFF0F172A),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDDF3E5),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: const Text(
-                          'Live',
-                          style: TextStyle(
-                            color: Color(0xFF166534),
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                // 1. Merchant Header & Store Status
+                _SellerHeader(
+                  storeName: _storeName,
+                  statusLabel: stats.storeStatusLabel,
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 12),
 
-                // 2x2 Metric KPI Tiles
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    _StatTile(
-                      label: 'Revenue',
-                      value: 'LKR ${stats.totalRevenue.toStringAsFixed(0)}',
-                      icon: Icons.payments_outlined,
-                    ),
-                    _StatTile(
-                      label: 'Orders',
-                      value: '${stats.totalOrders}',
-                      icon: Icons.receipt_long_outlined,
-                    ),
-                    _StatTile(
-                      label: 'Active Products',
-                      value: '${stats.activeProducts}',
-                      icon: Icons.inventory_2_outlined,
-                    ),
-                    _StatTile(
-                      label: 'Low Stock',
-                      value: '${stats.lowStockProducts}',
-                      icon: Icons.warning_amber_rounded,
-                      isAlert: stats.lowStockProducts > 0,
-                    ),
-                  ],
+                // 2. Hero Performance Card
+                _HeroPerformanceCard(
+                  stats: stats,
+                  rescuedUnits: rescuedUnits,
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 16),
 
-                // Recent Orders Section
-                PremiumSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Recent Orders',
-                            style: GoogleFonts.inter(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 18,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const Spacer(),
-                          if (allOrders.isNotEmpty)
-                            Text(
-                              '${allOrders.length} total',
-                              style: const TextStyle(
-                                color: Color(0xFF64748B),
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      if (allOrders.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            'No customer orders placed yet.',
-                            style: TextStyle(color: Color(0xFF64748B)),
-                          ),
-                        )
-                      else ...[
-                        ...nonPendingOrders.map(
-                          (order) => Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: _InfoRow(
-                              title: order.buyerName.isEmpty
-                                  ? 'Buyer'
-                                  : order.buyerName,
-                              subtitle:
-                                  '${_shortOrderCode(order.id)} • ${order.fulfillmentType.label} • ${order.status.label}',
-                              trailing:
-                                  'LKR ${order.totalAmount.toStringAsFixed(0)}',
-                              status: order.status,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
+                // 3. Urgent Action Tray (Pending Orders requiring seller confirmation)
+                if (pendingOrders.isNotEmpty) ...[
+                  _UrgentIncomingOrdersCard(
+                    orders: pendingOrders,
+                    store: store,
+                    onReject: (order) => _showRejectOrderDialog(context, order),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
+                  const SizedBox(height: 16),
+                ],
 
-                // Surplify AI Suggestions
-                PremiumSurfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Surplify AI Suggestions',
-                            style: GoogleFonts.inter(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 18,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          const Spacer(),
-                          _AiRefreshButton(
-                            loading: store.mlLoading,
-                            onPressed: store.refreshMlSuggestions,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      if (store.mlLoading)
-                        const LinearProgressIndicator(minHeight: 2)
-                      else if (store.mlErrorMessage != null)
-                        Text(
-                          store.mlErrorMessage!,
-                          style: const TextStyle(
-                            color: Color(0xFFB45309),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        )
-                      else if (store.mlSuggestions.isEmpty)
-                        const Text(
-                          'No suggestions yet. Refresh after product updates.',
-                        )
-                      else ...[
-                        _DetectionHeader(
-                          title: 'Spoilage Detection',
-                          icon: Icons.health_and_safety_outlined,
-                          accent: const Color(0xFFB91C1C),
-                        ),
-                        const SizedBox(height: 8),
-                        if (spoilageSuggestions.isEmpty)
-                          const _EmptyDetection(text: 'No spoilage alerts now')
-                        else
-                          ...spoilageSuggestions.map(
-                            (s) => Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: _CompactMlCard(suggestion: s),
-                            ),
-                          ),
-                        const SizedBox(height: 10),
-                        _DetectionHeader(
-                          title: 'Surplus Detection',
-                          icon: Icons.inventory_2_outlined,
-                          accent: const Color(0xFF1E40AF),
-                        ),
-                        const SizedBox(height: 8),
-                        if (surplusSuggestions.isEmpty)
-                          const _EmptyDetection(text: 'No surplus alerts now')
-                        else
-                          ...surplusSuggestions.map(
-                            (s) => Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: _CompactMlCard(suggestion: s),
-                            ),
-                          ),
-                        if (infoSuggestions.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          _CompactMlCard(suggestion: infoSuggestions.first),
-                        ],
-                      ],
-                    ],
-                  ),
+                // 4. Produce Health & Action Items (Human-centered Smart Inventory Insights)
+                _ProduceHealthSection(
+                  spoilageList: spoilageSuggestions,
+                  surplusList: surplusSuggestions,
+                  infoList: infoSuggestions,
+                  isLoading: store.mlLoading,
+                  errorMessage: store.mlErrorMessage,
+                  onRefresh: store.refreshMlSuggestions,
                 ),
+                const SizedBox(height: 20),
+
+                // 5. Recent Customer Orders Activity Feed
+                _RecentActivitySection(orders: nonPendingOrders),
+                const SizedBox(height: 24),
               ],
             ),
           );
@@ -679,75 +357,114 @@ class SellerHomeTab extends StatelessWidget {
   }
 }
 
-class _AiRefreshButton extends StatelessWidget {
-  const _AiRefreshButton({required this.loading, required this.onPressed});
+// ─────────────────────────────────────────────────────────────────────────────
+// Subcomponents & Design System Widgets
+// ─────────────────────────────────────────────────────────────────────────────
 
-  final bool loading;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: loading ? 'Refreshing...' : 'Refresh AI suggestions',
-      child: Material(
-        color: Colors.transparent,
-        child: Ink(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            color: loading ? const Color(0xFFE2E8F0) : const Color(0xFFEAF6EE),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: const Color(0xFFD1D5DB)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(999),
-            onTap: loading ? null : onPressed,
-            child: Center(
-              child: loading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color(0xFF64748B),
-                      ),
-                    )
-                  : const Icon(
-                      Icons.autorenew_rounded,
-                      size: 18,
-                      color: Color(0xFF166534),
-                    ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DetectionHeader extends StatelessWidget {
-  const _DetectionHeader({
-    required this.title,
-    required this.icon,
-    required this.accent,
+class _SellerHeader extends StatelessWidget {
+  const _SellerHeader({
+    required this.storeName,
+    required this.statusLabel,
   });
 
-  final String title;
-  final IconData icon;
-  final Color accent;
+  final String storeName;
+  final String statusLabel;
+
+  String _formattedDate() {
+    final now = DateTime.now();
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${days[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final isLive = statusLabel.toLowerCase() == 'active';
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Icon(icon, size: 16, color: accent),
-        const SizedBox(width: 6),
-        Text(
-          title,
-          style: TextStyle(
-            color: accent,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                storeName.isNotEmpty ? storeName : 'My Farm Store',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.inter(
+                  fontSize: 21,
+                  fontWeight: FontWeight.w800,
+                  color: const Color(0xFF0F172A),
+                  letterSpacing: -0.3,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                _formattedDate(),
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: Color(0xFF64748B),
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+          decoration: BoxDecoration(
+            color: isLive ? const Color(0xFFEAF6EE) : const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: isLive ? const Color(0xFF86EFAC) : const Color(0xFFFCD34D),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: isLive
+                      ? const Color(0xFF16A34A)
+                      : const Color(0xFFD97706),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                isLive ? 'Live • Active' : statusLabel,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: isLive
+                      ? const Color(0xFF166534)
+                      : const Color(0xFF92400E),
+                ),
+              ),
+            ],
           ),
         ),
       ],
@@ -755,129 +472,746 @@ class _DetectionHeader extends StatelessWidget {
   }
 }
 
-class _EmptyDetection extends StatelessWidget {
-  const _EmptyDetection({required this.text});
+class _HeroPerformanceCard extends StatelessWidget {
+  const _HeroPerformanceCard({
+    required this.stats,
+    required this.rescuedUnits,
+  });
 
-  final String text;
+  final SellerDashboardStats stats;
+  final double rescuedUnits;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(10),
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF064E3B), // deep rich emerald forest
+            Color(0xFF0F766E), // teal forest
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1F064E3B),
+            blurRadius: 16,
+            offset: Offset(0, 8),
+          ),
+        ],
       ),
-      child: Text(
-        text,
-        style: const TextStyle(color: Color(0xFF64748B), fontSize: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Total Store Revenue',
+                style: TextStyle(
+                  color: Color(0xFFD1FAE5),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.trending_up, color: Color(0xFFA7F3D0), size: 14),
+                    SizedBox(width: 4),
+                    Text(
+                      'All-Time',
+                      style: TextStyle(
+                        color: Color(0xFFECFDF5),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'LKR ${stats.totalRevenue.toStringAsFixed(0)}',
+            style: GoogleFonts.inter(
+              fontSize: 28,
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+              letterSpacing: -0.5,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              const Icon(
+                Icons.eco_outlined,
+                color: Color(0xFFA7F3D0),
+                size: 15,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  rescuedUnits > 0
+                      ? '${rescuedUnits % 1 == 0 ? rescuedUnits.toInt() : rescuedUnits.toStringAsFixed(1)} units produce saved from waste'
+                      : '${stats.activeProducts} active produce lots listed',
+                  style: const TextStyle(
+                    color: Color(0xFFA7F3D0),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _HeroKpiItem(
+                  icon: Icons.receipt_long_outlined,
+                  value: '${stats.totalOrders}',
+                  label: 'Orders',
+                ),
+                Container(
+                  width: 1,
+                  height: 28,
+                  color: Colors.white.withValues(alpha: 0.15),
+                ),
+                _HeroKpiItem(
+                  icon: Icons.inventory_2_outlined,
+                  value: '${stats.activeProducts}',
+                  label: 'Active Lots',
+                ),
+                Container(
+                  width: 1,
+                  height: 28,
+                  color: Colors.white.withValues(alpha: 0.15),
+                ),
+                _HeroKpiItem(
+                  icon: Icons.warning_amber_rounded,
+                  value: '${stats.lowStockProducts}',
+                  label: 'Low Stock',
+                  isAlert: stats.lowStockProducts > 0,
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
-class _CompactMlCard extends StatelessWidget {
-  const _CompactMlCard({required this.suggestion});
+class _HeroKpiItem extends StatelessWidget {
+  const _HeroKpiItem({
+    required this.icon,
+    required this.value,
+    required this.label,
+    this.isAlert = false,
+  });
 
-  final SellerMlSuggestion suggestion;
+  final IconData icon;
+  final String value;
+  final String label;
+  final bool isAlert;
 
-  Color _badgeColor(SellerMlSuggestionKind kind) {
-    switch (kind) {
-      case SellerMlSuggestionKind.spoilage:
-        return const Color(0xFFB91C1C);
-      case SellerMlSuggestionKind.surplus:
-        return const Color(0xFF1E40AF);
-      case SellerMlSuggestionKind.info:
-        return const Color(0xFF0F766E);
-    }
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 15,
+              color:
+                  isAlert ? const Color(0xFFFCA5A5) : const Color(0xFFD1FAE5),
+            ),
+            const SizedBox(width: 5),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+                color: isAlert ? const Color(0xFFFCA5A5) : Colors.white,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w500,
+            color: isAlert ? const Color(0xFFFCA5A5) : const Color(0xFFD1FAE5),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _UrgentIncomingOrdersCard extends StatelessWidget {
+  const _UrgentIncomingOrdersCard({
+    required this.orders,
+    required this.store,
+    required this.onReject,
+  });
+
+  final List<SellerOrder> orders;
+  final SellerDashboardStore store;
+  final void Function(SellerOrder order) onReject;
+
+  String _shortOrderCode(String id) {
+    final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    final tail =
+        clean.isEmpty ? '0000' : clean.substring(max(0, clean.length - 4));
+    return '#A${tail.padLeft(4, '0')}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final badgeColor = _badgeColor(suggestion.kindSafe);
     return Container(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFFCD34D)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x12D97706),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD97706),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.notifications_active_outlined,
+                  color: Colors.white,
+                  size: 16,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${orders.length} Order${orders.length > 1 ? 's' : ''} Require Confirmation',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF59E0B),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Awaiting Action',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...orders.take(3).map((order) {
+            final isUpdating = store.isUpdatingOrder(order.id);
+            final itemsDesc = order.items.isEmpty
+                ? '${order.itemCount} item(s)'
+                : order.items
+                    .map((i) => '${i.title} x${i.quantity}')
+                    .join(', ');
+            final buyer =
+                order.buyerName.isEmpty ? 'Customer' : order.buyerName;
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: const Color(0xFFFDE68A)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        _shortOrderCode(order.id),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '• $buyer',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF475569),
+                          fontSize: 13,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        'LKR ${order.totalAmount.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    itemsDesc,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            backgroundColor: const Color(0xFF16A34A),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: isUpdating
+                              ? null
+                              : () => store.updateOrderStatus(
+                                    order.id,
+                                    SellerOrderStatus.sellerConfirmed,
+                                  ),
+                          icon: isUpdating
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(
+                                  Icons.check_circle_outline,
+                                  size: 16,
+                                ),
+                          label: Text(
+                            isUpdating ? 'Confirming...' : 'Accept Order',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 9),
+                            side: const BorderSide(color: Color(0xFFFCA5A5)),
+                            foregroundColor: const Color(0xFFDC2626),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: isUpdating ? null : () => onReject(order),
+                          icon: const Icon(Icons.cancel_outlined, size: 16),
+                          label: const Text(
+                            'Decline',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProduceHealthSection extends StatelessWidget {
+  const _ProduceHealthSection({
+    required this.spoilageList,
+    required this.surplusList,
+    required this.infoList,
+    required this.isLoading,
+    required this.errorMessage,
+    required this.onRefresh,
+  });
+
+  final List<SellerMlSuggestion> spoilageList;
+  final List<SellerMlSuggestion> surplusList;
+  final List<SellerMlSuggestion> infoList;
+  final bool isLoading;
+  final String? errorMessage;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSuggestions =
+        spoilageList.isNotEmpty || surplusList.isNotEmpty || infoList.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Icon(
+              Icons.health_and_safety_outlined,
+              size: 20,
+              color: Color(0xFF0F766E),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Produce Health & Actions',
+                    style: GoogleFonts.inter(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF0F172A),
+                    ),
+                  ),
+                  const Text(
+                    'Smart recommendations to clear stock before expiry',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              onPressed: isLoading ? null : onRefresh,
+              tooltip: 'Refresh Produce Insights',
+              icon: isLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFF0F766E),
+                      ),
+                    )
+                  : const Icon(
+                      Icons.refresh_rounded,
+                      size: 20,
+                      color: Color(0xFF0F766E),
+                    ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (errorMessage != null)
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.info_outline,
+                  size: 18,
+                  color: Color(0xFFB45309),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    errorMessage!,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF92400E),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (!hasSuggestions)
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF0FDF4),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFBBF7D0)),
+            ),
+            child: const Row(
+              children: [
+                Icon(
+                  Icons.check_circle_outline_rounded,
+                  color: Color(0xFF16A34A),
+                  size: 26,
+                ),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'All Produce Lots Healthy',
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF15803D),
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        'No spoilage risks or surplus backlogs detected for your store.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          )
+        else ...[
+          if (spoilageList.isNotEmpty) ...[
+            ...spoilageList.map(
+              (s) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ProduceHealthCard(
+                  suggestion: s,
+                  accentColor: const Color(0xFFDC2626),
+                  bgColor: const Color(0xFFFEF2F2),
+                  borderColor: const Color(0xFFFECACA),
+                  badgeLabel: 'Freshness Risk',
+                  badgeIcon: Icons.warning_amber_rounded,
+                ),
+              ),
+            ),
+          ],
+          if (surplusList.isNotEmpty) ...[
+            ...surplusList.map(
+              (s) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ProduceHealthCard(
+                  suggestion: s,
+                  accentColor: const Color(0xFF2563EB),
+                  bgColor: const Color(0xFFEFF6FF),
+                  borderColor: const Color(0xFFBFDBFE),
+                  badgeLabel: 'Surplus Stock',
+                  badgeIcon: Icons.inventory_2_outlined,
+                ),
+              ),
+            ),
+          ],
+          if (infoList.isNotEmpty &&
+              spoilageList.isEmpty &&
+              surplusList.isEmpty) ...[
+            ...infoList.map(
+              (s) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _ProduceHealthCard(
+                  suggestion: s,
+                  accentColor: const Color(0xFF0F766E),
+                  bgColor: const Color(0xFFF0FDFA),
+                  borderColor: const Color(0xFF99F6E4),
+                  badgeLabel: 'Monitoring Update',
+                  badgeIcon: Icons.insights_outlined,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ],
+    );
+  }
+}
+
+class _ProduceHealthCard extends StatelessWidget {
+  const _ProduceHealthCard({
+    required this.suggestion,
+    required this.accentColor,
+    required this.bgColor,
+    required this.borderColor,
+    required this.badgeLabel,
+    required this.badgeIcon,
+  });
+
+  final SellerMlSuggestion suggestion;
+  final Color accentColor;
+  final Color bgColor;
+  final Color borderColor;
+  final String badgeLabel;
+  final IconData badgeIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x060F172A),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _ProductThumb(url: suggestion.productImageUrl),
-          const SizedBox(width: 10),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  suggestion.includeProductName
-                      ? suggestion.productName
-                      : suggestion.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        suggestion.includeProductName
+                            ? suggestion.productName
+                            : suggestion.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: bgColor,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(badgeIcon, size: 12, color: accentColor),
+                          const SizedBox(width: 4),
+                          Text(
+                            badgeLabel,
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: accentColor,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 4),
                 Text(
                   suggestion.includeProductName
                       ? suggestion.title
                       : suggestion.message,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    color: Color(0xFF64748B),
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 5),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.bolt,
+                        size: 14,
+                        color: Color(0xFFD97706),
                       ),
-                      decoration: BoxDecoration(
-                        color: badgeColor.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        suggestion.message,
-                        style: TextStyle(
-                          color: badgeColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        suggestion.action,
+                      const SizedBox(width: 4),
+                      Text(
+                        'Action: ${suggestion.action}',
                         style: const TextStyle(
-                          color: Color(0xFF334155),
-                          fontWeight: FontWeight.w700,
                           fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1E293B),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -920,158 +1254,241 @@ class _ProductThumb extends StatelessWidget {
   }
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.isAlert = false,
+class _RecentActivitySection extends StatelessWidget {
+  const _RecentActivitySection({
+    required this.orders,
   });
 
-  final String label;
-  final String value;
-  final IconData icon;
-  final bool isAlert;
+  final List<SellerOrder> orders;
 
-  @override
-  Widget build(BuildContext context) {
-    final width =
-        (MediaQuery.of(context).size.width -
-            pagePadding(context).horizontal -
-            AppSpacing.sm) /
-        2;
-    return SizedBox(
-      width: width,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isAlert ? const Color(0xFFFCA5A5) : const Color(0xFFE2E8F0),
-          ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x080F172A),
-              blurRadius: 6,
-              offset: Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: isAlert
-                    ? const Color(0xFFFEF2F2)
-                    : const Color(0xFFEAF6EE),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Icon(
-                icon,
-                size: 18,
-                color: isAlert
-                    ? const Color(0xFFDC2626)
-                    : const Color(0xFF1F7A4D),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                    ),
-                  ),
-                  Text(
-                    value,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: isAlert
-                          ? const Color(0xFFDC2626)
-                          : const Color(0xFF0F172A),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts[0].isEmpty) return 'CU';
+    if (parts.length == 1) {
+      return parts[0].substring(0, min(2, parts[0].length)).toUpperCase();
+    }
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  String _shortCode(String id) {
+    final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+    final tail =
+        clean.isEmpty ? '0000' : clean.substring(max(0, clean.length - 4));
+    return '#A${tail.padLeft(4, '0')}';
+  }
+
+  Widget _buildStatusPill(SellerOrderStatus status) {
+    Color bg;
+    Color fg;
+    switch (status) {
+      case SellerOrderStatus.completed:
+      case SellerOrderStatus.pickedUp:
+      case SellerOrderStatus.delivered:
+        bg = const Color(0xFFDCFCE7);
+        fg = const Color(0xFF15803D);
+        break;
+      case SellerOrderStatus.accepted:
+      case SellerOrderStatus.sellerConfirmed:
+      case SellerOrderStatus.dispatched:
+        bg = const Color(0xFFE0E7FF);
+        fg = const Color(0xFF3730A3);
+        break;
+      case SellerOrderStatus.readyForPickup:
+        bg = const Color(0xFFFEF3C7);
+        fg = const Color(0xFFB45309);
+        break;
+      case SellerOrderStatus.rejected:
+        bg = const Color(0xFFFEE2E2);
+        fg = const Color(0xFFB91C1C);
+        break;
+      case SellerOrderStatus.pending:
+      case SellerOrderStatus.pendingSellerConfirmation:
+        bg = const Color(0xFFFFFBEB);
+        fg = const Color(0xFFD97706);
+        break;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        status.label,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: fg,
         ),
       ),
     );
   }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-    this.status,
-  });
-
-  final String title;
-  final String subtitle;
-  final String trailing;
-  final SellerOrderStatus? status;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF64748B),
-                    fontSize: 12,
-                  ),
-                ),
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Recent Customer Activity',
+              style: GoogleFonts.inter(
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                color: const Color(0xFF0F172A),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            trailing,
-            style: const TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              color: Color(0xFF0F172A),
+            if (orders.isNotEmpty)
+              Text(
+                '${orders.length} order${orders.length > 1 ? 's' : ''}',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF64748B),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (orders.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
             ),
+            child: const Center(
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.receipt_long_outlined,
+                    size: 32,
+                    color: Color(0xFF94A3B8),
+                  ),
+                  SizedBox(height: 8),
+                  Text(
+                    'No customer orders placed yet',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF475569),
+                    ),
+                  ),
+                  SizedBox(height: 2),
+                  Text(
+                    'Customer purchases will appear here in real time.',
+                    style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ...orders.map(
+            (order) {
+              final buyer =
+                  order.buyerName.isEmpty ? 'Customer' : order.buyerName;
+              final itemsSummary = order.items.isEmpty
+                  ? '${order.itemCount} items'
+                  : order.items.map((i) => i.title).take(2).join(', ');
+
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x040F172A),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 19,
+                      backgroundColor: const Color(0xFFF1F5F9),
+                      child: Text(
+                        _initials(buyer),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Text(
+                                buyer,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _shortCode(order.id),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF94A3B8),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            itemsSummary,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'LKR ${order.totalAmount.toStringAsFixed(0)}',
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        _buildStatusPill(order.status),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            },
           ),
-        ],
-      ),
+      ],
     );
   }
 }

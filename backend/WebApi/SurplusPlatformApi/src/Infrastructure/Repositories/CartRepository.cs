@@ -72,5 +72,15 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
             _context.CartItems.Remove(item);
             await _context.SaveChangesAsync();
         }
+
+        public async Task ClearCartAsync(Guid userId)
+        {
+            var items = await _context.CartItems.Where(c => c.UserId == userId).ToListAsync();
+            if (items.Count > 0)
+            {
+                _context.CartItems.RemoveRange(items);
+                await _context.SaveChangesAsync();
+            }
+        }
     }
 }

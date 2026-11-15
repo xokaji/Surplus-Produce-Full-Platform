@@ -449,7 +449,32 @@ class MarketplaceStore extends ChangeNotifier {
     setCartQuantity(productId, cartQuantity(productId) - 1);
   }
 
-  void clearCart() {
+  String? get currentCartStoreId {
+    for (final item in cartItems) {
+      final sId = item.sellerStoreId?.trim();
+      if (sId != null && sId.isNotEmpty) return sId;
+    }
+    return null;
+  }
+
+  String? get currentCartStoreName {
+    for (final item in cartItems) {
+      final sName = item.storeName?.trim();
+      if (sName != null && sName.isNotEmpty) return sName;
+    }
+    return null;
+  }
+
+  bool isDifferentStore(MarketplaceProduct product) {
+    if (_cartByProductId.isEmpty) return false;
+    final currentStoreId = currentCartStoreId;
+    if (currentStoreId == null) return false;
+    final newStoreId = product.sellerStoreId?.trim();
+    if (newStoreId == null || newStoreId.isEmpty) return false;
+    return currentStoreId != newStoreId;
+  }
+
+  Future<void> clearCart({bool syncToBackend = true}) async {
     for (final t in _cartSyncTimersByProductId.values) {
       t.cancel();
     }
@@ -457,6 +482,10 @@ class MarketplaceStore extends ChangeNotifier {
     _cartByProductId.clear();
     _cartProductsById.clear();
     notifyListeners();
+
+    if (syncToBackend) {
+      await _repository.clearCart();
+    }
   }
 
   /// Completely clears user session state on logout so User B never inherits

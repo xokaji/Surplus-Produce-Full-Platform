@@ -96,9 +96,137 @@ class CartView extends StatelessWidget {
 
         final subtotal = store.cartEffectiveSubtotal;
         final saved = store.cartTotalDiscountSaved;
+        final cartStoreIds = items
+            .map((item) => item.sellerStoreId?.trim())
+            .whereType<String>()
+            .where((id) => id.isNotEmpty)
+            .toSet();
 
         return Column(
           children: [
+            Container(
+              margin: EdgeInsets.fromLTRB(
+                pagePadding(context).left,
+                AppSpacing.sm,
+                pagePadding(context).right,
+                0,
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFEAF6EE),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFBBF7D0)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.storefront_outlined,
+                    size: 18,
+                    color: Color(0xFF15803D),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Ordering from store',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF166534),
+                          ),
+                        ),
+                        Text(
+                          store.currentCartStoreName ?? 'Local Produce Store',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFDC2626),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    onPressed: () async {
+                      final confirmed = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Clear Cart?'),
+                          content: const Text(
+                            'Are you sure you want to remove all items from your cart?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.of(ctx).pop(false),
+                              child: const Text('Cancel'),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: const Color(0xFFDC2626),
+                              ),
+                              onPressed: () => Navigator.of(ctx).pop(true),
+                              child: const Text('Clear Cart'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (confirmed == true) {
+                        await store.clearCart(syncToBackend: true);
+                      }
+                    },
+                    icon: const Icon(Icons.delete_outline, size: 15),
+                    label: const Text('Clear', style: TextStyle(fontSize: 12)),
+                  ),
+                ],
+              ),
+            ),
+            if (cartStoreIds.length > 1) ...[
+              Container(
+                margin: EdgeInsets.fromLTRB(
+                  pagePadding(context).left,
+                  AppSpacing.xs,
+                  pagePadding(context).right,
+                  0,
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFECACA)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 20,
+                      color: Color(0xFFDC2626),
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Items from multiple stores detected. Please keep items from one store to proceed.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF991B1B),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 8),
             Expanded(
               child: ListView.separated(
                 padding: pagePadding(context),

@@ -11,10 +11,138 @@ import {
 import { AdminAccessRequiredError, useAuth } from '../auth/AuthContext'
 import surplifyLogo from '../assets/logo.png'
 
+interface FormattedAuthError {
+  title: string
+  description: string
+}
+
+function formatAdminLoginError(error: unknown): FormattedAuthError {
+  if (!error) {
+    return {
+      title: 'Authentication Failed',
+      description: 'Unable to sign in. Please check your administrator credentials and try again.',
+    }
+  }
+
+  const err = error as {
+    code?: string
+    message?: string
+    response?: { status?: number; data?: unknown }
+  }
+
+  const code = (err.code ?? '').toLowerCase()
+  const rawMsg = typeof err.message === 'string' ? err.message : String(error)
+  const lowerMsg = rawMsg.toLowerCase()
+
+  // 1. Firebase Authentication Error Codes
+  if (code.includes('invalid-credential') || lowerMsg.includes('invalid-credential')) {
+    return {
+      title: 'Incorrect Email or Password',
+      description: 'The administrator email address or password you entered is incorrect. Please verify your credentials and try again.',
+    }
+  }
+  if (code.includes('user-not-found') || lowerMsg.includes('user-not-found')) {
+    return {
+      title: 'Administrator Account Not Found',
+      description: 'No account was found with this email address. Please check your spelling or contact the system administrator.',
+    }
+  }
+  if (code.includes('wrong-password') || lowerMsg.includes('wrong-password')) {
+    return {
+      title: 'Incorrect Password',
+      description: 'The password entered does not match our records. Please double-check your password and ensure Caps Lock is off.',
+    }
+  }
+  if (code.includes('invalid-email') || lowerMsg.includes('invalid-email')) {
+    return {
+      title: 'Invalid Email Format',
+      description: 'The email address format is invalid. Please enter a valid email address (e.g. admin@surplify.com).',
+    }
+  }
+  if (code.includes('user-disabled') || lowerMsg.includes('user-disabled')) {
+    return {
+      title: 'Account Deactivated',
+      description: 'This administrator account has been deactivated. Please contact platform governance support for assistance.',
+    }
+  }
+  if (code.includes('too-many-requests') || lowerMsg.includes('too-many-requests')) {
+    return {
+      title: 'Account Temporarily Locked',
+      description: 'Too many consecutive failed login attempts. For security reasons, access is temporarily locked. Please wait a few minutes before trying again.',
+    }
+  }
+  if (code.includes('network-request-failed') || lowerMsg.includes('network-request-failed')) {
+    return {
+      title: 'Network Communication Error',
+      description: 'Unable to reach the authentication service. Please check your internet connection and try again.',
+    }
+  }
+  if (code.includes('operation-not-allowed') || lowerMsg.includes('operation-not-allowed')) {
+    return {
+      title: 'Sign-In Method Disabled',
+      description: 'Email and password authentication is not permitted on this portal. Please contact platform governance.',
+    }
+  }
+
+  // 2. HTTP Backend Response Errors (Axios)
+  const status = err.response?.status
+  if (status === 401) {
+    return {
+      title: 'Session Authentication Failed',
+      description: 'Your administrator identity could not be verified by the backend governance service. Please try logging in again.',
+    }
+  }
+  if (status === 403) {
+    return {
+      title: 'Administrative Access Denied',
+      description: 'Your account does not possess the required administrator privileges to enter the Executive Operations Portal.',
+    }
+  }
+  if (status === 404) {
+    return {
+      title: 'Administrator Profile Not Found',
+      description: 'Your account was authenticated, but no administrative record was found in the governance directory.',
+    }
+  }
+  if (status === 429) {
+    return {
+      title: 'Rate Limit Exceeded',
+      description: 'Too many login requests from your IP address. Please wait a moment and try again.',
+    }
+  }
+  if (status && status >= 500) {
+    return {
+      title: 'Governance Service Unavailable',
+      description: 'The administrative platform backend is temporarily unavailable or undergoing maintenance. Please try again shortly.',
+    }
+  }
+
+  // 3. Network or offline errors
+  if (lowerMsg.includes('network error') || lowerMsg.includes('timeout') || lowerMsg.includes('failed to fetch')) {
+    return {
+      title: 'Connection Offline',
+      description: 'Unable to connect to the administration server. Please verify your internet connection or backend server status.',
+    }
+  }
+
+  // 4. Safe fallback for other plain error messages
+  if (rawMsg && !rawMsg.includes('Firebase:') && !rawMsg.includes('AxiosError') && rawMsg.length <= 160) {
+    return {
+      title: 'Sign-In Error',
+      description: rawMsg,
+    }
+  }
+
+  return {
+    title: 'Authentication Failed',
+    description: 'Unable to sign in. Please verify your administrator email and password and try again.',
+  }
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
   const { user, isAdmin, role, signIn, signOut, loading } = useAuth()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<FormattedAuthError | null>(null)
   const [nonAdminAlert, setNonAdminAlert] = useState<boolean>(false)
 
   // Redirect already-authenticated Admin users straight to the dashboard
@@ -35,9 +163,7 @@ export function LoginPage() {
         setNonAdminAlert(true)
         return
       }
-      const messageText =
-        e instanceof Error ? e.message : 'Unable to sign in. Please verify your email and password.'
-      setError(messageText)
+      setError(formatAdminLoginError(e))
     }
   }
 
@@ -294,14 +420,23 @@ export function LoginPage() {
         {error && !nonAdminAlert && (
           <Alert
             type="error"
-            message="Authentication Error"
-            description={error}
+            message={error.title}
+            description={error.description}
             showIcon
+            closable
+            onClose={() => setError(null)}
             style={{ marginBottom: 20, borderRadius: 10 }}
           />
         )}
 
-        <Form layout="vertical" onFinish={onFinish} size="large">
+        <Form
+          layout="vertical"
+          onFinish={onFinish}
+          onValuesChange={() => {
+            if (error) setError(null)
+          }}
+          size="large"
+        >
           <Form.Item
             label={
               <Typography.Text style={{ color: '#0f172a', fontWeight: 600, fontSize: 13 }}>
@@ -310,8 +445,8 @@ export function LoginPage() {
             }
             name="email"
             rules={[
-              { required: true, message: 'Email is required' },
-              { type: 'email', message: 'Enter a valid email address' },
+              { required: true, message: 'Please enter your administrator email address' },
+              { type: 'email', message: 'Please enter a valid email address (e.g. admin@surplify.com)' },
             ]}
             style={{ marginBottom: 16 }}
             className="field-input"
@@ -330,7 +465,10 @@ export function LoginPage() {
               </Typography.Text>
             }
             name="password"
-            rules={[{ required: true, message: 'Password is required' }]}
+            rules={[
+              { required: true, message: 'Please enter your administrator password' },
+              { min: 6, message: 'Password must be at least 6 characters' },
+            ]}
             style={{ marginBottom: 24 }}
             className="field-input"
           >

@@ -1,5 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../../../core/network/api_error_formatter.dart';
@@ -59,6 +61,9 @@ class _AddProductSheetState extends State<AddProductSheet> {
   String? _mainImageUploadError;
   bool _uploadingMainImage = false;
   bool _optimizingPrice = false;
+  bool _isRecalculatingPrice = false;
+  bool _aiPriceApplied = false;
+  Timer? _priceDebounceTimer;
   bool _checkingDemand = false;
   double _suggestedPrice = 0;
   double _marketMin = 0;
@@ -76,6 +81,12 @@ class _AddProductSheetState extends State<AddProductSheet> {
 
   ImageLabeler? _imageLabeler;
 
+  double get _currentStockQty => double.tryParse(_stock.text.trim()) ?? 0.0;
+  double get _currentEnteredPrice => double.tryParse(_price.text.trim()) ?? 0.0;
+  double get _effectivePrice =>
+      _currentEnteredPrice > 0 ? _currentEnteredPrice : _suggestedPrice;
+  double get _liveLotRevenue => _currentStockQty * _effectivePrice;
+
   bool get _supportsMlKit =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -92,12 +103,32 @@ class _AddProductSheetState extends State<AddProductSheet> {
 
   @override
   void dispose() {
+    _priceDebounceTimer?.cancel();
     _imageLabeler?.close();
     _title.dispose();
     _description.dispose();
     _price.dispose();
     _stock.dispose();
     super.dispose();
+  }
+
+  String get _currentUnitName {
+    switch (_unit) {
+      case 0:
+        return 'kg';
+      case 1:
+        return 'g';
+      case 2:
+        return 'Litre';
+      case 3:
+        return 'ml';
+      case 4:
+        return 'piece';
+      case 5:
+        return 'pack';
+      default:
+        return 'kg';
+    }
   }
 
   String? _required(String? v, String label) {
@@ -111,15 +142,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
     final parsed = double.tryParse(v!.trim());
     if (parsed == null) return 'Enter a valid $label';
     if (parsed <= 0) return '$label must be greater than 0';
-    return null;
-  }
-
-  String? _nonNegativeNumber(String? v, String label) {
-    final base = _required(v, label);
-    if (base != null) return base;
-    final parsed = double.tryParse(v!.trim());
-    if (parsed == null) return 'Enter a valid $label';
-    if (parsed < 0) return '$label cannot be negative';
     return null;
   }
 
@@ -175,6 +197,23 @@ class _AddProductSheetState extends State<AddProductSheet> {
         _expiryDate = picked;
       } else {
         _harvestDate = picked;
+      }
+    });
+    if (expiry) {
+      _triggerDebouncedPriceRefresh();
+    }
+  }
+
+  void _triggerDebouncedPriceRefresh() {
+    if (_suggestedPrice <= 0 && !_aiPriceApplied) return;
+    final productName = _title.text.trim();
+    final stockQty = _currentStockQty;
+    if (productName.isEmpty || stockQty <= 0 || _expiryDate == null) return;
+
+    _priceDebounceTimer?.cancel();
+    _priceDebounceTimer = Timer(const Duration(milliseconds: 500), () {
+      if (mounted) {
+        _fetchPriceRecommendation(silent: true);
       }
     });
   }
@@ -437,33 +476,69 @@ class _AddProductSheetState extends State<AddProductSheet> {
     }
   }
 
-  Future<void> _optimizePriceWithAi() async {
-    if (_optimizingPrice || _submitting) return;
+  Future<void> _optimizePriceWithAi() => _fetchPriceRecommendation(silent: false);
+
+  Future<void> _fetchPriceRecommendation({bool silent = false}) async {
+    if (_optimizingPrice || _isRecalculatingPrice || _submitting) return;
 
     final productName = _title.text.trim();
     if (productName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Please select or enter a produce name first (e.g. Tomato, Carrot)',
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Please select or enter a produce name first (e.g. Tomato, Carrot)',
+            ),
           ),
-        ),
-      );
+        );
+      }
+      return;
+    }
+
+    final stockQty = _currentStockQty;
+    if (stockQty <= 0) {
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Please enter available stock quantity first to calculate volume pricing.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
+
+    if (_expiryDate == null) {
+      if (!silent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Please select an expiry date first to calculate freshness and clearance pricing.',
+            ),
+          ),
+        );
+      }
       return;
     }
 
     final categoryLabel = _category == 1 ? 'Fruits' : 'Vegetables';
-    final currentPrice = double.tryParse(_price.text.trim());
-    final stockQty = double.tryParse(_stock.text.trim());
-    int? daysLeft;
-    if (_expiryDate != null) {
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final expiryDay = DateTime(_expiryDate!.year, _expiryDate!.month, _expiryDate!.day);
-      daysLeft = expiryDay.difference(today).inDays;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiryDay = DateTime(_expiryDate!.year, _expiryDate!.month, _expiryDate!.day);
+    final daysLeft = expiryDay.difference(today).inDays;
+
+    // Normalize stock to kg if unit is grams
+    double normalizedStock = stockQty;
+    if (_unit == 1) {
+      normalizedStock = stockQty / 1000.0;
     }
 
-    setState(() => _optimizingPrice = true);
+    if (silent) {
+      setState(() => _isRecalculatingPrice = true);
+    } else {
+      setState(() => _optimizingPrice = true);
+    }
 
     try {
       SellerPriceRecommendation? rec;
@@ -471,8 +546,8 @@ class _AddProductSheetState extends State<AddProductSheet> {
         rec = await widget.onPriceRecommend!(
           productName: productName,
           category: categoryLabel,
-          currentPrice: currentPrice,
-          stockQuantity: stockQty,
+          currentPrice: null, // Avoid polluting ML lag regression features with draft inputs
+          stockQuantity: normalizedStock,
           daysToExpiry: daysLeft,
         );
       }
@@ -480,52 +555,75 @@ class _AddProductSheetState extends State<AddProductSheet> {
       if (!mounted) return;
 
       if (rec != null && rec.predictedPriceLkr > 0) {
-        _suggestedPrice = rec.predictedPriceLkr;
-        _marketMin = rec.minPriceLkr;
-        _marketMax = rec.maxPriceLkr;
+        double predPrice = rec.predictedPriceLkr;
+        if (_unit == 1) {
+          predPrice = double.parse((predPrice / 1000.0).toStringAsFixed(2));
+        }
+        _suggestedPrice = predPrice;
+        _marketMin = _unit == 1 ? double.parse((rec.minPriceLkr / 1000.0).toStringAsFixed(2)) : rec.minPriceLkr;
+        _marketMax = _unit == 1 ? double.parse((rec.maxPriceLkr / 1000.0).toStringAsFixed(2)) : rec.maxPriceLkr;
         _benchmarkPrice = rec.baseBenchmarkPriceLkr ?? rec.latestObservedPriceLkr;
+        if (_unit == 1) {
+          _benchmarkPrice = double.parse((_benchmarkPrice / 1000.0).toStringAsFixed(2));
+        }
         _trendPct = rec.priceTrendPct;
-        _priceUnit = rec.unit;
+        _priceUnit = _unit == 1 ? 'LKR per g' : rec.unit;
         _modelName = rec.modelName;
         _confidence = 'High';
-        _lotStock = stockQty ?? (rec.stockQuantity ?? 1.0);
-        _lotDaysLeft = daysLeft ?? rec.daysToExpiry;
+        _lotStock = stockQty;
+        _lotDaysLeft = daysLeft;
         _lotRevenue = rec.estimatedLotRevenueLkr ?? (_suggestedPrice * _lotStock);
+
+        if (_aiPriceApplied) {
+          _price.text = _suggestedPrice.toStringAsFixed(2);
+        }
       } else {
         // Fallback calculation if offline or server unreachable
-        final base =
-            (currentPrice != null && currentPrice > 0) ? currentPrice : 150.0;
-        final qty = (stockQty != null && stockQty > 0) ? stockQty : 1.0;
+        final base = _unit == 1 ? 0.15 : 150.0;
+        final qty = normalizedStock > 0 ? normalizedStock : 1.0;
         double discount = 0.12;
         if (qty > 50) {
           discount = 0.20;
         } else if (qty > 20) {
           discount = 0.15;
         }
-        _suggestedPrice = double.parse((base * (1.0 - discount)).toStringAsFixed(2));
+        double calculated = double.parse((base * (1.0 - discount)).toStringAsFixed(2));
+        _suggestedPrice = calculated;
         _marketMin = double.parse((_suggestedPrice * 0.90).toStringAsFixed(2));
         _marketMax = double.parse((_suggestedPrice * 1.10).toStringAsFixed(2));
         _benchmarkPrice = base;
         _trendPct = 0.0;
-        _priceUnit = 'LKR per kg';
+        _priceUnit = 'LKR per $_currentUnitName';
         _modelName = 'AI Price Model';
         _confidence = 'Medium';
-        _lotStock = qty;
+        _lotStock = stockQty;
         _lotDaysLeft = daysLeft;
-        _lotRevenue = double.parse((_suggestedPrice * qty).toStringAsFixed(2));
+        _lotRevenue = double.parse((_suggestedPrice * stockQty).toStringAsFixed(2));
+
+        if (_aiPriceApplied) {
+          _price.text = _suggestedPrice.toStringAsFixed(2);
+        }
       }
 
       setState(() {
         _optimizingPrice = false;
+        _isRecalculatingPrice = false;
       });
 
-      _showPriceRecommendationModal();
+      if (!silent) {
+        _showPriceRecommendationModal();
+      }
     } catch (e) {
       if (mounted) {
-        setState(() => _optimizingPrice = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Price recommendation failed: ${ApiErrorFormatter.format(e)}')),
-        );
+        setState(() {
+          _optimizingPrice = false;
+          _isRecalculatingPrice = false;
+        });
+        if (!silent) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Price recommendation failed: ${ApiErrorFormatter.format(e)}')),
+          );
+        }
       }
     }
   }
@@ -860,13 +958,30 @@ class _AddProductSheetState extends State<AddProductSheet> {
     if (title.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Enter a product name first'),
+          content: Text('Please select or enter a produce name first.'),
         ),
       );
       return;
     }
-    final price = double.tryParse(_price.text.trim()) ?? 0;
     final stock = double.tryParse(_stock.text.trim()) ?? 0;
+    if (stock <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please enter available stock quantity first.'),
+        ),
+      );
+      return;
+    }
+    if (_expiryDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select an expiry date first.'),
+        ),
+      );
+      return;
+    }
+    final price = double.tryParse(_price.text.trim()) ??
+        (_suggestedPrice > 0 ? _suggestedPrice : 100.0);
 
     setState(() => _checkingDemand = true);
     try {
@@ -1021,10 +1136,17 @@ class _AddProductSheetState extends State<AddProductSheet> {
   }
 
   void _acceptSuggestion() {
-    _price.text = _suggestedPrice.toStringAsFixed(2);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Suggested price applied')));
+    setState(() {
+      _aiPriceApplied = true;
+      _price.text = _suggestedPrice.toStringAsFixed(2);
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Applied AI price: LKR ${_suggestedPrice.toStringAsFixed(2)}/$_currentUnitName',
+        ),
+      ),
+    );
   }
 
   String _formatDateLabel(DateTime? date, String placeholder) {
@@ -1221,7 +1343,10 @@ class _AddProductSheetState extends State<AddProductSheet> {
                     if (query.isEmpty) return names;
                     return names.where((n) => n.toLowerCase().contains(query));
                   },
-                  onSelected: (value) => _title.text = value,
+                  onSelected: (value) {
+                    _title.text = value;
+                    _triggerDebouncedPriceRefresh();
+                  },
                   fieldViewBuilder:
                       (context, controller, focusNode, onFieldSubmitted) {
                         controller.value = TextEditingValue(
@@ -1238,7 +1363,10 @@ class _AddProductSheetState extends State<AddProductSheet> {
                             prefixIcon: Icon(Icons.sell_outlined),
                           ),
                           validator: (v) => _required(v, 'product name'),
-                          onChanged: (v) => _title.text = v,
+                          onChanged: (v) {
+                            _title.text = v;
+                            _triggerDebouncedPriceRefresh();
+                          },
                         );
                       },
                 ),
@@ -1253,83 +1381,47 @@ class _AddProductSheetState extends State<AddProductSheet> {
                   onChanged: (v) => setState(() => _subType = v),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SwitchListTile(
-                        value: _isOrganic,
-                        onChanged: _submitting
-                            ? null
-                            : (v) => setState(() => _isOrganic = v),
-                        title: const Text(
-                          'Organic Product',
-                          style: TextStyle(fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          _isOrganic ? 'Certified Organic' : 'Not Certified',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        contentPadding: EdgeInsets.zero,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    OutlinedButton.icon(
-                      onPressed: _checkingDemand ? null : _checkDemandOutlook,
-                      icon: _checkingDemand
-                          ? const SizedBox(
-                              height: 14,
-                              width: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.insights_outlined),
-                      label: const Text('Demand Outlook'),
-                    ),
-                  ],
+                SwitchListTile(
+                  value: _isOrganic,
+                  onChanged: _submitting
+                      ? null
+                      : (v) => setState(() => _isOrganic = v),
+                  title: const Text(
+                    'Organic Product',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    _isOrganic ? 'Certified Organic' : 'Not Certified',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  contentPadding: EdgeInsets.zero,
                 ),
                 const SizedBox(height: AppSpacing.md),
 
-                _buildSectionHeader('Pricing & Inventory', theme),
+                _buildSectionHeader('Inventory & Freshness', theme),
                 Row(
                   children: [
                     Expanded(
+                      flex: 3,
                       child: TextFormField(
-                        controller: _price,
+                        controller: _stock,
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        decoration: InputDecoration(
-                          labelText: 'Price',
-                          prefixIcon: const Icon(Icons.payments_outlined),
-                          suffixIcon: TextButton.icon(
-                            onPressed: _optimizingPrice
-                                ? null
-                                : _optimizePriceWithAi,
-                            icon: _optimizingPrice
-                                ? const SizedBox(
-                                    height: 14,
-                                    width: 14,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(
-                                    Icons.bolt,
-                                    color: Color(0xFFF59E0B),
-                                  ),
-                            label: const Text('AI'),
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              minimumSize: Size.zero,
-                            ),
-                          ),
+                        decoration: const InputDecoration(
+                          labelText: 'Available Stock',
+                          prefixIcon: Icon(Icons.warehouse_outlined),
                         ),
-                        validator: (v) => _positiveNumber(v, 'price'),
+                        validator: (v) => _positiveNumber(v, 'stock quantity'),
+                        onChanged: (v) {
+                          setState(() {});
+                          _triggerDebouncedPriceRefresh();
+                        },
                       ),
                     ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
+                      flex: 2,
                       child: DropdownButtonFormField<int>(
                         initialValue: _unit,
                         decoration: const InputDecoration(
@@ -1344,40 +1436,10 @@ class _AddProductSheetState extends State<AddProductSheet> {
                           DropdownMenuItem(value: 4, child: Text('Piece')),
                           DropdownMenuItem(value: 5, child: Text('Pack')),
                         ],
-                        onChanged: (v) => setState(() => _unit = v ?? 0),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextFormField(
-                  controller: _stock,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Available Stock',
-                    prefixIcon: Icon(Icons.warehouse_outlined),
-                  ),
-                  validator: (v) => _nonNegativeNumber(v, 'stock quantity'),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-
-                _buildSectionHeader('Freshness', theme),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: _submitting
-                            ? null
-                            : () => _pickDate(expiry: false),
-                        icon: const Icon(Icons.agriculture_outlined),
-                        label: Text(
-                          _formatDateLabel(
-                            _harvestDate,
-                            'Harvest Date (Optional)',
-                          ),
-                        ),
+                        onChanged: (v) {
+                          setState(() => _unit = v ?? 0);
+                          _triggerDebouncedPriceRefresh();
+                        },
                       ),
                     ),
                   ],
@@ -1392,11 +1454,256 @@ class _AddProductSheetState extends State<AddProductSheet> {
                             : () => _pickDate(expiry: true),
                         icon: const Icon(Icons.event_outlined),
                         label: Text(
-                          _formatDateLabel(_expiryDate, 'Best Before / Expiry'),
+                          _expiryDate != null
+                              ? 'Best Before: ${_formatDateLabel(_expiryDate, "")} (${_expiryDate!.difference(DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day)).inDays}d left)'
+                              : 'Best Before / Expiry (Required)',
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: _expiryDate != null ? const Color(0xFF1E293B) : const Color(0xFFB45309),
+                          side: BorderSide(
+                            color: _expiryDate != null ? const Color(0xFFCBD5E1) : const Color(0xFFF59E0B),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _submitting
+                            ? null
+                            : () => _pickDate(expiry: false),
+                        icon: const Icon(Icons.agriculture_outlined),
+                        label: Text(
+                          _formatDateLabel(
+                            _harvestDate,
+                            'Harvest Date (Optional)',
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF475569),
+                          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                _buildSectionHeader('Smart Pricing & Market Intelligence', theme),
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF0FDF4),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: const [
+                          Icon(Icons.auto_awesome, size: 20, color: Color(0xFF15803D)),
+                          SizedBox(width: 8),
+                          Text(
+                            'AI Market Assistant',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF15803D),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Calculates dynamic volume & clearance pricing based on your stock and expiry.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF166534),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _optimizingPrice ? null : _optimizePriceWithAi,
+                              icon: _optimizingPrice
+                                  ? const SizedBox(
+                                      height: 14,
+                                      width: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.payments_outlined, size: 18),
+                              label: const Text('Recommend Price', style: TextStyle(fontSize: 13)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF15803D),
+                                side: const BorderSide(color: Color(0xFF86EFAC)),
+                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _checkingDemand ? null : _checkDemandOutlook,
+                              icon: _checkingDemand
+                                  ? const SizedBox(
+                                      height: 14,
+                                      width: 14,
+                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                    )
+                                  : const Icon(Icons.insights_outlined, size: 18),
+                              label: const Text('Demand Outlook', style: TextStyle(fontSize: 13)),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: const Color(0xFF0F766E),
+                                side: const BorderSide(color: Color(0xFF99F6E4)),
+                                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_suggestedPrice > 0) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: _isRecalculatingPrice
+                                  ? const Color(0xFF93C5FD)
+                                  : const Color(0xFF86EFAC),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              if (_isRecalculatingPrice)
+                                const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF2563EB),
+                                  ),
+                                )
+                              else
+                                const Icon(
+                                  Icons.auto_awesome,
+                                  size: 16,
+                                  color: Color(0xFF15803D),
+                                ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  _isRecalculatingPrice
+                                      ? 'Recalculating dynamic volume pricing...'
+                                      : 'Suggested: LKR ${_suggestedPrice.toStringAsFixed(2)}/$_currentUnitName (${_currentStockQty % 1 == 0 ? _currentStockQty.toInt() : _currentStockQty} $_currentUnitName)',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: _isRecalculatingPrice
+                                        ? const Color(0xFF1D4ED8)
+                                        : const Color(0xFF166534),
+                                  ),
+                                ),
+                              ),
+                              if (!_aiPriceApplied &&
+                                  _price.text != _suggestedPrice.toStringAsFixed(2))
+                                TextButton(
+                                  onPressed: _acceptSuggestion,
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    foregroundColor: const Color(0xFF15803D),
+                                  ),
+                                  child: const Text(
+                                    'Apply',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+
+                TextFormField(
+                  controller: _price,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  decoration: InputDecoration(
+                    labelText: 'Price (LKR per $_currentUnitName)',
+                    prefixIcon: const Icon(Icons.price_change_outlined),
+                    helperText: _liveLotRevenue > 0
+                        ? 'Total Lot Value: LKR ${_liveLotRevenue.toStringAsFixed(2)}${_suggestedPrice > 0 ? ' • Benchmark: LKR ${_suggestedPrice.toStringAsFixed(2)}' : ''}'
+                        : (_suggestedPrice > 0
+                            ? 'AI Benchmark: LKR ${_suggestedPrice.toStringAsFixed(2)}/$_currentUnitName'
+                            : null),
+                    suffixIcon: _suggestedPrice > 0 &&
+                            _price.text != _suggestedPrice.toStringAsFixed(2)
+                        ? TextButton.icon(
+                            onPressed: _acceptSuggestion,
+                            icon: const Icon(Icons.check, size: 16),
+                            label: const Text('Apply AI'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xFF16A34A),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                            ),
+                          )
+                        : (_aiPriceApplied && _suggestedPrice > 0
+                            ? Container(
+                                margin: const EdgeInsets.only(right: 12),
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFDCFCE7),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.auto_awesome, size: 12, color: Color(0xFF16A34A)),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'AI Volume Price',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.bold,
+                                        color: Color(0xFF15803D),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              )
+                            : null),
+                  ),
+                  validator: (v) => _positiveNumber(v, 'price'),
+                  onChanged: (v) {
+                    final parsed = double.tryParse(v.trim());
+                    if (parsed == null ||
+                        (parsed - _suggestedPrice).abs() > 0.01) {
+                      _aiPriceApplied = false;
+                    }
+                    setState(() {});
+                  },
                 ),
                 const SizedBox(height: AppSpacing.md),
 

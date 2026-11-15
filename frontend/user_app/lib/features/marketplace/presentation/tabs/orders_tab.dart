@@ -12,6 +12,7 @@ import '../../../../core/utils/currency_formatter.dart';
 import '../../application/marketplace_store.dart';
 import '../../data/marketplace_repository.dart';
 import '../../domain/marketplace_order.dart';
+import '../widgets/store_conflict_dialog.dart';
 
 class OrdersTab extends StatefulWidget {
   const OrdersTab({super.key});
@@ -450,6 +451,19 @@ class _OrdersTabState extends State<OrdersTab> {
 
   Future<void> _reorder(MarketplaceOrder order) async {
     if (order.items.isEmpty) return;
+    final currentStore = _store.currentCartStoreName;
+    if (_store.cartItems.isNotEmpty &&
+        currentStore != null &&
+        currentStore.toLowerCase() != order.sellerStoreName.toLowerCase()) {
+      final confirmed = await showStoreConflictDialog(
+        context,
+        currentStoreName: currentStore,
+        newStoreName: order.sellerStoreName,
+      );
+      if (!confirmed || !mounted) return;
+      await _store.clearCart(syncToBackend: true);
+    }
+
     setState(() => _busyOrderId = order.id);
     try {
       for (final item in order.items) {

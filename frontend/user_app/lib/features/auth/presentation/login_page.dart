@@ -35,6 +35,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _emailTouched = false;
   bool _passwordTouched = false;
   bool _obscurePassword = true;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -51,10 +52,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _passwordFieldKey.currentState?.validate();
       }
     });
+    _emailController.addListener(_clearErrorOnTyping);
+    _passwordController.addListener(_clearErrorOnTyping);
+  }
+
+  void _clearErrorOnTyping() {
+    if (_errorMessage != null) {
+      setState(() => _errorMessage = null);
+    }
   }
 
   @override
   void dispose() {
+    _emailController.removeListener(_clearErrorOnTyping);
+    _passwordController.removeListener(_clearErrorOnTyping);
     _emailController.dispose();
     _passwordController.dispose();
     _emailFocusNode.dispose();
@@ -65,8 +76,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   String? _emailValidator(String? value) {
     if (!_emailTouched) return null;
     final email = (value ?? '').trim();
-    if (email.isEmpty) return 'Please enter your email';
-    if (!_emailRegex.hasMatch(email)) return 'Enter a valid email address';
+    if (email.isEmpty) return 'Please enter your email address';
+    if (!_emailRegex.hasMatch(email)) {
+      return 'Please enter a valid email address (e.g. name@example.com)';
+    }
     return null;
   }
 
@@ -116,6 +129,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) return;
 
+    setState(() => _errorMessage = null);
+
     final email = _emailController.text.trim();
     // NEVER call .trim() on passwords — leading/trailing spaces may be part of
     // the user's actual password.
@@ -137,8 +152,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final authState = ref.read(authControllerProvider);
       final errorMessage = ApiErrorFormatter.format(
         authState.error,
-        fallback: 'Login failed. Please try again.',
+        fallback: 'Incorrect email or password. Please verify your credentials and try again.',
       );
+
+      setState(() => _errorMessage = errorMessage);
+
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -160,7 +178,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 Expanded(
                   child: Text(
                     errorMessage,
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -195,6 +216,62 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: AppSpacing.xs),
+            if (_errorMessage != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFFFCA5A5)),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.error_outline_rounded,
+                      color: Color(0xFFDC2626),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Unable to Sign In',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF991B1B),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _errorMessage!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: Color(0xFF7F1D1D),
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    GestureDetector(
+                      onTap: () => setState(() => _errorMessage = null),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: Color(0xFF991B1B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             Form(
               key: _formKey,
               child: AutofillGroup(

@@ -13,6 +13,7 @@ import '../data/marketplace_repository.dart';
 import '../domain/marketplace_order.dart';
 import '../domain/marketplace_product.dart';
 import 'widgets/marketplace_bottom_nav.dart';
+import 'widgets/store_conflict_dialog.dart';
 
 class ProductDetailsPage extends StatefulWidget {
   const ProductDetailsPage({super.key, required this.productId, this.initial});
@@ -69,6 +70,20 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
         ),
       );
     }
+  }
+
+  Future<bool> _ensureStoreCompatibility(MarketplaceProduct product) async {
+    final store = MarketplaceStore.instance;
+    if (store.isDifferentStore(product)) {
+      final confirmed = await showStoreConflictDialog(
+        context,
+        currentStoreName: store.currentCartStoreName ?? 'another store',
+        newStoreName: product.storeName ?? 'this store',
+      );
+      if (!confirmed) return false;
+      await store.clearCart(syncToBackend: true);
+    }
+    return true;
   }
 
   Future<void> _showDirectQuantityDialog(
@@ -1166,7 +1181,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                                   Expanded(
                                     child: OutlinedButton.icon(
                                       onPressed: canPurchase
-                                          ? () {
+                                          ? () async {
+                                              final ok = await _ensureStoreCompatibility(product);
+                                              if (!ok || !context.mounted) return;
                                               _setCartQuantity(
                                                 product.id,
                                                 _selectedQuantity,
@@ -1204,7 +1221,9 @@ class _ProductDetailsPageState extends State<ProductDetailsPage> {
                                         size: 18,
                                       ),
                                       onPressed: canPurchase
-                                          ? () {
+                                          ? () async {
+                                              final ok = await _ensureStoreCompatibility(product);
+                                              if (!ok || !context.mounted) return;
                                               _setCartQuantity(
                                                 product.id,
                                                 _selectedQuantity,

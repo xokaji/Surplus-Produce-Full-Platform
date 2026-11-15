@@ -65,5 +65,14 @@ namespace SurplusPlatformApi.src.Application.Services
                 Quantity = nextQty
             };
         }
+
+        public async Task ClearCartAsync(string firebaseUid)
+        {
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid);
+            if (user == null)
+                throw new KeyNotFoundException("User not found");
+
+            await _cartRepository.ClearCartAsync(user.Id);
+        }
     }
 }

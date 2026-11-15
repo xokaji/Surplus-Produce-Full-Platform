@@ -87,6 +87,10 @@ class MarketplaceRepository {
         final stockQty = _first(row, const ['stockQuantity', 'availableStock']);
         final sellerStoreId =
             (_first(row, const ['sellerStoreId']) ?? '').toString().trim();
+        final storeName =
+            (_first(row, const ['sellerStoreName', 'storeName']) ?? '')
+                .toString()
+                .trim();
 
         snapshot = MarketplaceProduct(
           id: productId,
@@ -103,6 +107,7 @@ class MarketplaceRepository {
           isOrganic: _bool(_first(row, const ['isOrganic'])),
           imageUrl: imageUrl,
           sellerStoreId: sellerStoreId.isEmpty ? null : sellerStoreId,
+          storeName: storeName.isEmpty ? null : storeName,
           stockQuantity: stockQty == null ? null : _num(stockQty),
         );
       }
@@ -124,6 +129,12 @@ class MarketplaceRepository {
     required int quantity,
   }) async {
     await _dio.put('/cart/items/$productId', data: {'quantity': quantity});
+  }
+
+  Future<void> clearCart() async {
+    try {
+      await _dio.delete('/cart');
+    } catch (_) {}
   }
 
   Future<String> placeOrderFromCart({

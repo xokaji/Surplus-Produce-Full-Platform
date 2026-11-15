@@ -28,19 +28,25 @@ class ApiErrorFormatter {
     if (error is FirebaseAuthException) {
       switch (error.code) {
         case 'user-not-found':
+          return 'No account found with this email. Please check your spelling or sign up.';
         case 'wrong-password':
+          return 'Incorrect password. Please verify your password or tap "Forgot password?".';
         case 'invalid-credential':
-          return 'Invalid email or password.';
+          return 'Incorrect email or password. Please verify your credentials and try again.';
         case 'invalid-email':
-          return 'Invalid email address.';
+          return 'Please enter a valid email address.';
+        case 'user-disabled':
+          return 'This account has been disabled. Please contact Surplify support.';
         case 'email-already-in-use':
-          return 'This email is already in use.';
+          return 'This email is already in use. Please sign in instead.';
         case 'weak-password':
-          return 'Password is too weak. Use at least 8 characters.';
+          return 'Password is too weak. Please use at least 8 characters.';
         case 'too-many-requests':
-          return 'Too many attempts. Please try again shortly.';
+          return 'Too many failed login attempts. For security, please wait a few moments before trying again or reset your password.';
+        case 'operation-not-allowed':
+          return 'Sign-in with email and password is not enabled. Please contact support.';
         case 'network-request-failed':
-          return 'Unable to reach authentication servers. Check your internet connection.';
+          return 'Unable to reach authentication servers. Check your internet connection and try again.';
         default:
           final msg = (error.message ?? '').trim();
           return msg.isNotEmpty ? msg : fallback;
@@ -92,16 +98,25 @@ class ApiErrorFormatter {
       }
 
       if (statusCode == 401) {
+        if (error.requestOptions.path.contains('/users/me')) {
+          return 'Incorrect email or password. Please verify your credentials.';
+        }
         return 'Your session has expired. Please sign in again.';
       }
       if (statusCode == 403) {
         return 'You do not have permission to perform this action.';
       }
       if (statusCode == 404) {
+        if (error.requestOptions.path.contains('/users/me')) {
+          return 'User account not found. Please complete registration or contact support.';
+        }
         return 'The requested resource could not be found.';
       }
       if (statusCode == 413) {
         return 'Image must be smaller than 2 MB. Please choose a smaller photo.';
+      }
+      if (statusCode == 429) {
+        return 'Too many requests. Please wait a moment before trying again.';
       }
       if (statusCode != null && statusCode >= 500) {
         return 'Service is temporarily unavailable. Please try again shortly.';
@@ -111,6 +126,24 @@ class ApiErrorFormatter {
     }
 
     final raw = error.toString().trim();
+    if (raw.contains('invalid-credential')) {
+      return 'Incorrect email or password. Please verify your credentials and try again.';
+    }
+    if (raw.contains('wrong-password')) {
+      return 'Incorrect password. Please verify your password or tap "Forgot password?".';
+    }
+    if (raw.contains('user-not-found')) {
+      return 'No account found with this email. Please check your spelling or sign up.';
+    }
+    if (raw.contains('user-disabled')) {
+      return 'This account has been disabled. Please contact Surplify support.';
+    }
+    if (raw.contains('too-many-requests')) {
+      return 'Too many failed login attempts. For security, please wait a few moments before trying again or reset your password.';
+    }
+    if (raw.contains('network-request-failed')) {
+      return 'Unable to reach authentication servers. Check your internet connection and try again.';
+    }
     if (raw.startsWith('Exception:')) {
       final stripped = raw.substring('Exception:'.length).trim();
       if (stripped.isNotEmpty && !_looksLikeHtml(stripped)) {

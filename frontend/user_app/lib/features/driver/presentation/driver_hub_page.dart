@@ -829,6 +829,26 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     return null;
   }
 
+  IconData _getVehicleIcon(DriverVehicleType type) {
+    switch (type) {
+      case DriverVehicleType.bicycle:
+        return Icons.pedal_bike_rounded;
+      case DriverVehicleType.bike:
+        return Icons.two_wheeler_rounded;
+      case DriverVehicleType.car:
+        return Icons.directions_car_rounded;
+      case DriverVehicleType.van:
+        return Icons.local_shipping_rounded;
+    }
+  }
+
+  String _getDriverInitials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'D';
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return (parts.first.substring(0, 1) + parts.last.substring(0, 1)).toUpperCase();
+  }
+
   Widget _buildOverviewTab(BuildContext context, DriverState data) {
     final profile = data.profile!;
     final pendingCount = data.orders
@@ -848,15 +868,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     final isRejected = profile.status == DriverApprovalStatus.rejected;
     final isSuspended = profile.status == DriverApprovalStatus.suspended;
     final canToggleAvailability = profile.isApproved;
-    final statusText = profile.isApproved
-        ? (profile.isAvailable
-              ? 'Online and ready'
-              : 'Approved, currently offline')
-        : (isRejected
-              ? 'Application rejected'
-              : (isSuspended
-                    ? 'Account suspended'
-                    : 'Awaiting admin approval'));
 
     return ListView(
       padding: pagePadding(context),
@@ -949,527 +960,224 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             ),
           ),
         ],
-        if (data.requests.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF93C5FD)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x141E40AF),
-                  blurRadius: 10,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2563EB),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.bolt_rounded,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        '${data.requests.length} Delivery Request${data.requests.length > 1 ? "s" : ""} Received',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          color: Color(0xFF1E3A8A),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2563EB),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Text(
-                        'New Dispatch',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                ...data.requests.take(2).map((request) {
-                  final destination = [
-                    request.deliveryStreet,
-                    request.deliveryCity,
-                    request.deliveryDistrict,
-                  ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
+        // 1. AVATAR & DRIVER IDENTITY BAR
+        _buildDriverIdentityBar(profile),
+        const SizedBox(height: AppSpacing.md),
 
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.storefront_outlined,
-                              size: 16,
-                              color: Color(0xFF2563EB),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                request.sellerStoreName.isNotEmpty
-                                    ? request.sellerStoreName
-                                    : 'Partner Store',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                  color: Color(0xFF0F172A),
-                                ),
-                              ),
-                            ),
-                            Text(
-                              'LKR ${request.totalAmount.toStringAsFixed(0)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
-                                color: Color(0xFF16A34A),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (destination.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.location_on_outlined,
-                                size: 14,
-                                color: Color(0xFF64748B),
-                              ),
-                              const SizedBox(width: 4),
-                              Expanded(
-                                child: Text(
-                                  destination,
-                                  style: const TextStyle(
-                                    color: Color(0xFF64748B),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        SizedBox(
-                          width: double.infinity,
-                          child: FilledButton.icon(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF16A34A),
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                            ),
-                            icon: const Icon(Icons.check_circle_outline, size: 16),
-                            label: const Text(
-                              'Accept Delivery',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            onPressed: () => _acceptRequest(request.id),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-        ],
+        // 2. LIVE COVERAGE & ROUTE MAP
+        _buildLiveCoverageMap(profile),
+        const SizedBox(height: AppSpacing.md),
+
+        // 3. SHIFT GLANCE STRIP
+        _buildShiftGlanceStrip(
+          completedCount: profile.completedDeliveriesCount,
+          activeCount: pendingCount + pickedUpCount,
+          requestsCount: data.requests.length,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        // 4. ACTIVE DELIVERY IN PROGRESS (Contextual)
         if (activeOrders.isNotEmpty) ...[
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFF86EFAC)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x1016A34A),
-                  blurRadius: 10,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF16A34A),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: const Icon(
-                        Icons.local_shipping_outlined,
-                        color: Colors.white,
-                        size: 18,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    const Expanded(
-                      child: Text(
-                        'Active Delivery in Progress',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          fontSize: 16,
-                          color: Color(0xFF0F172A),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        activeOrders.first.deliveryStatus ==
-                                DriverDeliveryStatus.assigned
-                            ? 'Go to Pickup'
-                            : 'On the Way',
-                        style: const TextStyle(
-                          color: Color(0xFF166534),
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Store: ${activeOrders.first.sellerStoreName.isNotEmpty ? activeOrders.first.sellerStoreName : "Store"}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    color: Color(0xFF1E293B),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Deliver to: ${[activeOrders.first.deliveryStreet, activeOrders.first.deliveryCity, activeOrders.first.deliveryDistrict].where((e) => (e ?? "").trim().isNotEmpty).join(", ")}',
-                  style: const TextStyle(
-                    color: Color(0xFF475569),
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: activeOrders.first.deliveryStatus ==
-                              DriverDeliveryStatus.assigned
-                          ? const Color(0xFF0284C7)
-                          : const Color(0xFF16A34A),
-                    ),
-                    icon: Icon(
-                      activeOrders.first.deliveryStatus ==
-                              DriverDeliveryStatus.assigned
-                          ? Icons.inventory_2_outlined
-                          : Icons.check_circle_outline,
-                      size: 18,
-                    ),
-                    label: Text(
-                      activeOrders.first.deliveryStatus ==
-                              DriverDeliveryStatus.assigned
-                          ? 'Confirm Picked Up from Store'
-                          : 'Complete Delivery to Buyer',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    onPressed: () => _setOrderStatus(
-                      activeOrders.first.id,
-                      activeOrders.first.deliveryStatus ==
-                              DriverDeliveryStatus.assigned
-                          ? DriverDeliveryStatus.pickedUp
-                          : DriverDeliveryStatus.delivered,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          _buildActiveDeliveryCard(activeOrders.first),
+          const SizedBox(height: AppSpacing.md),
         ],
-        PremiumSurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      statusText,
-                      style: const TextStyle(
-                        color: Color(0xFF0F172A),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      color: profile.isApproved
-                          ? const Color(0xFFEAF6EE)
-                          : (isRejected
-                                ? const Color(0xFFFEF2F2)
-                                : const Color(0xFFFEF3C7)),
-                      border: Border.all(
-                        color: profile.isApproved
-                            ? const Color(0xFF86EFAC)
-                            : (isRejected
-                                  ? const Color(0xFFFCA5A5)
-                                  : const Color(0xFFFDE68A)),
-                      ),
-                    ),
-                    child: Text(
-                      profile.isApproved
-                          ? 'Verified'
-                          : (isRejected
-                                ? 'Rejected'
-                                : (isSuspended ? 'Suspended' : 'Pending')),
-                      style: const TextStyle(
-                        color: Color(0xFF0F172A),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: _overviewMetricTile(
-                      'Assigned',
-                      '$pendingCount',
-                      icon: Icons.assignment_outlined,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _overviewMetricTile(
-                      'Picked Up',
-                      '$pickedUpCount',
-                      icon: Icons.local_shipping_outlined,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SwitchListTile(
-                value: profile.isAvailable,
-                onChanged: canToggleAvailability ? _updateAvailability : null,
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                title: Text(
-                  profile.isAvailable ? 'You are Online' : 'Go Online',
-                  style: const TextStyle(
-                    color: Color(0xFF0F172A),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: Text(
-                  canToggleAvailability
-                      ? 'Receive new delivery assignments instantly'
-                      : 'Available after admin approval',
-                  style: const TextStyle(color: Color(0xFF64748B)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        PremiumSurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Shift Snapshot',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 18,
-                  letterSpacing: -0.2,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  _overviewMetricTile(
-                    'Completed',
-                    '${profile.completedDeliveriesCount}',
-                    icon: Icons.task_alt_outlined,
-                  ),
-                  _overviewMetricTile(
-                    'Pending Requests',
-                    '${data.requests.length}',
-                    icon: Icons.notifications_active_outlined,
-                  ),
-                  _overviewMetricTile(
-                    'Radius',
-                    '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
-                    icon: Icons.radar_outlined,
-                  ),
-                  _overviewMetricTile(
-                    'Mode',
-                    profile.isAvailable ? 'Active' : 'Standby',
-                    icon: profile.isAvailable
-                        ? Icons.flash_on_outlined
-                        : Icons.mode_standby_outlined,
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _buildLiveMapCard(profile),
-        const SizedBox(height: AppSpacing.md),
-        PremiumSurfaceCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Live Location Control',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 18,
-                  letterSpacing: -0.2,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Current: ${profile.currentLatitude.toStringAsFixed(5)}, ${profile.currentLongitude.toStringAsFixed(5)}',
-                style: TextStyle(color: Colors.grey.shade700),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _refreshLocation,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF1F7A4D),
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Update GPS Location'),
-                      SizedBox(width: 8),
-                      Icon(Icons.gps_fixed_rounded, size: 18),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+
+        // 5. DISPATCH REQUESTS (Contextual)
+        if (data.requests.isNotEmpty) ...[
+          _buildDispatchRequestsSection(data.requests),
+          const SizedBox(height: AppSpacing.md),
+        ],
+
+        // 6. HERO SHIFT CONTROLLER
+        _buildHeroShiftController(profile, canToggleAvailability),
+        const SizedBox(height: AppSpacing.lg),
+
       ],
     );
   }
 
-  Widget _buildLiveMapCard(DriverProfile profile) {
+  Widget _buildDriverIdentityBar(DriverProfile profile) {
+    final initials = _getDriverInitials(profile.applicantName);
+    final isRejected = profile.status == DriverApprovalStatus.rejected;
+    final isSuspended = profile.status == DriverApprovalStatus.suspended;
+
+    final Color statusBg;
+    final Color statusTextColor;
+    final Color statusBorderColor;
+    final String statusLabel;
+
+    if (profile.isApproved) {
+      statusBg = const Color(0xFFDCFCE7);
+      statusTextColor = const Color(0xFF166534);
+      statusBorderColor = const Color(0xFF86EFAC);
+      statusLabel = 'Verified';
+    } else if (isRejected) {
+      statusBg = const Color(0xFFFEF2F2);
+      statusTextColor = const Color(0xFF991B1B);
+      statusBorderColor = const Color(0xFFFCA5A5);
+      statusLabel = 'Rejected';
+    } else if (isSuspended) {
+      statusBg = const Color(0xFFFFFBEB);
+      statusTextColor = const Color(0xFF92400E);
+      statusBorderColor = const Color(0xFFFDE68A);
+      statusLabel = 'Suspended';
+    } else {
+      statusBg = const Color(0xFFFEF3C7);
+      statusTextColor = const Color(0xFF92400E);
+      statusBorderColor = const Color(0xFFFDE68A);
+      statusLabel = 'Pending';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: const Color(0xFF1E5E3A),
+            backgroundImage: (profile.applicantProfileImageUrl != null &&
+                    profile.applicantProfileImageUrl!.trim().isNotEmpty)
+                ? NetworkImage(profile.applicantProfileImageUrl!)
+                : null,
+            child: (profile.applicantProfileImageUrl == null ||
+                    profile.applicantProfileImageUrl!.trim().isEmpty)
+                ? Text(
+                    initials,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  )
+                : null,
+          ),
+          const SizedBox(width: AppSpacing.sm + 4),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  profile.applicantName.isNotEmpty
+                      ? profile.applicantName
+                      : 'Driver Partner',
+                  style: GoogleFonts.inter(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    letterSpacing: -0.2,
+                    color: const Color(0xFF0F172A),
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    Icon(
+                      _getVehicleIcon(profile.vehicleType),
+                      size: 14,
+                      color: const Color(0xFF64748B),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${profile.vehicleType.label} • ${profile.vehicleRegistrationNumber.isNotEmpty ? profile.vehicleRegistrationNumber : "Registered"}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFEF3C7),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            size: 13,
+                            color: Color(0xFFD97706),
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            profile.rating > 0
+                                ? profile.rating.toStringAsFixed(1)
+                                : 'New',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: statusBg,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: statusBorderColor),
+            ),
+            child: Text(
+              statusLabel,
+              style: TextStyle(
+                color: statusTextColor,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLiveCoverageMap(DriverProfile profile) {
     final lat = _currentLat ?? profile.currentLatitude;
     final lng = _currentLng ?? profile.currentLongitude;
     final center = LatLng(lat, lng);
     final radiusMeters = profile.maxDeliveryRadiusKm * 1000;
 
-    return PremiumSurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Coverage Zone',
-                style: GoogleFonts.inter(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 18,
-                  letterSpacing: -0.2,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF6EE),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km',
-                  style: const TextStyle(
-                    color: Color(0xFF166534),
-                    fontWeight: FontWeight.w700,
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-            ],
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
           ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              height: 220,
-              child: FlutterMap(
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          height: 240,
+          child: Stack(
+            children: [
+              FlutterMap(
                 mapController: _driverMapController,
                 options: MapOptions(
                   initialCenter: center,
@@ -1502,25 +1210,835 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                         point: center,
                         width: 44,
                         height: 44,
-                        child: const Icon(
-                          Icons.navigation_rounded,
-                          color: Color(0xFF0EA5E9),
-                          size: 28,
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0284C7),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF0284C7).withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: const Icon(
+                            Icons.navigation_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ],
               ),
+              Positioned(
+                top: 12,
+                left: 12,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x1A000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: profile.isAvailable
+                              ? const Color(0xFF16A34A)
+                              : const Color(0xFF94A3B8),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        profile.isAvailable ? 'Online • Ready' : 'Offline • Standby',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: profile.isAvailable
+                              ? const Color(0xFF166534)
+                              : const Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.95),
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x1A000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.radar_rounded,
+                        size: 14,
+                        color: Color(0xFF1E5E3A),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km Radius',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF1E5E3A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 12,
+                left: 12,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.88),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.gps_fixed_rounded,
+                        size: 12,
+                        color: Color(0xFF38BDF8),
+                      ),
+                      SizedBox(width: 5),
+                      Text(
+                        'GPS Active • High Accuracy',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: 12,
+                right: 12,
+                child: Material(
+                  color: Colors.white,
+                  shape: const CircleBorder(),
+                  elevation: 4,
+                  shadowColor: const Color(0x33000000),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: _refreshLocation,
+                    child: const Padding(
+                      padding: EdgeInsets.all(10),
+                      child: Icon(
+                        Icons.my_location_rounded,
+                        size: 20,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShiftGlanceStrip({
+    required int completedCount,
+    required int activeCount,
+    required int requestsCount,
+  }) {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildGlanceCard(
+            label: 'Completed',
+            value: '$completedCount',
+            icon: Icons.task_alt_rounded,
+            iconColor: const Color(0xFF16A34A),
+            iconBg: const Color(0xFFDCFCE7),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: _buildGlanceCard(
+            label: 'In Progress',
+            value: '$activeCount',
+            icon: Icons.route_rounded,
+            iconColor: const Color(0xFF0284C7),
+            iconBg: const Color(0xFFE0F2FE),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: _buildGlanceCard(
+            label: 'Requests',
+            value: '$requestsCount',
+            icon: Icons.notifications_active_outlined,
+            iconColor: const Color(0xFFD97706),
+            iconBg: const Color(0xFFFEF3C7),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGlanceCard({
+    required String label,
+    required String value,
+    required IconData icon,
+    required Color iconColor,
+    required Color iconBg,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x06000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: iconBg,
+              borderRadius: BorderRadius.circular(8),
             ),
+            child: Icon(icon, size: 16, color: iconColor),
           ),
           const SizedBox(height: 8),
           Text(
-            'Live-tracking your driver position and active service radius.',
-            style: TextStyle(
-              color: Colors.grey.shade700,
+            value,
+            style: GoogleFonts.inter(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF0F172A),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
+              color: Color(0xFF64748B),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActiveDeliveryCard(DriverOrder order) {
+    final destination = [
+      order.deliveryStreet,
+      order.deliveryCity,
+      order.deliveryDistrict,
+    ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
+
+    final isAssigned = order.deliveryStatus == DriverDeliveryStatus.assigned;
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF86EFAC)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x1016A34A),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: isAssigned
+                      ? const Color(0xFF0284C7)
+                      : const Color(0xFF16A34A),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.local_shipping_outlined,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              const Expanded(
+                child: Text(
+                  'Active Delivery in Progress',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: isAssigned
+                      ? const Color(0xFFE0F2FE)
+                      : const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  isAssigned ? 'Pickup Stage' : 'Delivery Stage',
+                  style: TextStyle(
+                    color: isAssigned
+                        ? const Color(0xFF0369A1)
+                        : const Color(0xFF166534),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFE2E8F0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.storefront_rounded,
+                      size: 18,
+                      color: Color(0xFF0284C7),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'STORE PICKUP',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            order.sellerStoreName.isNotEmpty
+                                ? order.sellerStoreName
+                                : 'Partner Store',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Container(
+                  margin: const EdgeInsets.only(left: 8),
+                  height: 14,
+                  width: 2,
+                  color: const Color(0xFFCBD5E1),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.location_on_rounded,
+                      size: 18,
+                      color: Color(0xFF16A34A),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'DELIVERY DESTINATION',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF64748B),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            destination.isNotEmpty
+                                ? destination
+                                : 'Customer Address',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: isAssigned
+                    ? const Color(0xFF0284C7)
+                    : const Color(0xFF16A34A),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: Icon(
+                isAssigned
+                    ? Icons.inventory_2_outlined
+                    : Icons.check_circle_outline,
+                size: 18,
+              ),
+              label: Text(
+                isAssigned
+                    ? 'Confirm Picked Up from Store'
+                    : 'Complete Delivery to Buyer',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              onPressed: () => _setOrderStatus(
+                order.id,
+                isAssigned
+                    ? DriverDeliveryStatus.pickedUp
+                    : DriverDeliveryStatus.delivered,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDispatchRequestsSection(List<DeliveryRequestModel> requests) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFFEFF6FF), Color(0xFFDBEAFE)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFF93C5FD)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x141E40AF),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2563EB),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.bolt_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  '${requests.length} Delivery Request${requests.length > 1 ? "s" : ""} Received',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    color: Color(0xFF1E3A8A),
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 3,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2563EB),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'New Dispatch',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...requests.take(2).map((request) {
+            final destination = [
+              request.deliveryStreet,
+              request.deliveryCity,
+              request.deliveryDistrict,
+            ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
+
+            final secondsLeft = request.expiresAt
+                .difference(DateTime.now())
+                .inSeconds
+                .clamp(0, 999);
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFBFDBFE)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.storefront_outlined,
+                        size: 16,
+                        color: Color(0xFF2563EB),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          request.sellerStoreName.isNotEmpty
+                              ? request.sellerStoreName
+                              : 'Partner Store',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'LKR ${request.totalAmount.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: Color(0xFF16A34A),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (destination.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 14,
+                          color: Color(0xFF64748B),
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            destination,
+                            style: const TextStyle(
+                              color: Color(0xFF64748B),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF6FF),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.timer_outlined,
+                          size: 13,
+                          color: Color(0xFF2563EB),
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Expires in ${secondsLeft}s',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF1E40AF),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF16A34A),
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      icon: const Icon(Icons.check_circle_outline, size: 16),
+                      label: const Text(
+                        'Accept Delivery',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      onPressed: () => _acceptRequest(request.id),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroShiftController(DriverProfile profile, bool canToggleAvailability) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF6EE),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.tune_rounded,
+                  size: 18,
+                  color: Color(0xFF1E5E3A),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Shift Command & Availability',
+                      style: GoogleFonts.inter(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 15,
+                        color: const Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      profile.isAvailable
+                          ? 'Online • Actively receiving delivery dispatches'
+                          : (canToggleAvailability
+                              ? 'Offline • Tap below to start your shift'
+                              : 'Offline • Awaiting admin verification'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Material(
+            color: profile.isAvailable
+                ? const Color(0xFFDCFCE7)
+                : const Color(0xFFF1F5F9),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: canToggleAvailability
+                  ? () => _updateAvailability(!profile.isAvailable)
+                  : () => _showSnack('Available after admin approval'),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: profile.isAvailable
+                        ? const Color(0xFF86EFAC)
+                        : const Color(0xFFCBD5E1),
+                    width: 1.5,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.power_settings_new_rounded,
+                      color: profile.isAvailable
+                          ? const Color(0xFF16A34A)
+                          : const Color(0xFF64748B),
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      profile.isAvailable
+                          ? 'ON DUTY — TAP TO GO OFFLINE'
+                          : 'OFF DUTY — TAP TO GO ONLINE',
+                      style: TextStyle(
+                        color: profile.isAvailable
+                            ? const Color(0xFF166534)
+                            : const Color(0xFF334155),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFF1F5F9)),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.badge_outlined,
+                  size: 14,
+                  color: Color(0xFF64748B),
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    profile.licenseNumber.isNotEmpty
+                        ? 'License: ${profile.licenseNumber}'
+                        : 'Verified Driver',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Color(0xFF475569),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Icon(
+                  Icons.radar_outlined,
+                  size: 14,
+                  color: Color(0xFF64748B),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km radius',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF475569),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -2201,75 +2719,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     );
   }
 
-  Widget _overviewMetricTile(
-    String label,
-    String value, {
-    required IconData icon,
-    bool emphasize = false,
-  }) {
-    final baseColor = emphasize
-        ? const Color(0xFF111827)
-        : const Color(0xFFF1F5F9);
-    final textColor = emphasize ? Colors.white : const Color(0xFF0F172A);
-    return Container(
-      constraints: const BoxConstraints(minWidth: 140),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: baseColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: emphasize ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: emphasize
-                  ? const Color(0x1FFFFFFF)
-                  : const Color(0xFFE2E8F0),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(
-              icon,
-              size: 16,
-              color: emphasize ? Colors.white : const Color(0xFF0F172A),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: emphasize
-                        ? const Color(0xFF94A3B8)
-                        : const Color(0xFF475569),
-                  ),
-                ),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: textColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+
 
   String _shortOrderCode(String id) {
     final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
