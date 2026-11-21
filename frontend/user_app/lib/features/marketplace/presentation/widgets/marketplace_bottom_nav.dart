@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/ui/dashboard_mode_switcher.dart';
 import '../marketplace_shell_page.dart';
 
 class MarketplaceBottomNav extends StatelessWidget {
@@ -18,22 +19,22 @@ class MarketplaceBottomNav extends StatelessWidget {
       height: 72,
       onDestinationSelected: (index) =>
           MarketplaceShellPage.openTab(context, index),
-      destinations: const [
-        NavigationDestination(
+      destinations: [
+        const NavigationDestination(
           icon: Icon(Icons.storefront_outlined),
           label: 'Shop',
         ),
-        NavigationDestination(
+        const NavigationDestination(
           icon: Icon(Icons.receipt_long_outlined),
           label: 'Orders',
         ),
-        NavigationDestination(
+        const NavigationDestination(
           icon: Icon(Icons.shopping_cart_outlined),
           label: 'Cart',
         ),
-        NavigationDestination(
-          icon: Icon(Icons.person_outline),
-          label: 'Profile',
+        DashboardModeSwitcher.profileDestination(
+          context,
+          currentMode: DashboardMode.buyer,
         ),
       ],
     );

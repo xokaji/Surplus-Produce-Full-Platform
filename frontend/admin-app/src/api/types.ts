@@ -355,3 +355,13 @@ export type AdminDashboardSummary = {
   // Charts
   dailyTrends: AdminDailyTrendPoint[]
 }
+
+export type DeliveryFeeConfig = {
+  baseFee: number
+  perKmRate: number
+  minimumFee: number
+  maximumFee: number
+  activePreset?: string | null
+  updatedAt?: string | null
+}
+

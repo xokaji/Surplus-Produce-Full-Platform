@@ -41,16 +41,16 @@ class SellerDashboardRepository {
   }
 
   Future<void> createProduct(Map<String, dynamic> payload) async {
-    dev.log('📦 createProduct payload: $payload', name: 'SellerRepo');
+    dev.log('[CREATE_PRODUCT] payload: $payload', name: 'SellerRepo');
     try {
       final response = await _dio.post('/produce', data: payload);
       dev.log(
-        '✅ createProduct success: ${response.statusCode}',
+        '[CREATE_PRODUCT] success: ${response.statusCode}',
         name: 'SellerRepo',
       );
     } on DioException catch (e) {
       dev.log(
-        '❌ createProduct FAILED\n'
+        '[CREATE_PRODUCT] FAILED\n'
         '  Status : ${e.response?.statusCode}\n'
         '  Body   : ${e.response?.data}\n'
         '  Message: ${e.message}',

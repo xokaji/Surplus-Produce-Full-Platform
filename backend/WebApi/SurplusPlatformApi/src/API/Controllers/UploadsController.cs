@@ -41,6 +41,7 @@ namespace SurplusPlatformApi.src.API.Controllers
             ["driverNicFront"] = "driver/nic_front",
             ["driverNicBack"] = "driver/nic_back",
             ["shopBanner"] = "shop/banner",
+            ["supportAttachment"] = "support/attachments",
         };
 
         public UploadsController(IWebHostEnvironment environment, ILogger<UploadsController> logger)

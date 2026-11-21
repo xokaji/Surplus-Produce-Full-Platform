@@ -106,7 +106,6 @@ class DriverController extends AsyncNotifier<DriverState> {
           maxDeliveryRadiusKm: maxDeliveryRadiusKm,
         );
       } on DioException catch (e) {
-        // If profile already exists, recover by loading existing profile.
         final code = e.response?.statusCode;
         final message = (e.response?.data is Map)
             ? (e.response?.data['message']?.toString().toLowerCase() ?? '')
@@ -156,6 +155,43 @@ class DriverController extends AsyncNotifier<DriverState> {
         requests: previous?.requests ?? const [],
       );
     });
+  }
+
+  Future<DriverProfile> updateProfile({
+    String? applicantName,
+    String? applicantPhone,
+    String? applicantProfileImageUrl,
+    required DriverVehicleType vehicleType,
+    required int vehicleYear,
+    required String vehicleImageUrl,
+    required String licenseNumber,
+    required String vehicleRegistrationNumber,
+    double? latitude,
+    double? longitude,
+    required double maxDeliveryRadiusKm,
+  }) async {
+    final previous = state.valueOrNull;
+    final updated = await _repo.updateProfile(
+      applicantName: applicantName,
+      applicantPhone: applicantPhone,
+      applicantProfileImageUrl: applicantProfileImageUrl,
+      vehicleType: vehicleType,
+      vehicleYear: vehicleYear,
+      vehicleImageUrl: vehicleImageUrl,
+      licenseNumber: licenseNumber,
+      vehicleRegistrationNumber: vehicleRegistrationNumber,
+      latitude: latitude,
+      longitude: longitude,
+      maxDeliveryRadiusKm: maxDeliveryRadiusKm,
+    );
+    state = AsyncData(
+      DriverState(
+        profile: updated,
+        orders: previous?.orders ?? const [],
+        requests: previous?.requests ?? const [],
+      ),
+    );
+    return updated;
   }
 
   Future<void> updateLocation({
@@ -214,7 +250,6 @@ class DriverController extends AsyncNotifier<DriverState> {
         ),
       );
     } catch (_) {
-      // Keep prior UI state when background polling fails.
       if (current != null) {
         state = AsyncData(current);
       }

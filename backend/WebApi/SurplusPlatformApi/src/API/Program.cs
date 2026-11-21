@@ -67,6 +67,11 @@ namespace SurplusPlatformApi.src.API
             builder.Services.AddScoped<IDriverService, DriverService>();
             builder.Services.Configure<DeliveryFeeConfig>(
                 builder.Configuration.GetSection("DeliveryFeeConfig"));
+            if (!builder.Environment.IsEnvironment("Testing"))
+            {
+                builder.Services.PostConfigure<DeliveryFeeConfig>(cfg =>
+                    cfg.LoadPersistedIfPresent(builder.Environment.ContentRootPath));
+            }
             builder.Services.AddHostedService<DeliveryRequestCleanupService>();
 
             // ML service HTTP clients with explicit 5s timeout (protects IIS worker threads when FastAPI :8000 is offline)

@@ -32,6 +32,44 @@ class SellerRepository {
     return Map<String, dynamic>.from(response.data as Map);
   }
 
+  Future<Map<String, dynamic>> updateMyStore({
+    required String storeName,
+    String? storeLogoUrl,
+    required String storeDescription,
+    String? storeBannerImageUrl,
+    required String phoneNumber,
+    required String streetAddress,
+    required String city,
+    required String district,
+    required String country,
+    String? googleMapsPin,
+    required int businessType,
+    String? nicNumber,
+    String? businessRegistration,
+    bool foodSafetyAgreementAccepted = true,
+  }) async {
+    final response = await _dio.put(
+      '/seller/my-store',
+      data: {
+        'storeName': storeName,
+        'storeLogoUrl': storeLogoUrl,
+        'storeDescription': storeDescription,
+        'storeBannerImageUrl': storeBannerImageUrl,
+        'phoneNumber': phoneNumber,
+        'streetAddress': streetAddress,
+        'city': city,
+        'district': district,
+        'country': country,
+        'googleMapsPin': googleMapsPin,
+        'businessType': businessType,
+        'nicNumber': nicNumber,
+        'businessRegistration': businessRegistration,
+        'foodSafetyAgreementAccepted': foodSafetyAgreementAccepted,
+      },
+    );
+    return Map<String, dynamic>.from(response.data as Map);
+  }
+
   Future<void> createStore({
     required String storeName,
     String? storeLogoUrl,

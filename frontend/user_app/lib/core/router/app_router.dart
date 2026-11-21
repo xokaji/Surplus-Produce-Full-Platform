@@ -204,7 +204,15 @@ final appRouter = GoRouter(
     ),
     GoRoute(
       path: '/support/report',
-      builder: (context, state) => const SupportReportPage(),
+      builder: (context, state) {
+        final qp = state.uri.queryParameters;
+        return SupportReportPage(
+          initialRole: qp['role'],
+          initialPresetId: qp['preset'],
+          initialView: qp['view'],
+          initialOrderId: qp['orderId'],
+        );
+      },
     ),
     GoRoute(
       path: '/dashboard/buyer',

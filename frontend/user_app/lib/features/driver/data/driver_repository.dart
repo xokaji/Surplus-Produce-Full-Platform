@@ -66,6 +66,42 @@ class DriverRepository {
     return DriverProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
   }
 
+  Future<DriverProfile> updateProfile({
+    String? applicantName,
+    String? applicantPhone,
+    String? applicantProfileImageUrl,
+    required DriverVehicleType vehicleType,
+    required int vehicleYear,
+    required String vehicleImageUrl,
+    required String licenseNumber,
+    required String vehicleRegistrationNumber,
+    double? latitude,
+    double? longitude,
+    required double maxDeliveryRadiusKm,
+  }) async {
+    final response = await _dio.put(
+      '/driver/profile',
+      data: {
+        if (applicantName != null && applicantName.trim().isNotEmpty)
+          'applicantName': applicantName.trim(),
+        if (applicantPhone != null && applicantPhone.trim().isNotEmpty)
+          'applicantPhone': applicantPhone.trim(),
+        if (applicantProfileImageUrl != null &&
+            applicantProfileImageUrl.trim().isNotEmpty)
+          'applicantProfileImageUrl': applicantProfileImageUrl.trim(),
+        'vehicleType': vehicleType.apiValue,
+        'vehicleYear': vehicleYear,
+        'vehicleImageUrl': vehicleImageUrl.trim(),
+        'licenseNumber': licenseNumber.trim(),
+        'vehicleRegistrationNumber': vehicleRegistrationNumber.trim(),
+        'currentLatitude': latitude,
+        'currentLongitude': longitude,
+        'maxDeliveryRadiusKm': maxDeliveryRadiusKm,
+      },
+    );
+    return DriverProfile.fromJson(Map<String, dynamic>.from(response.data as Map));
+  }
+
   Future<DriverProfile?> getMeOrNull() async {
     try {
       final response = await _dio.get('/driver/me');

@@ -82,12 +82,6 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
           ),
         ),
         actions: [
-          if (_currentIndex == 0) ...[
-            const DashboardModeSwitcher.compact(
-              currentMode: DashboardMode.buyer,
-            ),
-            const SizedBox(width: 4),
-          ],
           Padding(
             padding: const EdgeInsets.only(right: 10),
             child: AnimatedBuilder(
@@ -154,9 +148,9 @@ class _MarketplaceShellPageState extends State<MarketplaceShellPage> {
                 ),
                 label: 'Cart',
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline),
-                label: 'Profile',
+              DashboardModeSwitcher.profileDestination(
+                context,
+                currentMode: DashboardMode.buyer,
               ),
             ],
           );

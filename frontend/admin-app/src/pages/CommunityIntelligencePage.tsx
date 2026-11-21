@@ -1,4 +1,3 @@
-import { Column } from '@ant-design/plots'
 import {
   CarOutlined,
   DownloadOutlined,
@@ -7,6 +6,7 @@ import {
   ShopOutlined,
   ShoppingCartOutlined,
   TeamOutlined,
+  WarningOutlined,
 } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -17,22 +17,31 @@ import {
   Empty,
   Input,
   Row,
+  Segmented,
   Select,
+  Skeleton,
   Space,
-  Statistic,
   Table,
   Tag,
   Typography,
 } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import type { EChartsCoreOption } from 'echarts/core'
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { getCommunityAnalytics } from '../api/analytics'
 import type {
+  AreaActivity,
   CommunityAnalytics,
+  DeliveryActivity,
+  DemandInsight,
   ProductionRecommendation,
+  SellerActivity,
   SellerSurplus,
+  SupplyGap,
 } from '../api/analytics'
-import { useThemeMode } from '../app/theme'
 import { useAuth } from '../auth/AuthContext'
+import { EChart, useChartThemeTokens, type ChartThemeTokens } from '../components/EChart'
 import { exportCsv } from '../utils/exportCsv'
 
 type DaysFilter = 7 | 30 | 90
@@ -44,80 +53,253 @@ type CommunitySection =
   | 'sellers'
   | 'delivery'
 
-type SectionToolsProps = {
+const SECTION_TABS: { label: string; value: CommunitySection; path: string }[] = [
+  { label: 'Demand', value: 'demand', path: '/community-intelligence/demand' },
+  { label: 'Supply Gaps & AI', value: 'supply-gaps', path: '/community-intelligence/supply-gaps' },
+  { label: 'Areas', value: 'areas', path: '/community-intelligence/areas' },
+  { label: 'Sellers', value: 'sellers', path: '/community-intelligence/sellers' },
+  { label: 'Delivery', value: 'delivery', path: '/community-intelligence/delivery' },
+]
+
+function formatLkr(value: number): string {
+  return `LKR ${Number(value || 0).toLocaleString('en-LK', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`
+}
+
+function formatCompactLkr(value: number): string {
+  if (value >= 1_000_000) return `LKR ${(value / 1_000_000).toFixed(2)}M`
+  if (value >= 100_000) return `LKR ${(value / 1_000).toFixed(1)}K`
+  return `LKR ${Number(value || 0).toLocaleString('en-LK', {
+    maximumFractionDigits: 0,
+  })}`
+}
+
+function priorityColor(priority: string): string {
+  switch (priority) {
+    case 'Critical':
+      return 'red'
+    case 'High':
+      return 'volcano'
+    case 'Watch':
+      return 'gold'
+    case 'Balanced':
+      return 'green'
+    default:
+      return 'default'
+  }
+}
+
+function recommendationColor(recommendation: string): string {
+  switch (recommendation) {
+    case 'Reallocate Surplus':
+      return 'green'
+    case 'Urgent Restock':
+      return 'red'
+    case 'Onboard Store':
+      return 'gold'
+    default:
+      return 'blue'
+  }
+}
+
+type KpiItem = {
+  key: string
+  label: string
   value: string
-  options: { label: string; value: string }[]
-  onChange: (value: string) => void
-  search: string
-  onSearch: (value: string) => void
-  onExport: () => void
-  hasData: boolean
+  badge?: React.ReactNode
+  valueColor?: string
+  icon?: React.ReactNode
+  iconBg?: string
+  iconColor?: string
 }
 
-function SectionTools({
-  value,
-  options,
-  onChange,
-  search,
-  onSearch,
-  onExport,
-  hasData,
-}: SectionToolsProps) {
-  return (
-    <Space wrap>
-      <Select
-        value={value}
-        options={options}
-        onChange={onChange}
-        style={{ minWidth: 180 }}
-      />
-      <Input.Search
-        allowClear
-        value={search}
-        onChange={(event) => onSearch(event.target.value)}
-        placeholder="Filter rows..."
-        style={{ width: 200 }}
-      />
-      <Button
-        icon={<DownloadOutlined />}
-        disabled={!hasData}
-        onClick={onExport}
-      >
-        Excel CSV
-      </Button>
-    </Space>
-  )
-}
+function buildSectionKpis(section: CommunitySection, data?: CommunityAnalytics): KpiItem[] {
+  if (!data) return []
 
-function titleFor(section: CommunitySection) {
-  switch (section) {
-    case 'demand':
-      return 'Most Demanded Produce'
-    case 'supply-gaps':
-      return 'Supply Gaps & Shortages'
-    case 'areas':
-      return 'Regional Area Activity'
-    case 'sellers':
-      return 'Seller Store Activity'
-    case 'delivery':
-      return 'Delivery & Fleet Activity'
-  }
-}
-
-function subtitleFor(section: CommunitySection) {
-  if (section === 'areas') {
-    return 'City/area marketplace reach, fulfillment mix, and community support priorities.'
-  }
   if (section === 'demand') {
-    return 'Rescued demand volume, buyer reach, live stock context, and average pricing from order records.'
+    return [
+      {
+        key: 'orders',
+        label: 'Orders',
+        value: data.totalOrders.toLocaleString(),
+        icon: <ShoppingCartOutlined />,
+        iconBg: 'rgba(2, 132, 199, 0.12)',
+        iconColor: '#0284c7',
+      },
+      {
+        key: 'buyers',
+        label: 'Active Buyers',
+        value: data.activeBuyers.toLocaleString(),
+        icon: <TeamOutlined />,
+        iconBg: 'rgba(22, 163, 74, 0.12)',
+        iconColor: '#16a34a',
+      },
+      {
+        key: 'stores',
+        label: 'Active Stores',
+        value: data.activeSellerStores.toLocaleString(),
+        icon: <ShopOutlined />,
+        iconBg: 'rgba(13, 148, 136, 0.12)',
+        iconColor: '#0d9488',
+      },
+      {
+        key: 'value',
+        label: 'Order Value',
+        value: formatCompactLkr(data.orderValue),
+        iconBg: 'rgba(22, 101, 52, 0.12)',
+        iconColor: '#166534',
+      },
+    ]
   }
+
   if (section === 'supply-gaps') {
-    return 'Commodities where recorded buyer demand exceeds currently available local surplus stock.'
+    const gaps = data.supplyGaps
+    const totalShortage = gaps.reduce((sum, g) => sum + g.gapScore, 0)
+    const reallocatableCount = data.productionRecommendations.filter(
+      (r) => r.recommendation === 'Reallocate Surplus',
+    ).length
+    const avgSellers =
+      gaps.length > 0
+        ? gaps.reduce((sum, g) => sum + g.sellerCount, 0) / gaps.length
+        : 0
+
+    return [
+      {
+        key: 'gaps',
+        label: 'Active Gaps',
+        value: String(gaps.length),
+        badge:
+          gaps.length > 0 ? (
+            <Tag color="red" style={{ margin: 0, fontSize: 11 }}>
+              Tracked
+            </Tag>
+          ) : undefined,
+      },
+      {
+        key: 'deficit',
+        label: 'Net Deficit',
+        value: `${totalShortage.toFixed(1)} units`,
+        valueColor: totalShortage > 0 ? '#dc2626' : undefined,
+      },
+      {
+        key: 'reallocatable',
+        label: 'Reallocatable',
+        value: String(reallocatableCount),
+        badge:
+          reallocatableCount > 0 ? (
+            <Tag color="green" style={{ margin: 0, fontSize: 11 }}>
+              Surplus Match
+            </Tag>
+          ) : undefined,
+      },
+      {
+        key: 'sellers-per-gap',
+        label: 'Avg Sellers / Gap',
+        value: avgSellers.toFixed(1),
+      },
+    ]
   }
+
+  if (section === 'areas') {
+    const areas = data.areaActivity
+    const totalOrders = areas.reduce((s, r) => s + r.orderCount, 0)
+    return [
+      {
+        key: 'areas',
+        label: 'Active Areas',
+        value: String(areas.length),
+        icon: <TeamOutlined />,
+        iconBg: 'rgba(22, 163, 74, 0.12)',
+        iconColor: '#16a34a',
+      },
+      {
+        key: 'orders',
+        label: 'Orders',
+        value: totalOrders.toLocaleString(),
+        icon: <ShoppingCartOutlined />,
+        iconBg: 'rgba(2, 132, 199, 0.12)',
+        iconColor: '#0284c7',
+      },
+      {
+        key: 'buyers',
+        label: 'Unique Buyers',
+        value: data.activeBuyers.toLocaleString(),
+      },
+      {
+        key: 'stores',
+        label: 'Active Stores',
+        value: data.activeSellerStores.toLocaleString(),
+        icon: <ShopOutlined />,
+        iconBg: 'rgba(13, 148, 136, 0.12)',
+        iconColor: '#0d9488',
+      },
+    ]
+  }
+
   if (section === 'sellers') {
-    return 'Store reach, active catalog listings, stock depth, sales volume, and GMV order value.'
+    const sellers = data.sellerActivity
+    const totalListings = sellers.reduce((s, r) => s + r.listingCount, 0)
+    const totalOrders = sellers.reduce((s, r) => s + r.orderCount, 0)
+    const totalValue = sellers.reduce((s, r) => s + r.orderValue, 0)
+
+    return [
+      {
+        key: 'stores',
+        label: 'Approved Stores',
+        value: String(sellers.length),
+        icon: <ShopOutlined />,
+        iconBg: 'rgba(22, 163, 74, 0.12)',
+        iconColor: '#16a34a',
+      },
+      { key: 'listings', label: 'Listings', value: totalListings.toLocaleString() },
+      { key: 'orders', label: 'Orders', value: totalOrders.toLocaleString() },
+      { key: 'gmv', label: 'Store GMV', value: formatCompactLkr(totalValue) },
+    ]
   }
-  return 'Fulfillment demand, driver-search pressure, average route distance, and delivery fees.'
+
+  const delivery = data.deliveryActivity
+  const totalDelivery = delivery.reduce((s, r) => s + r.deliveryOrders, 0)
+  const totalDelivered = delivery.reduce((s, r) => s + r.deliveredOrders, 0)
+  const weightedDistance =
+    totalDelivery > 0
+      ? delivery.reduce((s, r) => s + r.averageDistanceKm * r.deliveryOrders, 0) /
+        totalDelivery
+      : 0
+  const totalFees = delivery.reduce((s, r) => s + r.deliveryFees, 0)
+  const successRate = totalDelivery > 0 ? (totalDelivered / totalDelivery) * 100 : 0
+
+  return [
+    {
+      key: 'delivery-orders',
+      label: 'Delivery Orders',
+      value: totalDelivery.toLocaleString(),
+      icon: <CarOutlined />,
+      iconBg: 'rgba(2, 132, 199, 0.12)',
+      iconColor: '#0284c7',
+    },
+    {
+      key: 'delivered',
+      label: 'Delivered',
+      value: totalDelivered.toLocaleString(),
+      badge: (
+        <Tag color={successRate >= 80 ? 'green' : 'gold'} style={{ margin: 0, fontSize: 11 }}>
+          {successRate.toFixed(0)}%
+        </Tag>
+      ),
+    },
+    {
+      key: 'distance',
+      label: 'Weighted Avg Dist',
+      value: `${weightedDistance.toFixed(2)} km`,
+    },
+    {
+      key: 'fees',
+      label: 'Delivery Fees',
+      value: formatCompactLkr(totalFees),
+    },
+  ]
 }
 
 function SummaryCards({
@@ -129,295 +311,210 @@ function SummaryCards({
   data: CommunityAnalytics | undefined
   loading: boolean
 }) {
-  if (section === 'areas') {
-    const areas = data?.areaActivity ?? []
-    const totalAreas = areas.length
-    const totalOrders = areas.reduce((s, r) => s + r.orderCount, 0)
-    const totalBuyers = data?.activeBuyers ?? areas.reduce((s, r) => s + r.buyerCount, 0)
-    const totalStores = data?.activeSellerStores ?? areas.reduce((s, r) => s + r.sellerStoreCount, 0)
+  const items = useMemo(() => buildSectionKpis(section, data), [section, data])
 
+  if (loading || !data) {
     return (
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic title="Active Areas" value={totalAreas} prefix={<TeamOutlined />} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Total Orders"
-              value={totalOrders}
-              prefix={<ShoppingCartOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Unique Active Buyers"
-              value={totalBuyers}
-              prefix={<TeamOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Active Seller Stores"
-              value={totalStores}
-              prefix={<ShopOutlined />}
-            />
-          </Card>
-        </Col>
-      </Row>
-    )
-  }
-
-  if (section === 'sellers') {
-    const sellers = data?.sellerActivity ?? []
-    const totalStores = sellers.length
-    const totalListings = sellers.reduce((s, r) => s + r.listingCount, 0)
-    const totalOrders = sellers.reduce((s, r) => s + r.orderCount, 0)
-    const totalValue = sellers.reduce((s, r) => s + r.orderValue, 0)
-
-    return (
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Seller Stores"
-              value={totalStores}
-              prefix={<ShopOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic title="Total Listings" value={totalListings} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Total Orders"
-              value={totalOrders}
-              prefix={<ShoppingCartOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Total Order Value"
-              value={totalValue}
-              precision={2}
-              prefix="LKR "
-            />
-          </Card>
-        </Col>
-      </Row>
-    )
-  }
-
-  if (section === 'delivery') {
-    const delivery = data?.deliveryActivity ?? []
-    const totalDelivery = delivery.reduce((s, r) => s + r.deliveryOrders, 0)
-    const totalDelivered = delivery.reduce((s, r) => s + r.deliveredOrders, 0)
-    const avgDist =
-      delivery.length > 0
-        ? delivery.reduce((s, r) => s + r.averageDistanceKm, 0) / delivery.length
-        : 0
-    const totalFees = delivery.reduce((s, r) => s + r.deliveryFees, 0)
-
-    return (
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Delivery Orders"
-              value={totalDelivery}
-              prefix={<CarOutlined />}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic title="Delivered" value={totalDelivered} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Avg Route Distance"
-              value={avgDist}
-              precision={2}
-              suffix=" km"
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={6}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Total Delivery Fees"
-              value={totalFees}
-              precision={2}
-              prefix="LKR "
-            />
-          </Card>
-        </Col>
-      </Row>
-    )
-  }
-
-  if (section === 'supply-gaps') {
-    const gaps = data?.supplyGaps ?? []
-    const totalGaps = gaps.length
-    const totalShortage = gaps.reduce((s, r) => s + r.gapScore, 0)
-    const totalAffected = gaps.reduce((s, r) => s + r.affectedBuyerCount, 0)
-
-    return (
-      <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-        <Col xs={24} sm={8}>
-          <Card loading={loading} size="small">
-            <Statistic title="Identified Supply Gaps" value={totalGaps} />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Cumulative Shortage Units"
-              value={Number(totalShortage).toFixed(1)}
-              valueStyle={{ color: totalShortage > 0 ? '#dc2626' : undefined }}
-            />
-          </Card>
-        </Col>
-        <Col xs={24} sm={8}>
-          <Card loading={loading} size="small">
-            <Statistic
-              title="Affected Buyers"
-              value={totalAffected}
-              prefix={<TeamOutlined />}
-            />
-          </Card>
-        </Col>
+        {Array.from({ length: 4 }).map((_, idx) => (
+          <Col xs={24} sm={12} xl={6} key={idx}>
+            <Card>
+              <Skeleton active paragraph={{ rows: 1 }} />
+            </Card>
+          </Col>
+        ))}
       </Row>
     )
   }
 
   return (
     <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
-      <Col xs={24} sm={8}>
-        <Card loading={loading} size="small">
-          <Statistic
-            title="Period Orders"
-            value={data?.totalOrders ?? 0}
-            prefix={<ShoppingCartOutlined />}
-          />
-        </Card>
-      </Col>
-      <Col xs={24} sm={8}>
-        <Card loading={loading} size="small">
-          <Statistic
-            title="Active Buyers"
-            value={data?.activeBuyers ?? 0}
-            prefix={<TeamOutlined />}
-          />
-        </Card>
-      </Col>
-      <Col xs={24} sm={8}>
-        <Card loading={loading} size="small">
-          <Statistic
-            title="Period Order Value"
-            value={data?.orderValue ?? 0}
-            precision={2}
-            prefix="LKR "
-          />
-        </Card>
-      </Col>
+      {items.map((item) => (
+        <Col xs={24} sm={12} xl={6} key={item.key}>
+          <Card className="metric-card" styles={{ body: { padding: '16px 18px' } }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: 8,
+              }}
+            >
+              <Typography.Text
+                style={{
+                  color: 'var(--color-text-muted)',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.06em',
+                }}
+              >
+                {item.label}
+              </Typography.Text>
+              {item.icon && (
+                <div
+                  className="metric-icon-pill"
+                  style={{
+                    width: 30,
+                    height: 30,
+                    fontSize: 14,
+                    background: item.iconBg,
+                    color: item.iconColor,
+                  }}
+                >
+                  {item.icon}
+                </div>
+              )}
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'baseline',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <Typography.Title
+                level={4}
+                className="tabular-nums"
+                style={{
+                  margin: 0,
+                  fontWeight: 800,
+                  fontSize: 22,
+                  color: item.valueColor ?? 'var(--color-text)',
+                }}
+              >
+                {item.value}
+              </Typography.Title>
+              {item.badge}
+            </div>
+          </Card>
+        </Col>
+      ))}
     </Row>
   )
+}
+
+function buildBaseTooltip(tokens: ChartThemeTokens) {
+  return {
+    trigger: 'axis' as const,
+    axisPointer: { type: 'shadow' as const },
+    backgroundColor: tokens.tooltipBg,
+    borderColor: tokens.tooltipBorder,
+    borderWidth: 1,
+    textStyle: { color: tokens.tooltipText, fontSize: 12 },
+  }
 }
 
 function SectionVisualCharts({
   section,
   data,
-  chartTheme,
+  tokens,
 }: {
   section: CommunitySection
   data: CommunityAnalytics
-  chartTheme: 'classic' | 'classicDark'
+  tokens: ChartThemeTokens
 }) {
   if (section === 'demand') {
-    const topItems = data.topDemandedProduce.slice(0, 8)
-    const supplyVsDemandRows = topItems.flatMap((item) => [
-      {
-        produce: item.produceName,
-        metric: 'Rescued Demand (Ordered)',
-        quantity: Number(item.orderedQuantity ?? 0),
-      },
-      {
-        produce: item.produceName,
-        metric: 'Available Supply',
-        quantity: Number(item.availableQuantity ?? 0),
-      },
-    ])
+    const topItems = [...data.topDemandedProduce].slice(0, 8).reverse()
+    const categories = data.categoryTrends ?? []
 
-    const categoryRows = (data.categoryTrends ?? []).flatMap((cat) => [
-      {
-        category: cat.category,
-        period: 'Current Period',
-        quantity: Number(cat.currentQuantity ?? 0),
-      },
-      {
-        category: cat.category,
-        period: 'Previous Period',
-        quantity: Number(cat.previousQuantity ?? 0),
-      },
-    ])
+    if (topItems.length === 0 && categories.length === 0) return null
 
-    if (supplyVsDemandRows.length === 0 && categoryRows.length === 0) return null
+    const demandBarOption: EChartsCoreOption = {
+      tooltip: buildBaseTooltip(tokens),
+      legend: {
+        top: 0,
+        right: 0,
+        textStyle: { color: tokens.muted, fontSize: 12 },
+        itemWidth: 10,
+        itemHeight: 10,
+      },
+      grid: { top: 32, right: 20, bottom: 20, left: 10, containLabel: true },
+      xAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
+        axisLabel: { color: tokens.muted, fontSize: 11 },
+      },
+      yAxis: {
+        type: 'category',
+        data: topItems.map((i) => `${i.produceName} (${i.unit})`),
+        axisLine: { lineStyle: { color: tokens.border } },
+        axisLabel: { color: tokens.text, fontSize: 11.5 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          name: 'Ordered',
+          type: 'bar',
+          barMaxWidth: 12,
+          itemStyle: { color: '#166534', borderRadius: [0, 4, 4, 0] },
+          data: topItems.map((i) => Number(i.orderedQuantity ?? 0)),
+        },
+        {
+          name: 'Stock',
+          type: 'bar',
+          barMaxWidth: 12,
+          itemStyle: { color: '#0284c7', borderRadius: [0, 4, 4, 0] },
+          data: topItems.map((i) => Number(i.availableQuantity ?? 0)),
+        },
+      ],
+    }
+
+    const growthOption: EChartsCoreOption = {
+      tooltip: {
+        ...buildBaseTooltip(tokens),
+        valueFormatter: (val: unknown) => `${Number(val ?? 0).toFixed(1)}%`,
+      },
+      grid: { top: 20, right: 24, bottom: 24, left: 10, containLabel: true },
+      xAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
+        axisLabel: { color: tokens.muted, fontSize: 11, formatter: '{value}%' },
+      },
+      yAxis: {
+        type: 'category',
+        data: categories.map((c) => c.category),
+        axisLine: { lineStyle: { color: tokens.border } },
+        axisLabel: { color: tokens.text, fontSize: 12 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          name: 'Period Change',
+          type: 'bar',
+          barMaxWidth: 20,
+          data: categories.map((c) => {
+            const pct = Number(Number(c.changePercentage ?? 0).toFixed(1))
+            return {
+              value: pct,
+              itemStyle: {
+                color: pct > 0 ? '#16a34a' : pct < 0 ? '#dc2626' : '#94a3b8',
+                borderRadius: pct >= 0 ? [0, 6, 6, 0] : [6, 0, 0, 6],
+              },
+            }
+          }),
+        },
+      ],
+    }
 
     return (
       <Row gutter={[16, 16]} style={{ marginBottom: 16 }}>
         <Col xs={24} lg={14}>
-          <Card
-            size="small"
-            title="Top Commodities: Rescued Demand vs Available Supply"
-          >
-            {supplyVsDemandRows.length > 0 ? (
-              <Column
-                data={supplyVsDemandRows}
-                xField="produce"
-                yField="quantity"
-                colorField="metric"
-                group
-                height={250}
-                theme={chartTheme}
-                scale={{ color: { range: ['#166534', '#0284c7'] } }}
-                legend={{ color: { position: 'top' } }}
-              />
+          <Card size="small" title="Demand vs Available Stock">
+            {topItems.length > 0 ? (
+              <EChart option={demandBarOption} height={260} />
             ) : (
-              <Empty description="No commodity demand data yet" />
+              <Empty description="No demand data" />
             )}
           </Card>
         </Col>
         <Col xs={24} lg={10}>
-          <Card size="small" title="Category Period-over-Period Demand">
-            {categoryRows.length > 0 ? (
-              <Column
-                data={categoryRows}
-                xField="category"
-                yField="quantity"
-                colorField="period"
-                group
-                height={250}
-                theme={chartTheme}
-                scale={{ color: { range: ['#16a34a', '#94a3b8'] } }}
-                legend={{ color: { position: 'top' } }}
-              />
+          <Card size="small" title="Category Growth">
+            {categories.length > 0 ? (
+              <EChart option={growthOption} height={260} />
             ) : (
-              <Empty description="No category trend data yet" />
+              <Empty description="No category trend data" />
             )}
           </Card>
         </Col>
@@ -426,138 +523,237 @@ function SectionVisualCharts({
   }
 
   if (section === 'supply-gaps') {
-    const gapItems = data.supplyGaps.slice(0, 8)
-    const gapChartRows = gapItems.flatMap((g) => [
-      {
-        produce: g.produceName,
-        type: 'Ordered Demand',
-        quantity: Number(g.orderedQuantity ?? 0),
-      },
-      {
-        produce: g.produceName,
-        type: 'Available Stock',
-        quantity: Number(g.availableQuantity ?? 0),
-      },
-      {
-        produce: g.produceName,
-        type: 'Net Shortage Gap',
-        quantity: Number(g.gapScore ?? 0),
-      },
-    ])
+    const gapItems = [...data.supplyGaps].slice(0, 8).reverse()
+    if (gapItems.length === 0) return null
 
-    if (gapChartRows.length === 0) return null
+    const gapOption: EChartsCoreOption = {
+      tooltip: buildBaseTooltip(tokens),
+      legend: {
+        top: 0,
+        right: 0,
+        textStyle: { color: tokens.muted, fontSize: 12 },
+        itemWidth: 10,
+        itemHeight: 10,
+      },
+      grid: { top: 32, right: 20, bottom: 20, left: 10, containLabel: true },
+      xAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
+        axisLabel: { color: tokens.muted, fontSize: 11 },
+      },
+      yAxis: {
+        type: 'category',
+        data: gapItems.map((g) => `${g.produceName} (${g.unit})`),
+        axisLine: { lineStyle: { color: tokens.border } },
+        axisLabel: { color: tokens.text, fontSize: 11.5 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          name: 'Available Stock',
+          type: 'bar',
+          stack: 'total',
+          barMaxWidth: 18,
+          itemStyle: { color: '#16a34a' },
+          data: gapItems.map((g) => Number(g.availableQuantity ?? 0)),
+        },
+        {
+          name: 'Shortage Gap',
+          type: 'bar',
+          stack: 'total',
+          barMaxWidth: 18,
+          itemStyle: { color: '#dc2626', borderRadius: [0, 5, 5, 0] },
+          data: gapItems.map((g) => Number(g.gapScore ?? 0)),
+        },
+      ],
+    }
 
     return (
-      <Card
-        size="small"
-        title="Shortage & Supply Gap Distribution"
-        style={{ marginBottom: 16 }}
-      >
-        <Column
-          data={gapChartRows}
-          xField="produce"
-          yField="quantity"
-          colorField="type"
-          group
-          height={250}
-          theme={chartTheme}
-          scale={{ color: { range: ['#0284c7', '#16a34a', '#dc2626'] } }}
-          legend={{ color: { position: 'top' } }}
-        />
+      <Card size="small" title="Stock vs Net Shortage" style={{ marginBottom: 16 }}>
+        <EChart option={gapOption} height={250} />
       </Card>
     )
   }
 
   if (section === 'areas') {
-    const areaRows = data.areaActivity.slice(0, 8).flatMap((a) => [
-      { area: a.area, channel: 'Delivery Orders', count: a.deliveryOrders },
-      { area: a.area, channel: 'Pickup Orders', count: a.pickupOrders },
-    ])
-    if (areaRows.length === 0) return null
+    const areas = [...data.areaActivity].slice(0, 8).reverse()
+    if (areas.length === 0) return null
+
+    const areaOption: EChartsCoreOption = {
+      tooltip: buildBaseTooltip(tokens),
+      legend: {
+        top: 0,
+        right: 0,
+        textStyle: { color: tokens.muted, fontSize: 12 },
+        itemWidth: 10,
+        itemHeight: 10,
+      },
+      grid: { top: 32, right: 20, bottom: 20, left: 10, containLabel: true },
+      xAxis: {
+        type: 'value',
+        minInterval: 1,
+        splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
+        axisLabel: { color: tokens.muted, fontSize: 11 },
+      },
+      yAxis: {
+        type: 'category',
+        data: areas.map((a) => a.area),
+        axisLine: { lineStyle: { color: tokens.border } },
+        axisLabel: { color: tokens.text, fontSize: 11.5 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          name: 'Delivery',
+          type: 'bar',
+          stack: 'channel',
+          barMaxWidth: 18,
+          itemStyle: { color: '#0284c7' },
+          data: areas.map((a) => a.deliveryOrders),
+        },
+        {
+          name: 'Pickup',
+          type: 'bar',
+          stack: 'channel',
+          barMaxWidth: 18,
+          itemStyle: { color: '#7c3aed', borderRadius: [0, 5, 5, 0] },
+          data: areas.map((a) => a.pickupOrders),
+        },
+      ],
+    }
 
     return (
-      <Card
-        size="small"
-        title="Fulfillment Channel Volume by City / Area"
-        style={{ marginBottom: 16 }}
-      >
-        <Column
-          data={areaRows}
-          xField="area"
-          yField="count"
-          colorField="channel"
-          group
-          height={240}
-          theme={chartTheme}
-          scale={{ color: { range: ['#0284c7', '#7c3aed'] } }}
-          legend={{ color: { position: 'top' } }}
-        />
+      <Card size="small" title="Channel Mix by Area" style={{ marginBottom: 16 }}>
+        <EChart option={areaOption} height={240} />
       </Card>
     )
   }
 
   if (section === 'sellers') {
-    const sellerRows = data.sellerActivity.slice(0, 8).flatMap((s) => [
-      {
-        store: s.storeName,
-        metric: 'Sold Quantity',
-        qty: Number(s.soldQuantity ?? 0),
+    const sellers = [...data.sellerActivity].slice(0, 8).reverse()
+    if (sellers.length === 0) return null
+
+    const sellerOption: EChartsCoreOption = {
+      tooltip: buildBaseTooltip(tokens),
+      legend: {
+        top: 0,
+        right: 0,
+        textStyle: { color: tokens.muted, fontSize: 12 },
+        itemWidth: 10,
+        itemHeight: 10,
       },
-      {
-        store: s.storeName,
-        metric: 'Available Stock',
-        qty: Number(s.availableStock ?? 0),
+      grid: { top: 32, right: 20, bottom: 20, left: 10, containLabel: true },
+      xAxis: {
+        type: 'value',
+        splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
+        axisLabel: { color: tokens.muted, fontSize: 11 },
       },
-    ])
-    if (sellerRows.length === 0) return null
+      yAxis: {
+        type: 'category',
+        data: sellers.map((s) => s.storeName),
+        axisLine: { lineStyle: { color: tokens.border } },
+        axisLabel: { color: tokens.text, fontSize: 11.5 },
+        axisTick: { show: false },
+      },
+      series: [
+        {
+          name: 'Sold Qty',
+          type: 'bar',
+          barMaxWidth: 12,
+          itemStyle: { color: '#166534', borderRadius: [0, 4, 4, 0] },
+          data: sellers.map((s) => Number(s.soldQuantity ?? 0)),
+        },
+        {
+          name: 'Available Stock',
+          type: 'bar',
+          barMaxWidth: 12,
+          itemStyle: { color: '#f59e0b', borderRadius: [0, 4, 4, 0] },
+          data: sellers.map((s) => Number(s.availableStock ?? 0)),
+        },
+      ],
+    }
 
     return (
-      <Card
-        size="small"
-        title="Top Stores: Sold Volume vs Remaining Surplus Stock"
-        style={{ marginBottom: 16 }}
-      >
-        <Column
-          data={sellerRows}
-          xField="store"
-          yField="qty"
-          colorField="metric"
-          group
-          height={240}
-          theme={chartTheme}
-          scale={{ color: { range: ['#166534', '#f59e0b'] } }}
-          legend={{ color: { position: 'top' } }}
-        />
+      <Card size="small" title="Store Volume vs Stock" style={{ marginBottom: 16 }}>
+        <EChart option={sellerOption} height={240} />
       </Card>
     )
   }
 
-  const deliveryRows = data.deliveryActivity.slice(0, 8).flatMap((d) => [
-    { area: d.area, status: 'Delivered', count: d.deliveredOrders },
-    { area: d.area, status: 'Searching Driver', count: d.searchingDriverOrders },
-    { area: d.area, status: 'Driver Unavailable', count: d.driverUnavailableOrders },
-  ])
-  if (deliveryRows.length === 0) return null
+  const deliveryAreas = [...data.deliveryActivity].slice(0, 8).reverse()
+  if (deliveryAreas.length === 0) return null
+
+  const deliveryOption: EChartsCoreOption = {
+    tooltip: buildBaseTooltip(tokens),
+    legend: {
+      top: 0,
+      right: 0,
+      textStyle: { color: tokens.muted, fontSize: 12 },
+      itemWidth: 10,
+      itemHeight: 10,
+    },
+    grid: { top: 32, right: 20, bottom: 20, left: 10, containLabel: true },
+    xAxis: {
+      type: 'value',
+      minInterval: 1,
+      splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
+      axisLabel: { color: tokens.muted, fontSize: 11 },
+    },
+    yAxis: {
+      type: 'category',
+      data: deliveryAreas.map((d) => d.area),
+      axisLine: { lineStyle: { color: tokens.border } },
+      axisLabel: { color: tokens.text, fontSize: 11.5 },
+      axisTick: { show: false },
+    },
+    series: [
+      {
+        name: 'Delivered',
+        type: 'bar',
+        stack: 'fleet',
+        barMaxWidth: 18,
+        itemStyle: { color: '#16a34a' },
+        data: deliveryAreas.map((d) => d.deliveredOrders),
+      },
+      {
+        name: 'Searching',
+        type: 'bar',
+        stack: 'fleet',
+        barMaxWidth: 18,
+        itemStyle: { color: '#f59e0b' },
+        data: deliveryAreas.map((d) => d.searchingDriverOrders),
+      },
+      {
+        name: 'No Driver',
+        type: 'bar',
+        stack: 'fleet',
+        barMaxWidth: 18,
+        itemStyle: { color: '#dc2626', borderRadius: [0, 5, 5, 0] },
+        data: deliveryAreas.map((d) => d.driverUnavailableOrders),
+      },
+    ],
+  }
 
   return (
-    <Card
-      size="small"
-      title="Regional Delivery Dispatch & Driver Availability"
-      style={{ marginBottom: 16 }}
-    >
-      <Column
-        data={deliveryRows}
-        xField="area"
-        yField="count"
-        colorField="status"
-        group
-        height={240}
-        theme={chartTheme}
-        scale={{ color: { range: ['#16a34a', '#f59e0b', '#dc2626'] } }}
-        legend={{ color: { position: 'top' } }}
-      />
+    <Card size="small" title="Fleet Fulfillment by Area" style={{ marginBottom: 16 }}>
+      <EChart option={deliveryOption} height={240} />
     </Card>
   )
+}
+
+function tableTitleFor(section: CommunitySection): string {
+  switch (section) {
+    case 'demand':
+      return 'Demanded Produce'
+    case 'supply-gaps':
+      return 'Supply Gaps'
+    case 'areas':
+      return 'Area Activity'
+    case 'sellers':
+      return 'Seller Stores'
+    case 'delivery':
+      return 'Delivery Breakdown'
+  }
 }
 
 function CommunityTable({
@@ -580,11 +776,10 @@ function CommunityTable({
   days: DaysFilter
 }) {
   const result = useMemo(() => {
+    const q = search.toLowerCase()
     if (section === 'demand') {
       const rows = data.topDemandedProduce.filter((row) =>
-        `${row.produceName} ${row.category}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+        `${row.produceName} ${row.category}`.toLowerCase().includes(q),
       )
       return [...rows].sort((a, b) =>
         sort === 'buyers'
@@ -596,9 +791,7 @@ function CommunityTable({
     }
     if (section === 'supply-gaps') {
       const rows = data.supplyGaps.filter((row) =>
-        `${row.produceName} ${row.category}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+        `${row.produceName} ${row.category}`.toLowerCase().includes(q),
       )
       return [...rows].sort((a, b) =>
         sort === 'stock'
@@ -609,20 +802,14 @@ function CommunityTable({
       )
     }
     if (section === 'areas') {
-      const rows = data.areaActivity.filter((row) =>
-        row.area.toLowerCase().includes(search.toLowerCase()),
-      )
+      const rows = data.areaActivity.filter((row) => row.area.toLowerCase().includes(q))
       return [...rows].sort((a, b) =>
-        sort === 'buyers'
-          ? b.buyerCount - a.buyerCount
-          : b.orderCount - a.orderCount,
+        sort === 'buyers' ? b.buyerCount - a.buyerCount : b.orderCount - a.orderCount,
       )
     }
     if (section === 'sellers') {
       const rows = data.sellerActivity.filter((row) =>
-        `${row.storeName} ${row.city} ${row.district}`
-          .toLowerCase()
-          .includes(search.toLowerCase()),
+        `${row.storeName} ${row.city} ${row.district}`.toLowerCase().includes(q),
       )
       return [...rows].sort((a, b) =>
         sort === 'listings'
@@ -632,9 +819,7 @@ function CommunityTable({
             : b.orderCount - a.orderCount,
       )
     }
-    const rows = data.deliveryActivity.filter((row) =>
-      row.area.toLowerCase().includes(search.toLowerCase()),
-    )
+    const rows = data.deliveryActivity.filter((row) => row.area.toLowerCase().includes(q))
     return [...rows].sort((a, b) =>
       sort === 'fees'
         ? b.deliveryFees - a.deliveryFees
@@ -644,172 +829,195 @@ function CommunityTable({
     )
   }, [data, search, section, sort])
 
-  const options =
-    section === 'demand'
-      ? [
-          { label: 'Highest quantity', value: 'quantity' },
+  const sortOptions = useMemo(() => {
+    switch (section) {
+      case 'demand':
+        return [
+          { label: 'Highest qty', value: 'quantity' },
           { label: 'Most buyers', value: 'buyers' },
           { label: 'Most orders', value: 'orders' },
         ]
-      : section === 'supply-gaps'
-        ? [
-            { label: 'Largest gap', value: 'gap' },
-            { label: 'Lowest stock', value: 'stock' },
-            { label: 'Most affected buyers', value: 'buyers' },
-          ]
-        : section === 'areas'
-          ? [
-              { label: 'Most orders', value: 'orders' },
-              { label: 'Most buyers', value: 'buyers' },
-            ]
-          : section === 'sellers'
-            ? [
-                { label: 'Most orders', value: 'orders' },
-                { label: 'Most listings', value: 'listings' },
-                { label: 'Most stock', value: 'stock' },
-              ]
-            : [
-                { label: 'Most deliveries', value: 'deliveries' },
-                { label: 'Highest fees', value: 'fees' },
-                { label: 'Longest distance', value: 'distance' },
-              ]
+      case 'supply-gaps':
+        return [
+          { label: 'Largest gap', value: 'gap' },
+          { label: 'Lowest stock', value: 'stock' },
+          { label: 'Most buyers', value: 'buyers' },
+        ]
+      case 'areas':
+        return [
+          { label: 'Most orders', value: 'orders' },
+          { label: 'Most buyers', value: 'buyers' },
+        ]
+      case 'sellers':
+        return [
+          { label: 'Most orders', value: 'orders' },
+          { label: 'Most listings', value: 'listings' },
+          { label: 'Most stock', value: 'stock' },
+        ]
+      case 'delivery':
+        return [
+          { label: 'Most deliveries', value: 'deliveries' },
+          { label: 'Highest fees', value: 'fees' },
+          { label: 'Longest distance', value: 'distance' },
+        ]
+    }
+  }, [section])
 
-  const exportRows = () =>
-    exportCsv(
-      `surplify-${section}-${days}days.csv`,
-      result as unknown as Record<string, unknown>[],
-    )
+  const columns = useMemo<ColumnsType<Record<string, unknown>>>(() => {
+    if (section === 'demand') {
+      const cols: ColumnsType<DemandInsight> = [
+        { title: 'Produce', dataIndex: 'produceName', render: (v) => <strong>{v}</strong> },
+        {
+          title: 'Category',
+          dataIndex: 'category',
+          render: (value: string) => <Tag color="green">{value}</Tag>,
+        },
+        { title: 'Unit', dataIndex: 'unit' },
+        { title: 'Ordered', dataIndex: 'orderedQuantity', align: 'right' },
+        { title: 'Orders', dataIndex: 'orderCount', align: 'right' },
+        { title: 'Buyers', dataIndex: 'buyerCount', align: 'right' },
+        { title: 'Stock', dataIndex: 'availableQuantity', align: 'right' },
+        {
+          title: 'Avg Price',
+          dataIndex: 'averagePrice',
+          align: 'right',
+          render: (value: number) => formatLkr(value),
+        },
+      ]
+      return cols as unknown as ColumnsType<Record<string, unknown>>
+    }
 
-  let columns
-  if (section === 'demand') {
-    columns = [
-      { title: 'Produce', dataIndex: 'produceName' },
+    if (section === 'supply-gaps') {
+      const cols: ColumnsType<SupplyGap> = [
+        { title: 'Produce', dataIndex: 'produceName', render: (v) => <strong>{v}</strong> },
+        { title: 'Category', dataIndex: 'category' },
+        { title: 'Stock', dataIndex: 'availableQuantity', align: 'right' },
+        { title: 'Ordered', dataIndex: 'orderedQuantity', align: 'right' },
+        {
+          title: 'Shortage',
+          dataIndex: 'gapScore',
+          align: 'right',
+          render: (value: number, row) => (
+            <Typography.Text type="danger" strong>
+              {Number(value).toFixed(1)} {row.unit}
+            </Typography.Text>
+          ),
+        },
+        { title: 'Sellers', dataIndex: 'sellerCount', align: 'right' },
+        { title: 'Buyers', dataIndex: 'affectedBuyerCount', align: 'right' },
+      ]
+      return cols as unknown as ColumnsType<Record<string, unknown>>
+    }
+
+    if (section === 'areas') {
+      const cols: ColumnsType<AreaActivity> = [
+        { title: 'Area', dataIndex: 'area', render: (v) => <strong>{v}</strong> },
+        { title: 'Orders', dataIndex: 'orderCount', align: 'right' },
+        { title: 'Buyers', dataIndex: 'buyerCount', align: 'right' },
+        { title: 'Stores', dataIndex: 'sellerStoreCount', align: 'right' },
+        { title: 'Stock', dataIndex: 'availableStock', align: 'right' },
+        { title: 'Delivery', dataIndex: 'deliveryOrders', align: 'right' },
+        { title: 'Pickup', dataIndex: 'pickupOrders', align: 'right' },
+        { title: 'Top Produce', dataIndex: 'topProduce' },
+      ]
+      return cols as unknown as ColumnsType<Record<string, unknown>>
+    }
+
+    if (section === 'sellers') {
+      const cols: ColumnsType<SellerActivity> = [
+        { title: 'Store', dataIndex: 'storeName', render: (v) => <strong>{v}</strong> },
+        { title: 'City', dataIndex: 'city' },
+        { title: 'District', dataIndex: 'district' },
+        {
+          title: 'Status',
+          dataIndex: 'status',
+          render: (value: string) => (
+            <Tag
+              color={
+                value === 'Approved' ? 'green' : value === 'Pending' ? 'orange' : 'red'
+              }
+            >
+              {value}
+            </Tag>
+          ),
+        },
+        { title: 'Listings', dataIndex: 'listingCount', align: 'right' },
+        { title: 'Stock', dataIndex: 'availableStock', align: 'right' },
+        { title: 'Orders', dataIndex: 'orderCount', align: 'right' },
+        { title: 'Sold', dataIndex: 'soldQuantity', align: 'right' },
+        {
+          title: 'Order Value',
+          dataIndex: 'orderValue',
+          align: 'right',
+          render: (value: number) => <strong>{formatLkr(value)}</strong>,
+        },
+      ]
+      return cols as unknown as ColumnsType<Record<string, unknown>>
+    }
+
+    const cols: ColumnsType<DeliveryActivity> = [
+      { title: 'Area', dataIndex: 'area', render: (v) => <strong>{v}</strong> },
+      { title: 'Deliveries', dataIndex: 'deliveryOrders', align: 'right' },
+      { title: 'Delivered', dataIndex: 'deliveredOrders', align: 'right' },
+      { title: 'Searching', dataIndex: 'searchingDriverOrders', align: 'right' },
       {
-        title: 'Category',
-        dataIndex: 'category',
-        render: (value: string) => <Tag color="green">{value}</Tag>,
-      },
-      { title: 'Unit', dataIndex: 'unit' },
-      { title: 'Ordered Qty', dataIndex: 'orderedQuantity' },
-      { title: 'Orders', dataIndex: 'orderCount' },
-      { title: 'Buyers', dataIndex: 'buyerCount' },
-      { title: 'Available Stock', dataIndex: 'availableQuantity' },
-      {
-        title: 'Avg Price',
-        dataIndex: 'averagePrice',
-        render: (value: number) => `LKR ${Number(value).toFixed(2)}`,
-      },
-    ]
-  } else if (section === 'supply-gaps') {
-    columns = [
-      { title: 'Produce', dataIndex: 'produceName' },
-      { title: 'Category', dataIndex: 'category' },
-      { title: 'Unit', dataIndex: 'unit' },
-      { title: 'Available Stock', dataIndex: 'availableQuantity' },
-      { title: 'Ordered Qty', dataIndex: 'orderedQuantity' },
-      {
-        title: 'Shortage',
-        dataIndex: 'gapScore',
-        render: (value: number, row: { unit: string }) => (
-          <Typography.Text type="danger" strong>
-            {Number(value).toFixed(1)} {row.unit}
-          </Typography.Text>
-        ),
-      },
-      { title: 'Sellers', dataIndex: 'sellerCount' },
-      { title: 'Affected Buyers', dataIndex: 'affectedBuyerCount' },
-    ]
-  } else if (section === 'areas') {
-    columns = [
-      { title: 'City / Area', dataIndex: 'area' },
-      { title: 'Orders', dataIndex: 'orderCount' },
-      { title: 'Buyers', dataIndex: 'buyerCount' },
-      { title: 'Seller Stores', dataIndex: 'sellerStoreCount' },
-      { title: 'Available Stock', dataIndex: 'availableStock' },
-      { title: 'Completed', dataIndex: 'completedOrders' },
-      { title: 'Delivery', dataIndex: 'deliveryOrders' },
-      { title: 'Pickup', dataIndex: 'pickupOrders' },
-      { title: 'Top Produce', dataIndex: 'topProduce' },
-    ]
-  } else if (section === 'sellers') {
-    columns = [
-      { title: 'Store', dataIndex: 'storeName' },
-      { title: 'City', dataIndex: 'city' },
-      { title: 'District', dataIndex: 'district' },
-      {
-        title: 'Status',
-        dataIndex: 'status',
-        render: (value: string) => (
-          <Tag
-            color={
-              value === 'Approved'
-                ? 'green'
-                : value === 'Pending'
-                  ? 'orange'
-                  : 'red'
-            }
-          >
-            {value}
+        title: 'No Driver',
+        dataIndex: 'driverUnavailableOrders',
+        align: 'right',
+        render: (v: number) => (
+          <Tag color={v > 0 ? 'error' : 'default'} style={{ margin: 0 }}>
+            {v}
           </Tag>
         ),
       },
-      { title: 'Listings', dataIndex: 'listingCount' },
-      { title: 'Available Stock', dataIndex: 'availableStock' },
-      { title: 'Orders', dataIndex: 'orderCount' },
-      { title: 'Sold Qty', dataIndex: 'soldQuantity' },
-      {
-        title: 'Order Value',
-        dataIndex: 'orderValue',
-        render: (value: number) => `LKR ${Number(value).toFixed(2)}`,
-      },
-    ]
-  } else {
-    columns = [
-      { title: 'City / Area', dataIndex: 'area' },
-      { title: 'Delivery Orders', dataIndex: 'deliveryOrders' },
-      { title: 'Pickup Orders', dataIndex: 'pickupOrders' },
-      { title: 'Delivered', dataIndex: 'deliveredOrders' },
-      { title: 'Searching Driver', dataIndex: 'searchingDriverOrders' },
-      { title: 'Driver Unavailable', dataIndex: 'driverUnavailableOrders' },
       {
         title: 'Avg Distance',
         dataIndex: 'averageDistanceKm',
+        align: 'right',
         render: (value: number) => `${Number(value).toFixed(2)} km`,
       },
       {
-        title: 'Delivery Fees',
+        title: 'Fees',
         dataIndex: 'deliveryFees',
-        render: (value: number) => `LKR ${Number(value).toFixed(2)}`,
+        align: 'right',
+        render: (value: number) => formatLkr(value),
       },
       {
         title: 'Problem Rate',
         dataIndex: 'deliveryProblemRate',
+        align: 'right',
         render: (value: number) => `${(Number(value) * 100).toFixed(1)}%`,
       },
     ]
-  }
+    return cols as unknown as ColumnsType<Record<string, unknown>>
+  }, [section])
 
   return (
     <Card
-      title={
-        <div>
-          <Typography.Text strong>{titleFor(section)}</Typography.Text>
-          <br />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {subtitleFor(section)}
-          </Typography.Text>
-        </div>
-      }
+      title={<Typography.Text strong>{tableTitleFor(section)}</Typography.Text>}
       extra={
-        <SectionTools
-          value={sort}
-          options={options}
-          onChange={onSort}
-          search={search}
-          onSearch={onSearch}
-          onExport={exportRows}
-          hasData={result.length > 0}
-        />
+        <Space wrap>
+          <Select value={sort} options={sortOptions} onChange={onSort} style={{ minWidth: 150 }} />
+          <Input.Search
+            allowClear
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+            placeholder="Filter..."
+            style={{ width: 170 }}
+          />
+          <Button
+            icon={<DownloadOutlined />}
+            disabled={result.length === 0}
+            onClick={() =>
+              exportCsv(
+                `surplify-${section}-${days}days.csv`,
+                result as unknown as Record<string, unknown>[],
+              )
+            }
+          >
+            CSV
+          </Button>
+        </Space>
       }
     >
       <Table<Record<string, unknown>>
@@ -821,14 +1029,14 @@ function CommunityTable({
               `${row.produceName ?? ''}-${row.category ?? ''}`,
           )
         }
+        size="small"
         dataSource={result as unknown as Record<string, unknown>[]}
         loading={loading}
-        columns={columns as never}
+        columns={columns}
         scroll={{ x: 'max-content' }}
         pagination={{
           pageSize: 10,
           showSizeChanger: true,
-          showTotal: (total, range) => `Showing ${range[0]}-${range[1]} of ${total}`,
         }}
       />
     </Card>
@@ -844,20 +1052,22 @@ function EvidencePanel({
 }) {
   if (section === 'demand') {
     return (
-      <Card title="Category Demand Trends" style={{ marginTop: 16 }}>
+      <Card title="Category Trends" style={{ marginTop: 16 }}>
         <Table
+          size="small"
           rowKey="category"
           dataSource={data.categoryTrends}
           scroll={{ x: 'max-content' }}
           pagination={false}
           columns={[
-            { title: 'Category', dataIndex: 'category' },
-            { title: 'Current Qty', dataIndex: 'currentQuantity' },
-            { title: 'Previous Qty', dataIndex: 'previousQuantity' },
-            { title: 'Change', dataIndex: 'changeQuantity' },
+            { title: 'Category', dataIndex: 'category', render: (v: string) => <strong>{v}</strong> },
+            { title: 'Current', dataIndex: 'currentQuantity', align: 'right' },
+            { title: 'Previous', dataIndex: 'previousQuantity', align: 'right' },
+            { title: 'Change', dataIndex: 'changeQuantity', align: 'right' },
             {
               title: 'Change %',
               dataIndex: 'changePercentage',
+              align: 'right',
               render: (value: number) => `${Number(value).toFixed(1)}%`,
             },
             {
@@ -885,36 +1095,59 @@ function EvidencePanel({
 
   if (section === 'supply-gaps') {
     return (
-      <Card title="AI & Community Production Recommendations" style={{ marginTop: 16 }}>
+      <Card
+        title={
+          <Space size={8}>
+            <Typography.Text strong>Algorithmic Supply Signals</Typography.Text>
+            <Tag color="blue" style={{ margin: 0 }}>
+              Live Computed
+            </Tag>
+          </Space>
+        }
+        style={{ marginTop: 16 }}
+      >
         <Table<ProductionRecommendation>
+          size="small"
           rowKey={(row) => `${row.area}-${row.produceName}`}
           dataSource={data.productionRecommendations}
           scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
           columns={[
-            { title: 'Area', dataIndex: 'area' },
+            { title: 'Area', dataIndex: 'area', render: (v: string) => <strong>{v}</strong> },
             { title: 'Produce', dataIndex: 'produceName' },
             {
               title: 'Ordered',
               dataIndex: 'orderedQuantity',
-              render: (value: number, row: ProductionRecommendation) =>
-                `${value} ${row.unit}`,
+              align: 'right',
+              render: (value: number, row) => `${value} ${row.unit}`,
             },
             {
-              title: 'Available',
+              title: 'Stock',
               dataIndex: 'availableQuantity',
-              render: (value: number, row: ProductionRecommendation) =>
-                `${value} ${row.unit}`,
+              align: 'right',
+              render: (value: number, row) => `${value} ${row.unit}`,
             },
             {
               title: 'Shortage',
               dataIndex: 'shortageQuantity',
-              render: (value: number, row: ProductionRecommendation) =>
-                `${Number(value).toFixed(1)} ${row.unit}`,
+              align: 'right',
+              render: (value: number, row) => (
+                <Typography.Text type="danger" strong>
+                  {Number(value).toFixed(1)} {row.unit}
+                </Typography.Text>
+              ),
             },
-            { title: 'Affected Buyers', dataIndex: 'affectedBuyerCount' },
-            { title: 'Recommendation', dataIndex: 'recommendation' },
-            { title: 'Reason', dataIndex: 'reason' },
+            { title: 'Buyers', dataIndex: 'affectedBuyerCount', align: 'right' },
+            {
+              title: 'Action',
+              dataIndex: 'recommendation',
+              render: (value: string) => (
+                <Tag color={recommendationColor(value)} style={{ fontWeight: 600 }}>
+                  {value}
+                </Tag>
+              ),
+            },
+            { title: 'Signal', dataIndex: 'reason' },
           ]}
         />
       </Card>
@@ -923,25 +1156,24 @@ function EvidencePanel({
 
   if (section === 'areas') {
     return (
-      <Card title="Community Support Priorities" style={{ marginTop: 16 }}>
+      <Card title="Area Risk Priorities" style={{ marginTop: 16 }}>
         <Table
+          size="small"
           rowKey="area"
           dataSource={data.supportPriorities}
           scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
           columns={[
-            { title: 'Area', dataIndex: 'area' },
+            { title: 'Area', dataIndex: 'area', render: (v: string) => <strong>{v}</strong> },
             {
-              title: 'Priority',
+              title: 'Risk',
               dataIndex: 'priority',
-              render: (value: string) => (
-                <Tag color={value === 'High' ? 'red' : 'gold'}>{value}</Tag>
-              ),
+              render: (value: string) => <Tag color={priorityColor(value)}>{value}</Tag>,
             },
-            { title: 'Shortage', dataIndex: 'shortageQuantity' },
-            { title: 'Affected Buyers', dataIndex: 'affectedBuyerCount' },
-            { title: 'Sellers', dataIndex: 'sellerCount' },
-            { title: 'Delivery Problems', dataIndex: 'deliveryProblemCount' },
+            { title: 'Shortage', dataIndex: 'shortageQuantity', align: 'right' },
+            { title: 'Buyers', dataIndex: 'affectedBuyerCount', align: 'right' },
+            { title: 'Stores', dataIndex: 'sellerCount', align: 'right' },
+            { title: 'Delivery Issues', dataIndex: 'deliveryProblemCount', align: 'right' },
           ]}
         />
       </Card>
@@ -950,31 +1182,29 @@ function EvidencePanel({
 
   if (section === 'sellers') {
     return (
-      <Card title="Estimated Surplus / At-Risk Stock" style={{ marginTop: 16 }}>
-        <Typography.Paragraph type="secondary" style={{ marginBottom: 12 }}>
-          Estimated surplus equals current available stock minus recent ordered quantity. Highlighted items may benefit from near-expiry promotional outreach.
-        </Typography.Paragraph>
+      <Card title="At-Risk Surplus Stock" style={{ marginTop: 16 }}>
         <Table<SellerSurplus>
+          size="small"
           rowKey={(row) => `${row.storeId}-${row.produceId}`}
           dataSource={data.sellerSurplus}
           scroll={{ x: 'max-content' }}
           pagination={{ pageSize: 10 }}
           columns={[
-            { title: 'Store', dataIndex: 'storeName' },
+            { title: 'Store', dataIndex: 'storeName', render: (v: string) => <strong>{v}</strong> },
             { title: 'City', dataIndex: 'city' },
             { title: 'Produce', dataIndex: 'produceName' },
-            { title: 'Category', dataIndex: 'category' },
             {
               title: 'Available',
               dataIndex: 'availableQuantity',
-              render: (value: number, row: SellerSurplus) =>
-                `${value} ${row.unit}`,
+              align: 'right',
+              render: (value: number, row) => `${value} ${row.unit}`,
             },
-            { title: 'Recent Ordered', dataIndex: 'recentOrderedQuantity' },
+            { title: 'Ordered', dataIndex: 'recentOrderedQuantity', align: 'right' },
             {
               title: 'Est. Surplus',
               dataIndex: 'estimatedSurplus',
-              render: (value: number, row: SellerSurplus) => (
+              align: 'right',
+              render: (value: number, row) => (
                 <Typography.Text strong type={value > 10 ? 'warning' : undefined}>
                   {Number(value).toFixed(1)} {row.unit}
                 </Typography.Text>
@@ -983,7 +1213,20 @@ function EvidencePanel({
             {
               title: 'Expiry',
               dataIndex: 'expiryDate',
-              render: (value: string) => new Date(value).toLocaleDateString(),
+              render: (value: string) => {
+                const daysLeft = Math.ceil(
+                  (Date.parse(value) - Date.now()) / (1000 * 60 * 60 * 24),
+                )
+                const label = new Date(value).toLocaleDateString()
+                if (!Number.isNaN(daysLeft) && daysLeft <= 3) {
+                  return (
+                    <Tag color={daysLeft <= 1 ? 'red' : 'gold'} style={{ margin: 0 }}>
+                      {label}
+                    </Tag>
+                  )
+                }
+                return label
+              },
             },
           ]}
         />
@@ -991,7 +1234,45 @@ function EvidencePanel({
     )
   }
 
-  return null
+  const bottleneckAreas = data.deliveryActivity.filter(
+    (d) => d.searchingDriverOrders > 0 || d.driverUnavailableOrders > 0,
+  )
+  if (bottleneckAreas.length === 0) return null
+
+  return (
+    <Card
+      title={
+        <Space size={6}>
+          <WarningOutlined style={{ color: '#d97706' }} />
+          <Typography.Text strong>Dispatch Bottleneck Areas</Typography.Text>
+        </Space>
+      }
+      style={{ marginTop: 16 }}
+    >
+      <Table<DeliveryActivity>
+        size="small"
+        rowKey="area"
+        dataSource={bottleneckAreas}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        columns={[
+          { title: 'Area', dataIndex: 'area', render: (v: string) => <strong>{v}</strong> },
+          { title: 'Searching Driver', dataIndex: 'searchingDriverOrders', align: 'right' },
+          { title: 'Driver Unavailable', dataIndex: 'driverUnavailableOrders', align: 'right' },
+          {
+            title: 'Failure Rate',
+            dataIndex: 'deliveryProblemRate',
+            align: 'right',
+            render: (v: number) => (
+              <Tag color={v >= 0.2 ? 'red' : 'gold'} style={{ margin: 0 }}>
+                {(Number(v) * 100).toFixed(1)}%
+              </Tag>
+            ),
+          },
+        ]}
+      />
+    </Card>
+  )
 }
 
 export function CommunityIntelligencePage({
@@ -1000,8 +1281,10 @@ export function CommunityIntelligencePage({
   section: CommunitySection
 }) {
   const { idToken } = useAuth()
-  const { mode } = useThemeMode()
+  const navigate = useNavigate()
+  const tokens = useChartThemeTokens()
   const [days, setDays] = useState<DaysFilter>(30)
+
   const defaultSort = useMemo(() => {
     switch (section) {
       case 'demand':
@@ -1031,60 +1314,68 @@ export function CommunityIntelligencePage({
     enabled: Boolean(idToken),
   })
   const data = analyticsQuery.data
-  const chartTheme = mode === 'dark' ? 'classicDark' : 'classic'
 
   return (
     <div className="community-intelligence-page">
+      {/* Header Toolbar */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: 16,
-          marginBottom: 20,
+          gap: 12,
+          marginBottom: 14,
           flexWrap: 'wrap',
         }}
       >
-        <div>
-          <Typography.Title
-            level={3}
-            style={{ margin: 0, fontWeight: 800, color: 'var(--color-text)' }}
-          >
-            {titleFor(section)}
-          </Typography.Title>
-          <Typography.Text style={{ color: 'var(--color-text-muted)', fontSize: 13 }}>
-            Community Intelligence & Supply-Demand Analytics
-          </Typography.Text>
-        </div>
+        <Typography.Title
+          level={3}
+          style={{ margin: 0, fontWeight: 800, color: 'var(--color-text)' }}
+        >
+          Community &amp; AI Insights
+        </Typography.Title>
+
         <Space wrap>
-          <Select
-            value={days}
+          <Segmented<DaysFilter>
             options={[
-              { label: '7 days', value: 7 },
-              { label: '30 days', value: 30 },
-              { label: '90 days', value: 90 },
+              { label: '7d', value: 7 },
+              { label: '30d', value: 30 },
+              { label: '90d', value: 90 },
             ]}
-            onChange={setDays}
+            value={days}
+            onChange={(v) => setDays(v)}
           />
           <Button
             icon={<ReloadOutlined spin={analyticsQuery.isFetching} />}
             onClick={() => void analyticsQuery.refetch()}
           />
           <Button icon={<FilePdfOutlined />} onClick={() => globalThis.print()}>
-            PDF Report
+            PDF
           </Button>
         </Space>
+      </div>
+
+      {/* Inline 5-Tab Switcher Synced with Deep Routes */}
+      <div style={{ marginBottom: 18, overflowX: 'auto' }}>
+        <Segmented<CommunitySection>
+          value={section}
+          onChange={(next) => {
+            const match = SECTION_TABS.find((t) => t.value === next)
+            if (match) navigate(match.path)
+          }}
+          options={SECTION_TABS.map((t) => ({ label: t.label, value: t.value }))}
+        />
       </div>
 
       {analyticsQuery.isError && (
         <Alert
           type="error"
           showIcon
-          message="Community analytics could not be loaded."
+          message="Community analytics could not be loaded"
           description={
             analyticsQuery.error instanceof Error
               ? analyticsQuery.error.message
-              : 'Check the API connection and try again.'
+              : 'Check API connection and retry.'
           }
           action={
             <Button
@@ -1111,7 +1402,7 @@ export function CommunityIntelligencePage({
             key={`chart-${section}`}
             section={section}
             data={data}
-            chartTheme={chartTheme}
+            tokens={tokens}
           />
           <CommunityTable
             key={`table-${section}`}

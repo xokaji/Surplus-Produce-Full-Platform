@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+/* Fonts loaded via index.html <link> (Outfit + Inter + JetBrains Mono) */
 
 /* ── Color System Tokens (Light Default) ─────────────── */
 :root {
@@ -60,11 +60,12 @@ body,
 body {
   margin: 0;
   font-family:
-    "Plus Jakarta Sans",
+    "Inter",
     -apple-system,
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   background-color: var(--color-bg-layout);
   color: var(--color-text);
   -webkit-font-smoothing: antialiased;
@@ -80,8 +81,23 @@ h5,
 h6,
 .ant-typography h1,
 .ant-typography h2,
-.ant-typography h3 {
-  font-family: "Plus Jakarta Sans", sans-serif !important;
+.ant-typography h3,
+.ant-typography h4,
+.ant-statistic-content-value {
+  font-family: "Outfit", "Inter", sans-serif !important;
+  letter-spacing: -0.015em;
+}
+
+code,
+kbd,
+pre,
+.ant-typography code {
+  font-family:
+    "JetBrains Mono",
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace !important;
 }
 
 .tabular-nums,

@@ -1,5 +1,6 @@
-import { Alert, Button, Form, Input, Space, Typography } from 'antd'
-import { useState } from 'react'
+import { Alert, Button, Checkbox, Form, Input, Space, Typography } from 'antd'
+import type { KeyboardEvent } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
   ArrowRightOutlined,
@@ -7,9 +8,13 @@ import {
   LogoutOutlined,
   MailOutlined,
   SafetyCertificateOutlined,
+  WarningOutlined,
 } from '@ant-design/icons'
 import { AdminAccessRequiredError, useAuth } from '../auth/AuthContext'
 import surplifyLogo from '../assets/logo.png'
+import organicProduceHero from '../assets/organic_produce_login.png'
+
+const REMEMBER_EMAIL_KEY = 'surplify.admin.remembered_email'
 
 interface FormattedAuthError {
   title: string
@@ -20,7 +25,7 @@ function formatAdminLoginError(error: unknown): FormattedAuthError {
   if (!error) {
     return {
       title: 'Authentication Failed',
-      description: 'Unable to sign in. Please check your administrator credentials and try again.',
+      description: 'Check your email and password and try again.',
     }
   }
 
@@ -34,99 +39,103 @@ function formatAdminLoginError(error: unknown): FormattedAuthError {
   const rawMsg = typeof err.message === 'string' ? err.message : String(error)
   const lowerMsg = rawMsg.toLowerCase()
 
-  // 1. Firebase Authentication Error Codes
-  if (code.includes('invalid-credential') || lowerMsg.includes('invalid-credential')) {
+  if (
+    code.includes('invalid-credential') ||
+    lowerMsg.includes('invalid-credential') ||
+    code.includes('wrong-password') ||
+    lowerMsg.includes('wrong-password')
+  ) {
     return {
       title: 'Incorrect Email or Password',
-      description: 'The administrator email address or password you entered is incorrect. Please verify your credentials and try again.',
+      description: 'Verify your credentials and try again.',
     }
   }
   if (code.includes('user-not-found') || lowerMsg.includes('user-not-found')) {
     return {
-      title: 'Administrator Account Not Found',
-      description: 'No account was found with this email address. Please check your spelling or contact the system administrator.',
-    }
-  }
-  if (code.includes('wrong-password') || lowerMsg.includes('wrong-password')) {
-    return {
-      title: 'Incorrect Password',
-      description: 'The password entered does not match our records. Please double-check your password and ensure Caps Lock is off.',
+      title: 'Account Not Found',
+      description: 'No admin account exists for this email address.',
     }
   }
   if (code.includes('invalid-email') || lowerMsg.includes('invalid-email')) {
     return {
       title: 'Invalid Email Format',
-      description: 'The email address format is invalid. Please enter a valid email address (e.g. admin@surplify.com).',
+      description: 'Enter a valid email address (e.g. admin@surplify.com).',
     }
   }
   if (code.includes('user-disabled') || lowerMsg.includes('user-disabled')) {
     return {
-      title: 'Account Deactivated',
-      description: 'This administrator account has been deactivated. Please contact platform governance support for assistance.',
+      title: 'Account Disabled',
+      description: 'This administrator account has been deactivated.',
     }
   }
-  if (code.includes('too-many-requests') || lowerMsg.includes('too-many-requests')) {
+  if (
+    code.includes('too-many-requests') ||
+    lowerMsg.includes('too-many-requests')
+  ) {
     return {
-      title: 'Account Temporarily Locked',
-      description: 'Too many consecutive failed login attempts. For security reasons, access is temporarily locked. Please wait a few minutes before trying again.',
+      title: 'Too Many Attempts',
+      description: 'Wait a few minutes before trying again.',
     }
   }
-  if (code.includes('network-request-failed') || lowerMsg.includes('network-request-failed')) {
+  if (
+    code.includes('network-request-failed') ||
+    lowerMsg.includes('network-request-failed')
+  ) {
     return {
-      title: 'Network Communication Error',
-      description: 'Unable to reach the authentication service. Please check your internet connection and try again.',
-    }
-  }
-  if (code.includes('operation-not-allowed') || lowerMsg.includes('operation-not-allowed')) {
-    return {
-      title: 'Sign-In Method Disabled',
-      description: 'Email and password authentication is not permitted on this portal. Please contact platform governance.',
+      title: 'Network Error',
+      description: 'Check your internet connection and try again.',
     }
   }
 
-  // 2. HTTP Backend Response Errors (Axios)
   const status = err.response?.status
   if (status === 401) {
     return {
-      title: 'Session Authentication Failed',
-      description: 'Your administrator identity could not be verified by the backend governance service. Please try logging in again.',
+      title: 'Session Expired',
+      description: 'Please sign in again.',
     }
   }
   if (status === 403) {
     return {
-      title: 'Administrative Access Denied',
-      description: 'Your account does not possess the required administrator privileges to enter the Executive Operations Portal.',
+      title: 'Access Denied',
+      description: 'Administrator privileges are required.',
     }
   }
   if (status === 404) {
     return {
-      title: 'Administrator Profile Not Found',
-      description: 'Your account was authenticated, but no administrative record was found in the governance directory.',
+      title: 'Admin Profile Missing',
+      description: 'No admin record found for this account.',
     }
   }
   if (status === 429) {
     return {
-      title: 'Rate Limit Exceeded',
-      description: 'Too many login requests from your IP address. Please wait a moment and try again.',
+      title: 'Rate Limit Reached',
+      description: 'Wait a moment and try again.',
     }
   }
   if (status && status >= 500) {
     return {
-      title: 'Governance Service Unavailable',
-      description: 'The administrative platform backend is temporarily unavailable or undergoing maintenance. Please try again shortly.',
+      title: 'Server Unavailable',
+      description: 'Service is temporarily unavailable. Try again shortly.',
     }
   }
 
-  // 3. Network or offline errors
-  if (lowerMsg.includes('network error') || lowerMsg.includes('timeout') || lowerMsg.includes('failed to fetch')) {
+  if (
+    lowerMsg.includes('network error') ||
+    lowerMsg.includes('timeout') ||
+    lowerMsg.includes('failed to fetch')
+  ) {
     return {
       title: 'Connection Offline',
-      description: 'Unable to connect to the administration server. Please verify your internet connection or backend server status.',
+      description: 'Unable to reach the server. Check your connection.',
     }
   }
 
-  // 4. Safe fallback for other plain error messages
-  if (rawMsg && !rawMsg.includes('Firebase:') && !rawMsg.includes('AxiosError') && rawMsg.length <= 160) {
+  if (
+    rawMsg &&
+    !rawMsg.includes('Firebase:') &&
+    !rawMsg.includes('AxiosError') &&
+    rawMsg.length <= 140
+  ) {
     return {
       title: 'Sign-In Error',
       description: rawMsg,
@@ -135,26 +144,62 @@ function formatAdminLoginError(error: unknown): FormattedAuthError {
 
   return {
     title: 'Authentication Failed',
-    description: 'Unable to sign in. Please verify your administrator email and password and try again.',
+    description: 'Unable to sign in. Verify your credentials and try again.',
+  }
+}
+
+function getRememberedEmail(): string {
+  try {
+    return globalThis.localStorage?.getItem(REMEMBER_EMAIL_KEY)?.trim() ?? ''
+  } catch {
+    return ''
   }
 }
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [form] = Form.useForm<{ email: string; password: string }>()
   const { user, isAdmin, role, signIn, signOut, loading } = useAuth()
   const [error, setError] = useState<FormattedAuthError | null>(null)
   const [nonAdminAlert, setNonAdminAlert] = useState<boolean>(false)
+  const [capsLockOn, setCapsLockOn] = useState<boolean>(false)
+  const [rememberEmail, setRememberEmail] = useState<boolean>(true)
 
-  // Redirect already-authenticated Admin users straight to the dashboard
+  useEffect(() => {
+    const saved = getRememberedEmail()
+    if (saved) {
+      form.setFieldsValue({ email: saved })
+    }
+  }, [form])
+
   if (!loading && user && isAdmin) {
     return <Navigate to="/" replace />
   }
 
   const isSignedInNonAdmin = Boolean(!loading && user && role !== 'Admin')
 
+  const handlePasswordKeyEvent = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (typeof e.getModifierState === 'function') {
+      setCapsLockOn(e.getModifierState('CapsLock'))
+    }
+  }
+
   const onFinish = async (values: { email: string; password: string }) => {
     setError(null)
     setNonAdminAlert(false)
+    try {
+      if (rememberEmail && values.email?.trim()) {
+        globalThis.localStorage?.setItem(
+          REMEMBER_EMAIL_KEY,
+          values.email.trim(),
+        )
+      } else {
+        globalThis.localStorage?.removeItem(REMEMBER_EMAIL_KEY)
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+
     try {
       await signIn(values.email, values.password)
       navigate('/', { replace: true })
@@ -174,330 +219,489 @@ export function LoginPage() {
   }
 
   return (
-    <div className="login-page">
+    <div className="admin-login-viewport">
       <style>{`
-        .login-page {
+        .admin-login-viewport {
           min-height: 100vh;
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 24px;
+          padding: 28px 20px;
           background:
-            radial-gradient(circle at top, rgba(255,255,255,0.92), transparent 34%),
-            radial-gradient(circle at 12% 18%, rgba(22,101,52,0.12), transparent 26%),
-            radial-gradient(circle at 88% 20%, rgba(210,125,45,0.10), transparent 24%),
-            linear-gradient(180deg, #eef4ea 0%, #f6f2eb 100%);
-          font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            radial-gradient(circle at 15% 15%, rgba(22, 101, 52, 0.08), transparent 36%),
+            radial-gradient(circle at 85% 85%, rgba(15, 118, 110, 0.07), transparent 36%),
+            linear-gradient(180deg, #f3f7f4 0%, #eaf1ec 100%);
+          font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        .admin-login-shell {
+          width: 100%;
+          max-width: 980px;
+          min-height: 600px;
+          display: grid;
+          grid-template-columns: 1.05fr 0.95fr;
+          border-radius: 24px;
+          overflow: hidden;
+          background: #ffffff;
+          border: 1px solid rgba(203, 213, 225, 0.85);
+          box-shadow:
+            0 28px 64px -20px rgba(15, 23, 42, 0.16),
+            0 8px 24px -8px rgba(20, 83, 45, 0.09);
+        }
+
+        /* ── Left Visual Hero (Unobstructed Photography) ──────────── */
+        .admin-hero-panel {
           position: relative;
+          padding: 36px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          color: #ffffff;
+          background-color: #0b2918;
+          background-image:
+            linear-gradient(
+              180deg,
+              rgba(11, 41, 24, 0.24) 0%,
+              rgba(11, 41, 24, 0.42) 52%,
+              rgba(11, 41, 24, 0.92) 100%
+            ),
+            url(${organicProduceHero});
+          background-size: cover;
+          background-position: center;
           overflow: hidden;
         }
-        .login-page::before,
-        .login-page::after {
-          content: '';
-          position: absolute;
+
+        .hero-status-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          width: fit-content;
+          padding: 7px 14px;
+          border-radius: 999px;
+          background: rgba(15, 23, 42, 0.36);
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          backdrop-filter: blur(10px);
+          color: #f8fafc;
+          font-size: 12px;
+          font-weight: 600;
+          letter-spacing: 0.01em;
+        }
+
+        .hero-live-dot {
+          width: 8px;
+          height: 8px;
           border-radius: 50%;
-          pointer-events: none;
-          z-index: 0;
-          opacity: 0.9;
+          background: #4ade80;
+          box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.22);
         }
-        .login-page::before {
-          width: 280px;
-          height: 280px;
-          top: -80px;
-          right: -80px;
-          background: radial-gradient(circle, rgba(255,255,255,0.45) 0%, rgba(255,255,255,0.08) 55%, transparent 75%);
-          animation: drift 16s ease-in-out infinite;
-        }
-        .login-page::after {
-          width: 220px;
-          height: 220px;
-          bottom: -70px;
-          left: -70px;
-          background: radial-gradient(circle, rgba(210,125,45,0.14) 0%, rgba(210,125,45,0.06) 42%, transparent 74%);
-          animation: drift 18s ease-in-out infinite reverse;
-        }
-        .auth-card {
-          width: 100%;
-          max-width: 452px;
-          padding: 40px 36px 30px;
-          border-radius: 28px;
-          background: rgba(255,255,255,0.92);
-          border: 1px solid rgba(255,255,255,0.78);
-          box-shadow: 0 24px 60px -22px rgba(20,40,25,0.24);
-          backdrop-filter: blur(18px);
+
+        .hero-bottom-copy {
           position: relative;
           z-index: 1;
         }
-        .login-bubble {
-          position: absolute;
-          border-radius: 50%;
-          pointer-events: none;
-          z-index: 0;
-          animation: bubbleFloat 14s ease-in-out infinite;
-          box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35);
+
+        .hero-display-title {
+          margin: 0 0 10px;
+          font-family: 'Outfit', 'Inter', sans-serif;
+          font-size: 34px;
+          font-weight: 700;
+          line-height: 1.14;
+          letter-spacing: -0.03em;
+          color: #ffffff;
         }
-        .bubble-a {
-          width: 180px;
-          height: 180px;
-          top: 10%;
-          left: 10%;
-          background: radial-gradient(circle at 34% 30%, rgba(255,255,255,0.72), rgba(255,255,255,0.20) 42%, rgba(122,168,116,0.16) 100%);
+
+        .hero-caption {
+          margin: 0 0 18px;
+          font-size: 14px;
+          font-weight: 400;
+          color: rgba(241, 245, 249, 0.88);
         }
-        .bubble-b {
-          width: 110px;
-          height: 110px;
-          top: 18%;
-          right: 14%;
-          background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.65), rgba(122,168,116,0.14) 48%, rgba(30,77,43,0.08) 100%);
-          animation-duration: 17s;
-        }
-        .bubble-c {
-          width: 78px;
-          height: 78px;
-          bottom: 18%;
-          right: 22%;
-          background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.58), rgba(210,125,45,0.18) 50%, rgba(210,125,45,0.06) 100%);
-          animation-duration: 13s;
-        }
-        .bubble-d {
-          width: 150px;
-          height: 150px;
-          bottom: 10%;
-          left: 16%;
-          background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.62), rgba(255,255,255,0.18) 40%, rgba(78,128,91,0.14) 100%);
-          animation-duration: 19s;
-        }
-        .brand-wrap {
+
+        .hero-chip-row {
           display: flex;
-          justify-content: center;
-          margin-bottom: 20px;
+          flex-wrap: wrap;
+          gap: 8px;
         }
-        .brand-logo {
+
+        .hero-chip {
+          padding: 5px 11px;
+          border-radius: 8px;
+          background: rgba(255, 255, 255, 0.14);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          backdrop-filter: blur(8px);
+          color: #ecfdf5;
+          font-size: 11.5px;
+          font-weight: 600;
+        }
+
+        /* ── Right Clean Authentication Workbench ─────────────────── */
+        .admin-form-panel {
+          padding: 46px 48px 34px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          background: #ffffff;
+        }
+
+        .brand-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-bottom: 34px;
+        }
+
+        .brand-crop-box {
+          width: 158px;
+          height: 42px;
+          overflow: hidden;
+          display: flex;
+          align-items: center;
+          justify-content: flex-start;
+        }
+
+        .brand-crop-box img {
+          width: 158px;
+          height: 104px;
+          object-fit: cover;
+          object-position: center;
+          mix-blend-mode: multiply;
           display: block;
-          width: 100%;
-          max-width: 280px;
-          height: auto;
         }
-        .login-kicker {
+
+        .role-pill {
           display: inline-flex;
           align-items: center;
-          justify-content: center;
-          width: 100%;
-          margin-bottom: 16px;
-        }
-        .login-kicker span {
-          padding: 6px 14px;
+          gap: 6px;
+          padding: 4px 11px;
           border-radius: 999px;
-          background: rgba(22,101,52,0.09);
-          border: 1px solid rgba(22,101,52,0.16);
+          background: #eaf6ee;
+          border: 1px solid #bbf7d0;
           color: #166534;
+          font-size: 11.5px;
+          font-weight: 700;
+        }
+
+        .form-heading {
+          margin: 0 0 6px !important;
+          font-family: 'Outfit', 'Inter', sans-serif !important;
+          font-size: 28px !important;
+          font-weight: 700 !important;
+          letter-spacing: -0.03em;
+          color: #0f172a !important;
+        }
+
+        .form-subtitle {
+          display: block;
+          font-size: 14px;
+          color: #64748b;
+          margin-bottom: 26px;
+        }
+
+        .field-label-row {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+
+        .caps-lock-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 2px 8px;
+          border-radius: 6px;
+          background: #fffbeb;
+          border: 1px solid #fde68a;
+          color: #b45309;
           font-size: 11px;
           font-weight: 700;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
         }
-        .login-title {
-          color: #0f172a !important;
-          text-align: center;
-          letter-spacing: -0.03em;
-          margin: 0 0 8px !important;
-        }
-        .login-subtitle {
-          display: block;
-          text-align: center;
-          color: #475569;
-          line-height: 1.6;
-          margin-bottom: 24px;
-        }
+
         .field-input .ant-input,
         .field-input .ant-input-affix-wrapper {
-          border-radius: 12px !important;
-          padding: 11px 14px !important;
+          border-radius: 11px !important;
+          padding: 10px 14px !important;
           background: #f8fafc !important;
           border-color: #cbd5e1 !important;
           transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
         }
+
         .field-input .ant-input-affix-wrapper:hover,
         .field-input .ant-input:hover {
           border-color: #15803d !important;
+          background: #ffffff !important;
         }
+
         .field-input .ant-input-affix-wrapper-focused,
         .field-input .ant-input:focus {
           border-color: #166534 !important;
           background: #ffffff !important;
-          box-shadow: 0 0 0 3px rgba(22,101,52,0.12) !important;
+          box-shadow: 0 0 0 3px rgba(22, 101, 52, 0.11) !important;
         }
+
         .field-input input {
           color: #0f172a !important;
           -webkit-text-fill-color: #0f172a !important;
           caret-color: #166534;
+          font-size: 14px;
+          font-family: 'Inter', sans-serif;
         }
+
         .field-input input::placeholder {
           color: #94a3b8 !important;
           -webkit-text-fill-color: #94a3b8 !important;
         }
+
+        .remember-row {
+          margin: 2px 0 22px;
+        }
+
         .signin-btn {
           height: 48px !important;
-          border-radius: 12px !important;
-          font-size: 15px !important;
-          font-weight: 600 !important;
+          border-radius: 11px !important;
+          font-family: 'Outfit', 'Inter', sans-serif !important;
+          font-size: 15.5px !important;
+          font-weight: 700 !important;
           background: linear-gradient(135deg, #166534 0%, #15803d 100%) !important;
           border-color: #166534 !important;
-          letter-spacing: 0.01em;
-          box-shadow: 0 10px 24px rgba(22,101,52,0.22) !important;
+          box-shadow: 0 10px 22px -4px rgba(22, 101, 52, 0.26) !important;
+          transition: transform 0.15s ease, box-shadow 0.15s ease !important;
         }
+
         .signin-btn:hover {
           background: linear-gradient(135deg, #14532d 0%, #166534 100%) !important;
           border-color: #14532d !important;
           transform: translateY(-1px);
+          box-shadow: 0 14px 26px -4px rgba(20, 83, 45, 0.32) !important;
         }
-        .footer-note {
+
+        .form-footer {
+          margin-top: 28px;
+          padding-top: 16px;
+          border-top: 1px solid #f1f5f9;
           display: flex;
           align-items: center;
-          justify-content: center;
-          gap: 6px;
-          margin-top: 24px;
-          color: #64748b;
+          justify-content: space-between;
+          gap: 10px;
+          color: #94a3b8;
           font-size: 12px;
+          font-weight: 500;
         }
-        @keyframes bubbleFloat {
-          0% { transform: translate3d(0, 0, 0) scale(1); }
-          50% { transform: translate3d(0, -16px, 0) scale(1.03); }
-          100% { transform: translate3d(0, 0, 0) scale(1); }
-        }
-        @keyframes drift {
-          0% { transform: translate3d(0, 0, 0) scale(1); }
-          50% { transform: translate3d(0, 12px, 0) scale(1.05); }
-          100% { transform: translate3d(0, 0, 0) scale(1); }
+
+        @media (max-width: 880px) {
+          .admin-login-shell {
+            grid-template-columns: 1fr;
+            max-width: 480px;
+            min-height: auto;
+          }
+          .admin-hero-panel {
+            min-height: 220px;
+            padding: 26px;
+          }
+          .hero-display-title {
+            font-size: 26px;
+          }
+          .admin-form-panel {
+            padding: 32px 26px 26px;
+          }
         }
       `}</style>
 
-      <span aria-hidden="true" className="login-bubble bubble-a" style={{ animationDelay: '-1.4s' }} />
-      <span aria-hidden="true" className="login-bubble bubble-b" style={{ animationDelay: '-4.1s' }} />
-      <span aria-hidden="true" className="login-bubble bubble-c" style={{ animationDelay: '-2.6s' }} />
-      <span aria-hidden="true" className="login-bubble bubble-d" style={{ animationDelay: '-3.3s' }} />
-
-      <div className="auth-card">
-        <div className="brand-wrap">
-          <img className="brand-logo" src={surplifyLogo} alt="Surplify logo" />
-        </div>
-
-        <div className="login-kicker">
-          <span>Executive Operations Portal</span>
-        </div>
-
-        <Typography.Title level={2} className="login-title">
-          Welcome back
-        </Typography.Title>
-        <Typography.Text className="login-subtitle">
-          Sign in with your administrator credentials to manage marketplace governance, KYC, and community intelligence.
-        </Typography.Text>
-
-        {(isSignedInNonAdmin || nonAdminAlert) && (
-          <Alert
-            type="error"
-            showIcon
-            message="Administrator Access Required"
-            description={
-              <Space direction="vertical" size={10} style={{ width: '100%' }}>
-                <span>
-                  This account ({user?.email ?? 'current user'}) does not have Administrator privileges. Please sign in with an authorized Admin account.
-                </span>
-                <Button
-                  size="small"
-                  danger
-                  icon={<LogoutOutlined />}
-                  onClick={handleSwitchAccount}
-                >
-                  Sign Out & Switch Account
-                </Button>
-              </Space>
-            }
-            style={{ marginBottom: 20, borderRadius: 10 }}
-          />
-        )}
-
-        {error && !nonAdminAlert && (
-          <Alert
-            type="error"
-            message={error.title}
-            description={error.description}
-            showIcon
-            closable
-            onClose={() => setError(null)}
-            style={{ marginBottom: 20, borderRadius: 10 }}
-          />
-        )}
-
-        <Form
-          layout="vertical"
-          onFinish={onFinish}
-          onValuesChange={() => {
-            if (error) setError(null)
-          }}
-          size="large"
+      <div className="admin-login-shell">
+        {/* Left Visual Showcase */}
+        <section
+          className="admin-hero-panel"
+          aria-label="Surplify Produce Marketplace"
         >
-          <Form.Item
-            label={
-              <Typography.Text style={{ color: '#0f172a', fontWeight: 600, fontSize: 13 }}>
-                Email address
-              </Typography.Text>
-            }
-            name="email"
-            rules={[
-              { required: true, message: 'Please enter your administrator email address' },
-              { type: 'email', message: 'Please enter a valid email address (e.g. admin@surplify.com)' },
-            ]}
-            style={{ marginBottom: 16 }}
-            className="field-input"
-          >
-            <Input
-              prefix={<MailOutlined style={{ color: '#64748b' }} />}
-              placeholder="admin@surplify.com"
-              autoComplete="email"
-            />
-          </Form.Item>
+          <span className="hero-status-pill">
+            <span className="hero-live-dot" />
+            Admin Console
+          </span>
 
-          <Form.Item
-            label={
-              <Typography.Text style={{ color: '#0f172a', fontWeight: 600, fontSize: 13 }}>
-                Password
-              </Typography.Text>
-            }
-            name="password"
-            rules={[
-              { required: true, message: 'Please enter your administrator password' },
-              { min: 6, message: 'Password must be at least 6 characters' },
-            ]}
-            style={{ marginBottom: 24 }}
-            className="field-input"
-          >
-            <Input.Password
-              prefix={<LockOutlined style={{ color: '#64748b' }} />}
-              placeholder="Enter your password"
-              autoComplete="current-password"
-            />
-          </Form.Item>
+          <div className="hero-bottom-copy">
+            <h1 className="hero-display-title">
+              Fresh Surplus.
+              <br />
+              Zero Waste.
+            </h1>
+            <p className="hero-caption">
+              Community marketplace &amp; delivery governance.
+            </p>
+            <div className="hero-chip-row">
+              <span className="hero-chip">KYC Approvals</span>
+              <span className="hero-chip">Dispatch Control</span>
+              <span className="hero-chip">ML Insights</span>
+            </div>
+          </div>
+        </section>
 
-          <Button
-            type="primary"
-            htmlType="submit"
-            block
-            loading={loading}
-            icon={!loading ? <ArrowRightOutlined /> : undefined}
-            iconPosition="end"
-            className="signin-btn"
-          >
-            Sign In to Admin Console
-          </Button>
-        </Form>
+        {/* Right Authentication Form */}
+        <section
+          className="admin-form-panel"
+          aria-label="Administrator Sign In"
+        >
+          <div>
+            <div className="brand-header">
+              <div className="brand-crop-box">
+                <img src={surplifyLogo} alt="Surplify" />
+              </div>
+              <span className="role-pill">
+                <SafetyCertificateOutlined />
+                Admin
+              </span>
+            </div>
 
-        <div className="footer-note">
-          <SafetyCertificateOutlined />
-          <Typography.Text style={{ color: '#64748b', fontSize: 12 }}>
-            Secured access • Surplify Marketplace Governance
-          </Typography.Text>
-        </div>
+            <Typography.Title level={2} className="form-heading">
+              Welcome back
+            </Typography.Title>
+            <Typography.Text className="form-subtitle">
+              Sign in to your admin workspace.
+            </Typography.Text>
+
+            {(isSignedInNonAdmin || nonAdminAlert) && (
+              <Alert
+                type="error"
+                showIcon
+                message="Admin Access Required"
+                description={
+                  <Space
+                    direction="vertical"
+                    size={10}
+                    style={{ width: '100%' }}
+                  >
+                    <span>
+                      {user?.email ?? 'This account'} does not have admin
+                      access.
+                    </span>
+                    <Button
+                      size="small"
+                      danger
+                      icon={<LogoutOutlined />}
+                      onClick={handleSwitchAccount}
+                    >
+                      Switch Account
+                    </Button>
+                  </Space>
+                }
+                style={{ marginBottom: 18, borderRadius: 11 }}
+              />
+            )}
+
+            {error && !nonAdminAlert && (
+              <Alert
+                type="error"
+                message={error.title}
+                description={error.description}
+                showIcon
+                closable
+                onClose={() => setError(null)}
+                style={{ marginBottom: 18, borderRadius: 11 }}
+              />
+            )}
+
+            <Form
+              form={form}
+              layout="vertical"
+              onFinish={onFinish}
+              onValuesChange={() => {
+                if (error) setError(null)
+              }}
+              size="large"
+            >
+              <Form.Item
+                label={
+                  <Typography.Text
+                    style={{ color: '#1e293b', fontWeight: 600, fontSize: 13 }}
+                  >
+                    Email
+                  </Typography.Text>
+                }
+                name="email"
+                rules={[
+                  { required: true, message: 'Enter your email address' },
+                  { type: 'email', message: 'Enter a valid email address' },
+                ]}
+                style={{ marginBottom: 16 }}
+                className="field-input"
+              >
+                <Input
+                  prefix={<MailOutlined style={{ color: '#64748b' }} />}
+                  placeholder="admin@surplify.com"
+                  autoComplete="email"
+                />
+              </Form.Item>
+
+              <Form.Item
+                label={
+                  <div className="field-label-row">
+                    <Typography.Text
+                      style={{
+                        color: '#1e293b',
+                        fontWeight: 600,
+                        fontSize: 13,
+                      }}
+                    >
+                      Password
+                    </Typography.Text>
+                    {capsLockOn && (
+                      <span className="caps-lock-badge">
+                        <WarningOutlined />
+                        Caps Lock is ON
+                      </span>
+                    )}
+                  </div>
+                }
+                name="password"
+                rules={[
+                  { required: true, message: 'Enter your password' },
+                  { min: 6, message: 'At least 6 characters required' },
+                ]}
+                style={{ marginBottom: 12 }}
+                className="field-input"
+              >
+                <Input.Password
+                  prefix={<LockOutlined style={{ color: '#64748b' }} />}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  onKeyDown={handlePasswordKeyEvent}
+                  onKeyUp={handlePasswordKeyEvent}
+                  onBlur={() => setCapsLockOn(false)}
+                />
+              </Form.Item>
+
+              <div className="remember-row">
+                <Checkbox
+                  checked={rememberEmail}
+                  onChange={(e) => setRememberEmail(e.target.checked)}
+                >
+                  <Typography.Text
+                    style={{ color: '#475569', fontSize: 13, fontWeight: 500 }}
+                  >
+                    Remember email
+                  </Typography.Text>
+                </Checkbox>
+              </div>
+
+              <Button
+                type="primary"
+                htmlType="submit"
+                block
+                loading={loading}
+                icon={!loading ? <ArrowRightOutlined /> : undefined}
+                iconPosition="end"
+                className="signin-btn"
+              >
+                Sign In
+              </Button>
+            </Form>
+          </div>
+
+          <div className="form-footer">
+            <span>Surplify Governance</span>
+            <span>Protected Admin Access</span>
+          </div>
+        </section>
       </div>
     </div>
   )

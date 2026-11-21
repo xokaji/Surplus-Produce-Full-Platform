@@ -1,6 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+// ignore_for_file: use_build_context_synchronously
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
+
+import '../../../core/network/api_error_formatter.dart';
+import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/ui/app_back_button.dart';
 import '../../seller/data/seller_repository.dart';
 import '../../seller/src/data/seller_dashboard_repository.dart';
@@ -14,10 +21,61 @@ class SellerProfilePage extends StatefulWidget {
 }
 
 class _SellerProfilePageState extends State<SellerProfilePage> {
+  static const List<String> _districts = [
+    'Ampara',
+    'Anuradhapura',
+    'Badulla',
+    'Batticaloa',
+    'Colombo',
+    'Galle',
+    'Gampaha',
+    'Hambantota',
+    'Jaffna',
+    'Kalutara',
+    'Kandy',
+    'Kegalle',
+    'Kilinochchi',
+    'Kurunegala',
+    'Mannar',
+    'Matale',
+    'Matara',
+    'Monaragala',
+    'Mullaitivu',
+    'Nuwara Eliya',
+    'Polonnaruwa',
+    'Puttalam',
+    'Ratnapura',
+    'Trincomalee',
+    'Vavuniya',
+  ];
+
+  static final RegExp _slPhoneRegex = RegExp(r'^(?:\+94|0)\d{9}$');
+
   final _sellerRepository = SellerRepository();
   final _sellerDashboardRepository = SellerDashboardRepository();
+  final _imagePicker = ImagePicker();
+  final _imageUploadService = BackendImageUploadService();
+  final _formKey = GlobalKey<FormState>();
+
+  final _storeNameController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _streetController = TextEditingController();
+  final _regNoController = TextEditingController();
+  final _nicController = TextEditingController();
+  final _gpsPinController = TextEditingController();
+
+  String? _selectedDistrict;
+  int _businessType = 0; // 0 = HomeFarmer, 1 = GroceryReseller
+  String? _logoUrl;
+  String? _bannerUrl;
 
   bool _loading = true;
+  bool _isEditing = false;
+  bool _isSaving = false;
+  bool _uploadingLogo = false;
+  bool _uploadingBanner = false;
+  bool _capturingGps = false;
   String? _error;
   Map<String, dynamic> _store = const {};
   int _fallbackOrdersCount = 0;
@@ -26,6 +84,18 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _storeNameController.dispose();
+    _descriptionController.dispose();
+    _phoneController.dispose();
+    _streetController.dispose();
+    _regNoController.dispose();
+    _nicController.dispose();
+    _gpsPinController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -48,6 +118,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         _fallbackOrdersCount = orders
             .where((o) => o.status != SellerOrderStatus.rejected)
             .length;
+        _syncControllersFromStore();
         _loading = false;
       });
     } catch (e) {
@@ -56,6 +127,35 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         _loading = false;
         _error = 'Failed to load seller profile.';
       });
+    }
+  }
+
+  void _syncControllersFromStore() {
+    _storeNameController.text = _value(const ['storeName']);
+    _descriptionController.text =
+        _value(const ['storeDescription', 'description']);
+    _phoneController.text = _value(const ['phoneNumber', 'phone']);
+    _streetController.text = _value(const ['streetAddress']);
+    _regNoController.text = _value(const ['businessRegistration']);
+    _nicController.text = _value(const ['nicNumber']);
+    _gpsPinController.text = _value(const ['googleMapsPin']);
+
+    final rawLogo = _value(const ['storeLogoUrl', 'logoUrl', 'imageUrl']);
+    _logoUrl = rawLogo.isEmpty || rawLogo == '-' ? null : rawLogo;
+
+    final rawBanner = _value(const ['storeBannerImageUrl', 'bannerUrl']);
+    _bannerUrl = rawBanner.isEmpty || rawBanner == '-' ? null : rawBanner;
+
+    final rawDistrict = _value(const ['district', 'city']);
+    _selectedDistrict =
+        _districts.contains(rawDistrict) ? rawDistrict : 'Kurunegala';
+
+    final rawBType = _store['businessType'] ?? _store['BusinessType'];
+    if (rawBType is num) {
+      _businessType = rawBType.toInt() == 1 ? 1 : 0;
+    } else {
+      final bText = '${rawBType ?? ''}'.toLowerCase();
+      _businessType = bText.contains('grocery') || bText.contains('1') ? 1 : 0;
     }
   }
 
@@ -125,15 +225,208 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     return deduped.join(', ');
   }
 
+  String _businessTypeLabel() {
+    final raw = _value(const ['businessType']);
+    if (raw == '0' || raw.toLowerCase().contains('home')) {
+      return 'Home Farmer';
+    }
+    if (raw == '1' || raw.toLowerCase().contains('grocery')) {
+      return 'Grocery Reseller';
+    }
+    return raw.isEmpty ? 'Home Farmer' : raw;
+  }
+
+  Future<ImageSource?> _pickImageSource() async {
+    if (kIsWeb) return ImageSource.gallery;
+    return showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _uploadStoreImage({required bool isLogo}) async {
+    if (_uploadingLogo || _uploadingBanner || _isSaving) return;
+    final source = await _pickImageSource();
+    if (source == null) return;
+
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        imageQuality: 85,
+        maxWidth: 1800,
+      );
+      if (picked == null || !mounted) return;
+
+      setState(() {
+        if (isLogo) {
+          _uploadingLogo = true;
+        } else {
+          _uploadingBanner = true;
+        }
+      });
+
+      final uploaded = await _imageUploadService.uploadImage(
+        file: picked,
+        purpose: isLogo
+            ? BackendUploadPurpose.sellerLogo
+            : BackendUploadPurpose.sellerBanner,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (isLogo) {
+          _logoUrl = uploaded;
+        } else {
+          _bannerUrl = uploaded;
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isLogo
+                ? 'Store logo uploaded.'
+                : 'Store banner uploaded.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiErrorFormatter.format(
+              e,
+              fallback: 'Could not upload store image.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _uploadingLogo = false;
+          _uploadingBanner = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _captureCurrentGpsPin() async {
+    if (_capturingGps) return;
+    setState(() => _capturingGps = true);
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw Exception('Location permission denied.');
+      }
+      final pos = await Geolocator.getCurrentPosition();
+      if (!mounted) return;
+      setState(() {
+        _gpsPinController.text =
+            '${pos.latitude.toStringAsFixed(5)},${pos.longitude.toStringAsFixed(5)}';
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Store GPS coordinates captured.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not capture GPS location: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _capturingGps = false);
+    }
+  }
+
+  Future<void> _saveStoreChanges() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
+    try {
+      final district = (_selectedDistrict ?? 'Kurunegala').trim();
+      final updated = await _sellerRepository.updateMyStore(
+        storeName: _storeNameController.text.trim(),
+        storeLogoUrl: _logoUrl,
+        storeDescription: _descriptionController.text.trim(),
+        storeBannerImageUrl: _bannerUrl,
+        phoneNumber: _phoneController.text.trim(),
+        streetAddress: _streetController.text.trim(),
+        city: district,
+        district: district,
+        country: 'Sri Lanka',
+        googleMapsPin: _gpsPinController.text.trim().isEmpty
+            ? null
+            : _gpsPinController.text.trim(),
+        businessType: _businessType,
+        nicNumber: _nicController.text.trim().isEmpty
+            ? null
+            : _nicController.text.trim(),
+        businessRegistration: _regNoController.text.trim().isEmpty
+            ? null
+            : _regNoController.text.trim(),
+        foodSafetyAgreementAccepted: true,
+      );
+      if (!mounted) return;
+      setState(() {
+        _store = updated;
+        _syncControllersFromStore();
+        _isEditing = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Seller store profile updated.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            ApiErrorFormatter.format(
+              e,
+              fallback: 'Failed to update seller store profile.',
+            ),
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final storeName = _value(const ['storeName']);
     final verified = SellerRepository.extractIsApproved(_store);
-    final logoUrl = _value(const ['storeLogoUrl', 'logoUrl', 'imageUrl']);
-    final businessType = _value(const ['businessType']);
+    final rawStatus = _value(const ['status']).toLowerCase();
+    final isSuspended = rawStatus == 'suspended' || rawStatus == '3';
+
+    final resolvedLogo = BackendImageUploadService.resolveMediaUrl(_logoUrl);
+    final resolvedBanner =
+        BackendImageUploadService.resolveMediaUrl(_bannerUrl);
+
     final createdAt = _value(const ['createdAt']);
     final phone = _value(const ['phoneNumber', 'phone']);
     final regNo = _value(const ['businessRegistration']);
+    final nicNo = _value(const ['nicNumber']);
+    final gpsPin = _value(const ['googleMapsPin']);
     final description = _value(const ['storeDescription', 'description']);
     final memberSince = _formatMemberDate(createdAt);
 
@@ -153,16 +446,40 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     final salesVal = '$finalSales';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(
         leading: AppBackButton(
           onFallback: () => context.go('/dashboard/seller'),
         ),
         title: const Text(
-          'Seller Profile',
-          style: TextStyle(fontWeight: FontWeight.w700),
+          'Seller Store Profile',
+          style: TextStyle(fontWeight: FontWeight.w800),
         ),
         elevation: 0,
+        actions: [
+          if (!_loading && !isSuspended)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: _isEditing
+                  ? TextButton.icon(
+                      onPressed: _isSaving
+                          ? null
+                          : () {
+                              setState(() {
+                                _syncControllersFromStore();
+                                _isEditing = false;
+                              });
+                            },
+                      icon: const Icon(Icons.close, size: 18),
+                      label: const Text('Cancel'),
+                    )
+                  : FilledButton.tonalIcon(
+                      onPressed: () => setState(() => _isEditing = true),
+                      icon: const Icon(Icons.edit_outlined, size: 17),
+                      label: const Text('Edit Store'),
+                    ),
+            ),
+        ],
       ),
       body: SafeArea(
         child: _loading
@@ -175,91 +492,218 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     vertical: 12,
                   ),
                   children: [
-                    // Hero Card
+                    // 1. Botanical Mint Hero Card (with optional Store Banner)
                     Container(
-                      padding: const EdgeInsets.all(20),
+                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: [Color(0xFFE8F5E9), Color(0xFFC8E6C9)],
+                          colors: [Color(0xFFEAF6EE), Color(0xFFDDF4E6)],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),
                         borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: const Color(0xFFB7E4C7),
+                          width: 1.2,
+                        ),
                         boxShadow: const [
                           BoxShadow(
-                            color: Color(0x140F172A),
+                            color: Color(0x141F7A4D),
                             blurRadius: 16,
                             offset: Offset(0, 6),
                           ),
                         ],
                       ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          CircleAvatar(
-                            radius: 34,
-                            backgroundColor: Colors.white,
-                            backgroundImage:
-                                logoUrl.isNotEmpty && logoUrl != '-'
-                                    ? NetworkImage(logoUrl)
-                                    : null,
-                            child: logoUrl.isEmpty || logoUrl == '-'
-                                ? const Icon(
-                                    Icons.storefront_rounded,
-                                    size: 34,
-                                    color: Color(0xFF1B5E20),
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
+                          if (resolvedBanner.isNotEmpty)
+                            SizedBox(
+                              height: 92,
+                              width: double.infinity,
+                              child: Image.network(
+                                resolvedBanner,
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) =>
+                                    const SizedBox.shrink(),
+                              ),
+                            ),
+                          Padding(
+                            padding: const EdgeInsets.all(20),
                             child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  storeName.isNotEmpty
-                                      ? storeName
-                                      : 'My Store',
-                                  style: const TextStyle(
-                                    color: Color(0xFF0F172A),
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 20,
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 6,
-                                  runSpacing: 6,
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
                                   children: [
-                                    _ProfileBadge(
-                                      icon: verified
-                                          ? Icons.verified_rounded
-                                          : Icons.schedule_rounded,
-                                      label: verified
-                                          ? 'Verified Seller'
-                                          : 'Pending Verification',
-                                      color: verified
-                                          ? const Color(0xFF16A34A)
-                                          : const Color(0xFFD97706),
+                                    Stack(
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 34,
+                                          backgroundColor: Colors.white,
+                                          backgroundImage:
+                                              resolvedLogo.isNotEmpty
+                                                  ? NetworkImage(resolvedLogo)
+                                                  : null,
+                                          child: resolvedLogo.isEmpty
+                                              ? const Icon(
+                                                  Icons.storefront_rounded,
+                                                  size: 34,
+                                                  color: Color(0xFF1F7A4D),
+                                                )
+                                              : null,
+                                        ),
+                                        if (!isSuspended)
+                                          Positioned(
+                                            right: 0,
+                                            bottom: 0,
+                                            child: InkWell(
+                                              onTap: () {
+                                                if (!_isEditing) {
+                                                  setState(
+                                                    () => _isEditing = true,
+                                                  );
+                                                }
+                                                _uploadStoreImage(isLogo: true);
+                                              },
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.all(5),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xFF1F7A4D),
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: Colors.white,
+                                                    width: 2,
+                                                  ),
+                                                ),
+                                                child: const Icon(
+                                                  Icons.camera_alt_outlined,
+                                                  size: 13,
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
                                     ),
-                                    if (businessType.isNotEmpty &&
-                                        businessType != '-')
-                                      _ProfileBadge(
-                                        icon: Icons.business_outlined,
-                                        label: businessType,
-                                        color: const Color(0xFF0284C7),
+                                    const SizedBox(width: 16),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            storeName.isNotEmpty
+                                                ? storeName
+                                                : 'My Store',
+                                            style: const TextStyle(
+                                              color: Color(0xFF0F172A),
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Wrap(
+                                            spacing: 6,
+                                            runSpacing: 6,
+                                            children: [
+                                              _ProfileBadge(
+                                                icon: verified
+                                                    ? Icons.verified_rounded
+                                                    : Icons.schedule_rounded,
+                                                label: verified
+                                                    ? 'Verified Seller'
+                                                    : 'Pending Verification',
+                                                color: verified
+                                                    ? const Color(0xFF16A34A)
+                                                    : const Color(0xFFD97706),
+                                              ),
+                                              _ProfileBadge(
+                                                icon: Icons.business_outlined,
+                                                label: _businessTypeLabel(),
+                                                color: const Color(0xFF0284C7),
+                                              ),
+                                            ],
+                                          ),
+                                          if (memberSince.isNotEmpty) ...[
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              memberSince,
+                                              style: const TextStyle(
+                                                color: Color(0xFF475569),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
+                                    ),
                                   ],
                                 ),
-                                if (memberSince.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    memberSince,
-                                    style: const TextStyle(
-                                      color: Color(0xFF475569),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                if (_isEditing) ...[
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: FilledButton.tonalIcon(
+                                          onPressed: (_uploadingLogo ||
+                                                  _isSaving)
+                                              ? null
+                                              : () => _uploadStoreImage(
+                                                    isLogo: true,
+                                                  ),
+                                          icon: _uploadingLogo
+                                              ? const SizedBox(
+                                                  width: 14,
+                                                  height: 14,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  Icons.add_a_photo_outlined,
+                                                  size: 16,
+                                                ),
+                                          label: Text(
+                                            _uploadingLogo
+                                                ? 'Uploading...'
+                                                : 'Change Logo',
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: OutlinedButton.icon(
+                                          onPressed: (_uploadingBanner ||
+                                                  _isSaving)
+                                              ? null
+                                              : () => _uploadStoreImage(
+                                                    isLogo: false,
+                                                  ),
+                                          icon: _uploadingBanner
+                                              ? const SizedBox(
+                                                  width: 14,
+                                                  height: 14,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  ),
+                                                )
+                                              : const Icon(
+                                                  Icons.panorama_outlined,
+                                                  size: 16,
+                                                ),
+                                          label: Text(
+                                            _uploadingBanner
+                                                ? 'Uploading...'
+                                                : 'Change Banner',
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ],
@@ -270,7 +714,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                     ),
                     const SizedBox(height: 14),
 
-                    // Quick Stats Row
+                    // 2. Quick Stats Row
                     Row(
                       children: [
                         Expanded(
@@ -278,9 +722,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                             icon: Icons.star_rounded,
                             iconColor: const Color(0xFFF59E0B),
                             label: 'Rating',
-                            value: ratingVal.isNotEmpty && ratingVal != '-'
-                                ? ratingVal
-                                : '0.0',
+                            value: ratingVal,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -289,9 +731,7 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                             icon: Icons.rate_review_outlined,
                             iconColor: const Color(0xFF0284C7),
                             label: 'Reviews',
-                            value: reviewVal.isNotEmpty && reviewVal != '-'
-                                ? reviewVal
-                                : '0',
+                            value: reviewVal,
                           ),
                         ),
                         const SizedBox(width: 10),
@@ -300,91 +740,359 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                             icon: Icons.local_shipping_outlined,
                             iconColor: const Color(0xFF16A34A),
                             label: 'Sales',
-                            value: salesVal.isNotEmpty && salesVal != '-'
-                                ? salesVal
-                                : '0',
+                            value: salesVal,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 14),
 
-                    // Store Details & Contact Card
-                    _SectionCard(
-                      title: 'Business & Contact Information',
-                      icon: Icons.info_outline_rounded,
-                      child: Column(
-                        children: [
-                          if (phone.isNotEmpty && phone != '-')
+                    // 3. View Mode vs Edit Mode
+                    if (!_isEditing) ...[
+                      _SectionCard(
+                        title: 'Business & Governance Information',
+                        icon: Icons.info_outline_rounded,
+                        trailing: !isSuspended
+                            ? TextButton.icon(
+                                onPressed: () =>
+                                    setState(() => _isEditing = true),
+                                icon:
+                                    const Icon(Icons.edit_outlined, size: 15),
+                                label: const Text('Edit'),
+                              )
+                            : null,
+                        child: Column(
+                          children: [
                             _DetailRow(
                               icon: Icons.phone_outlined,
                               label: 'Phone Number',
-                              value: phone,
+                              value: phone.isNotEmpty ? phone : '-',
                             ),
-                          if (regNo.isNotEmpty && regNo != '-')
-                            _DetailRow(
-                              icon: Icons.badge_outlined,
-                              label: 'Registration No.',
-                              value: regNo,
-                            ),
-                          if (businessType.isNotEmpty && businessType != '-')
                             _DetailRow(
                               icon: Icons.category_outlined,
                               label: 'Business Type',
-                              value: businessType,
+                              value: _businessTypeLabel(),
                             ),
-                        ],
+                            _DetailRow(
+                              icon: Icons.badge_outlined,
+                              label: 'Registration No.',
+                              value: regNo.isNotEmpty ? regNo : 'Not provided',
+                            ),
+                            _DetailRow(
+                              icon: Icons.verified_user_outlined,
+                              label: 'Owner NIC',
+                              value: nicNo.isNotEmpty
+                                  ? '$nicNo (${verified ? 'KYC Verified' : 'On File'})'
+                                  : 'Verified on file',
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Location Card
-                    _SectionCard(
-                      title: 'Store Location',
-                      icon: Icons.location_on_outlined,
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF1F5F9),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.pin_drop_rounded,
-                              size: 20,
-                              color: Color(0xFF16A34A),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              _formatAddress(),
-                              style: const TextStyle(
-                                fontSize: 14,
-                                color: Color(0xFF1E293B),
-                                height: 1.4,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Description Card (if provided)
-                    if (description.isNotEmpty && description != '-') ...[
                       const SizedBox(height: 14),
                       _SectionCard(
-                        title: 'About Store',
-                        icon: Icons.notes_rounded,
-                        child: Text(
-                          description,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF334155),
-                            height: 1.5,
+                        title: 'Store Location & 5 km Geofence Pin',
+                        icon: Icons.location_on_outlined,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _DetailRow(
+                              icon: Icons.place_outlined,
+                              label: 'Store Address',
+                              value: _formatAddress(),
+                            ),
+                            _DetailRow(
+                              icon: Icons.my_location_outlined,
+                              label: 'GPS Coordinates',
+                              value: gpsPin.isNotEmpty
+                                  ? gpsPin
+                                  : 'Default District Pin',
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (description.isNotEmpty && description != '-') ...[
+                        const SizedBox(height: 14),
+                        _SectionCard(
+                          title: 'About Store',
+                          icon: Icons.notes_rounded,
+                          child: Text(
+                            description,
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              color: Color(0xFF334155),
+                              height: 1.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ] else ...[
+                      Form(
+                        key: _formKey,
+                        autovalidateMode: AutovalidateMode.onUserInteraction,
+                        child: _SectionCard(
+                          title: 'Edit Store & Location Details',
+                          icon: Icons.edit_note_rounded,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              TextFormField(
+                                controller: _storeNameController,
+                                decoration: InputDecoration(
+                                  labelText: 'Store Name',
+                                  prefixIcon:
+                                      const Icon(Icons.storefront_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                validator: (val) {
+                                  final t = (val ?? '').trim();
+                                  if (t.isEmpty) return 'Store name is required';
+                                  if (t.length < 3) return 'Min 3 characters';
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _descriptionController,
+                                maxLines: 3,
+                                decoration: InputDecoration(
+                                  labelText: 'About Store Description',
+                                  prefixIcon: const Icon(Icons.notes_rounded),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                validator: (val) {
+                                  final t = (val ?? '').trim();
+                                  if (t.isEmpty) {
+                                    return 'Store description is required';
+                                  }
+                                  if (t.length < 10) {
+                                    return 'Use at least 10 characters';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _phoneController,
+                                keyboardType: TextInputType.phone,
+                                decoration: InputDecoration(
+                                  labelText: 'Store Contact Phone',
+                                  prefixIcon: const Icon(Icons.phone_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                validator: (val) {
+                                  final t = (val ?? '').trim();
+                                  if (t.isEmpty) return 'Phone is required';
+                                  if (!_slPhoneRegex.hasMatch(t)) {
+                                    return 'Use 07XXXXXXXX or +94XXXXXXXXX';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              DropdownButtonFormField<int>(
+                                initialValue: _businessType,
+                                decoration: InputDecoration(
+                                  labelText: 'Business Type',
+                                  prefixIcon:
+                                      const Icon(Icons.business_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 0,
+                                    child: Text('Home Farmer'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 1,
+                                    child: Text('Grocery Reseller'),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v != null) {
+                                    setState(() => _businessType = v);
+                                  }
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _regNoController,
+                                decoration: InputDecoration(
+                                  labelText:
+                                      'Business Registration No. (Optional)',
+                                  prefixIcon: const Icon(Icons.badge_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _nicController,
+                                readOnly: verified,
+                                decoration: InputDecoration(
+                                  labelText: verified
+                                      ? 'Owner NIC (KYC Verified & Locked)'
+                                      : 'Owner NIC Number',
+                                  prefixIcon: const Icon(
+                                    Icons.verified_user_outlined,
+                                  ),
+                                  suffixIcon: verified
+                                      ? const Icon(Icons.lock_outline, size: 16)
+                                      : null,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              TextFormField(
+                                controller: _streetController,
+                                decoration: InputDecoration(
+                                  labelText: 'Street Address',
+                                  prefixIcon: const Icon(Icons.home_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                validator: (val) {
+                                  final t = (val ?? '').trim();
+                                  if (t.isEmpty) {
+                                    return 'Street address is required';
+                                  }
+                                  if (t.length < 4) return 'Address is too short';
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+                              DropdownButtonFormField<String>(
+                                initialValue: _selectedDistrict,
+                                decoration: InputDecoration(
+                                  labelText: 'District',
+                                  prefixIcon: const Icon(
+                                    Icons.location_city_outlined,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                items: _districts
+                                    .map(
+                                      (d) => DropdownMenuItem(
+                                        value: d,
+                                        child: Text(d),
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: (v) =>
+                                    setState(() => _selectedDistrict = v),
+                                validator: (v) =>
+                                    (v == null || v.isEmpty)
+                                        ? 'Select a district'
+                                        : null,
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: TextFormField(
+                                      controller: _gpsPinController,
+                                      decoration: InputDecoration(
+                                        labelText: 'GPS Pin (lat,lng)',
+                                        prefixIcon: const Icon(
+                                          Icons.pin_drop_outlined,
+                                        ),
+                                        border: OutlineInputBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  FilledButton.tonalIcon(
+                                    onPressed: _capturingGps
+                                        ? null
+                                        : _captureCurrentGpsPin,
+                                    icon: _capturingGps
+                                        ? const SizedBox(
+                                            width: 14,
+                                            height: 14,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.my_location_outlined,
+                                            size: 16,
+                                          ),
+                                    label: Text(
+                                      _capturingGps ? 'Locating...' : 'Use GPS',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: OutlinedButton(
+                                      onPressed: _isSaving
+                                          ? null
+                                          : () {
+                                              setState(() {
+                                                _syncControllersFromStore();
+                                                _isEditing = false;
+                                              });
+                                            },
+                                      child: const Text('Discard'),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    flex: 2,
+                                    child: ElevatedButton.icon(
+                                      onPressed: (_isSaving ||
+                                              _uploadingLogo ||
+                                              _uploadingBanner)
+                                          ? null
+                                          : _saveStoreChanges,
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor:
+                                            const Color(0xFF1F7A4D),
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size.fromHeight(48),
+                                      ),
+                                      icon: _isSaving
+                                          ? const SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: Colors.white,
+                                              ),
+                                            )
+                                          : const Icon(
+                                              Icons.check_circle_outline,
+                                              size: 18,
+                                            ),
+                                      label: Text(
+                                        _isSaving
+                                            ? 'Saving...'
+                                            : 'Save Store Changes',
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -445,9 +1153,9 @@ class _ProfileBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: Colors.white.withValues(alpha: 0.92),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.25)),
+        border: Border.all(color: color.withValues(alpha: 0.28)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -460,7 +1168,7 @@ class _ProfileBadge extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: color,
-              fontWeight: FontWeight.w700,
+              fontWeight: FontWeight.w800,
               fontSize: 11,
             ),
           ),
@@ -491,13 +1199,6 @@ class _StatCard extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x080F172A),
-            blurRadius: 6,
-            offset: Offset(0, 2),
-          ),
-        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,11 +1239,13 @@ class _SectionCard extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.child,
+    this.trailing,
   });
 
   final String title;
   final IconData icon;
   final Widget child;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -566,16 +1269,19 @@ class _SectionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: const Color(0xFF16A34A)),
+              Icon(icon, size: 18, color: const Color(0xFF1F7A4D)),
               const SizedBox(width: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF0F172A),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
                 ),
               ),
+              ?trailing,
             ],
           ),
           const SizedBox(height: 12),
@@ -606,29 +1312,26 @@ class _DetailRow extends StatelessWidget {
         children: [
           Icon(icon, size: 16, color: const Color(0xFF64748B)),
           const SizedBox(width: 8),
+          SizedBox(
+            width: 118,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$label: ',
-                  style: const TextStyle(
-                    color: Color(0xFF64748B),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    value,
-                    style: const TextStyle(
-                      color: Color(0xFF0F172A),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-              ],
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
             ),
           ),
         ],

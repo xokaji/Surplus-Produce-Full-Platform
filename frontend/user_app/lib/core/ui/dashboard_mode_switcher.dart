@@ -1,5 +1,8 @@
+// ignore_for_file: use_build_context_synchronously
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/admin/data/admin_repository.dart';
@@ -18,8 +21,6 @@ class DashboardModeSwitcher extends StatefulWidget {
     this.compact = false,
   });
 
-  /// Compact pill variant designed for AppBar `actions:` in Buyer, Seller, and
-  /// Driver shells so multi-role users can switch roles in 1 tap.
   const DashboardModeSwitcher.compact({
     super.key,
     required this.currentMode,
@@ -28,15 +29,349 @@ class DashboardModeSwitcher extends StatefulWidget {
   final DashboardMode currentMode;
   final bool compact;
 
+  /// Bottom navigation Profile destination that opens the Profile tab on a
+  /// normal tap and opens the Role Switcher bottom sheet on a long-press.
+  static Widget profileDestination(
+    BuildContext context, {
+    required DashboardMode currentMode,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () {
+        HapticFeedback.mediumImpact();
+        showRoleSwitcherSheet(context, currentMode: currentMode);
+      },
+      child: const NavigationDestination(
+        icon: Icon(Icons.person_outline),
+        selectedIcon: Icon(Icons.person_rounded),
+        label: 'Profile',
+        tooltip: 'Tap for Profile • Hold to switch role',
+      ),
+    );
+  }
+
+  /// Displays the Botanical Mint Role & Workspace Switcher bottom sheet.
+  static Future<void> showRoleSwitcherSheet(
+    BuildContext context, {
+    required DashboardMode currentMode,
+  }) async {
+    final picked = await showModalBottomSheet<DashboardMode>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final bottomPadding = MediaQuery.paddingOf(sheetContext).bottom;
+        return Container(
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 18 + bottomPadding),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFCBD5E1),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFEAF6EE), Color(0xFFDDF4E6)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFB7E4C7)),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF1F7A4D),
+                        borderRadius: BorderRadius.circular(11),
+                      ),
+                      child: const Icon(
+                        Icons.swap_horiz_rounded,
+                        color: Colors.white,
+                        size: 21,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Switch Workspace Role',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Jump directly to Buyer, Seller, or Driver',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF166534),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final mode in DashboardMode.values)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => Navigator.of(sheetContext).pop(mode),
+                    child: Ink(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: mode == currentMode
+                            ? const Color(0xFFEAF6EE)
+                            : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: mode == currentMode
+                              ? const Color(0xFF1F7A4D)
+                              : const Color(0xFFE2E8F0),
+                          width: mode == currentMode ? 1.5 : 1,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: mode == currentMode
+                                  ? const Color(0xFF1F7A4D)
+                                  : const Color(0xFFE2E8F0),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              modeIcon(mode),
+                              size: 19,
+                              color: mode == currentMode
+                                  ? Colors.white
+                                  : const Color(0xFF475569),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  modeTitle(mode),
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    color: mode == currentMode
+                                        ? const Color(0xFF14532D)
+                                        : const Color(0xFF0F172A),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  modeSubtitle(mode),
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: mode == currentMode
+                                        ? const Color(0xFF166534)
+                                        : const Color(0xFF64748B),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (mode == currentMode)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFDCFCE7),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Text(
+                                'Active',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF15803D),
+                                ),
+                              ),
+                            )
+                          else
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Color(0xFF94A3B8),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (picked != null && picked != currentMode && context.mounted) {
+      await switchRole(context, targetMode: picked);
+    }
+  }
+
+  /// Executes role switching and onboarding routing for Buyer, Seller, or Driver.
+  static Future<void> switchRole(
+    BuildContext context, {
+    required DashboardMode targetMode,
+  }) async {
+    final adminRepository = AdminRepository();
+    final userRepository = UserRepository();
+    final sellerRepository = SellerRepository();
+
+    try {
+      await adminRepository.switchMode(modeLabel(targetMode));
+      final uid = AuthSessionService.currentUser?.uid;
+      await TokenService.saveLastLogoutMode(modeLabel(targetMode), userKey: uid);
+      if (!context.mounted) return;
+
+      if (targetMode == DashboardMode.buyer) {
+        context.go('/dashboard/buyer');
+        return;
+      }
+
+      if (targetMode == DashboardMode.driver) {
+        context.go('/driver');
+        return;
+      }
+
+      final user = await userRepository.getCurrentUser();
+      final userKey =
+          UserRepository.extractUserStorageKey(user) ??
+          AuthSessionService.currentUser?.uid;
+      final localHasSellerStore = await TokenService.getHasSellerStoreCreated(
+        userKey: userKey,
+      );
+
+      if (!context.mounted) return;
+
+      final hasSellerStoreFromApi = UserRepository.extractHasSellerStore(user);
+      final hasSellerStore = hasSellerStoreFromApi || localHasSellerStore;
+      final profileCompleted = UserRepository.extractProfileCompleted(user);
+
+      if (hasSellerStoreFromApi && !localHasSellerStore) {
+        await TokenService.saveHasSellerStoreCreated(true, userKey: userKey);
+      }
+      if (!context.mounted) return;
+
+      if (!profileCompleted) {
+        context.go('/profile/buyer');
+      } else if (!hasSellerStore) {
+        context.go('/seller/create-store');
+      } else {
+        try {
+          final store = await sellerRepository.getMyStore();
+          final isApproved = SellerRepository.extractIsApproved(store);
+          if (!context.mounted) return;
+          context.go(
+            isApproved ? '/dashboard/seller' : '/seller/pending-approval',
+          );
+        } catch (e) {
+          if (!context.mounted) return;
+          if (e is DioException && e.response?.statusCode == 404) {
+            context.go('/seller/create-store');
+          } else {
+            context.go('/seller/pending-approval');
+          }
+        }
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+      final msg = ApiErrorFormatter.format(
+        e,
+        fallback: 'Unable to switch role right now.',
+      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    }
+  }
+
+  static String modeLabel(DashboardMode mode) {
+    switch (mode) {
+      case DashboardMode.buyer:
+        return 'Buyer';
+      case DashboardMode.seller:
+        return 'Seller';
+      case DashboardMode.driver:
+        return 'Driver';
+    }
+  }
+
+  static String modeTitle(DashboardMode mode) {
+    switch (mode) {
+      case DashboardMode.buyer:
+        return 'Buyer Workspace';
+      case DashboardMode.seller:
+        return 'Seller Hub';
+      case DashboardMode.driver:
+        return 'Driver Hub';
+    }
+  }
+
+  static String modeSubtitle(DashboardMode mode) {
+    switch (mode) {
+      case DashboardMode.buyer:
+        return 'Browse surplus produce, rescue deals & track orders';
+      case DashboardMode.seller:
+        return 'Manage store listings, pricing & pickup/delivery orders';
+      case DashboardMode.driver:
+        return 'Accept nearby deliveries, navigate routes & track earnings';
+    }
+  }
+
+  static IconData modeIcon(DashboardMode mode) {
+    switch (mode) {
+      case DashboardMode.buyer:
+        return Icons.shopping_bag_outlined;
+      case DashboardMode.seller:
+        return Icons.storefront_outlined;
+      case DashboardMode.driver:
+        return Icons.local_shipping_outlined;
+    }
+  }
+
   @override
   State<DashboardModeSwitcher> createState() => _DashboardModeSwitcherState();
 }
 
 class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
-  final _adminRepository = AdminRepository();
-  final _userRepository = UserRepository();
-  final _sellerRepository = SellerRepository();
-
   bool _switching = false;
   DashboardMode? _pendingMode;
 
@@ -50,70 +385,7 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
     });
 
     try {
-      await _adminRepository.switchMode(_modeLabel(mode));
-      final uid = AuthSessionService.currentUser?.uid;
-      await TokenService.saveLastLogoutMode(_modeLabel(mode), userKey: uid);
-      if (!mounted) return;
-
-      if (mode == DashboardMode.buyer) {
-        context.go('/dashboard/buyer');
-        return;
-      }
-
-      if (mode == DashboardMode.driver) {
-        context.go('/driver');
-        return;
-      }
-
-      final user = await _userRepository.getCurrentUser();
-      final userKey =
-          UserRepository.extractUserStorageKey(user) ??
-          AuthSessionService.currentUser?.uid;
-      final localHasSellerStore = await TokenService.getHasSellerStoreCreated(
-        userKey: userKey,
-      );
-
-      if (!mounted) return;
-
-      final hasSellerStoreFromApi = UserRepository.extractHasSellerStore(user);
-      final hasSellerStore = hasSellerStoreFromApi || localHasSellerStore;
-      final profileCompleted = UserRepository.extractProfileCompleted(user);
-
-      if (hasSellerStoreFromApi && !localHasSellerStore) {
-        await TokenService.saveHasSellerStoreCreated(true, userKey: userKey);
-      }
-      if (!mounted) return;
-
-      if (!profileCompleted) {
-        context.go('/profile/buyer');
-      } else if (!hasSellerStore) {
-        context.go('/seller/create-store');
-      } else {
-        try {
-          final store = await _sellerRepository.getMyStore();
-          final isApproved = SellerRepository.extractIsApproved(store);
-          if (!mounted) return;
-          context.go(
-            isApproved ? '/dashboard/seller' : '/seller/pending-approval',
-          );
-        } catch (e) {
-          if (!mounted) return;
-          if (e is DioException && e.response?.statusCode == 404) {
-            context.go('/seller/create-store');
-          } else {
-            context.go('/seller/pending-approval');
-          }
-        }
-      }
-    } catch (e) {
-      if (!mounted) return;
-      final msg = ApiErrorFormatter.format(
-        e,
-        fallback: 'Unable to switch role right now.',
-      );
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(msg)));
+      await DashboardModeSwitcher.switchRole(context, targetMode: mode);
     } finally {
       if (mounted) {
         setState(() {
@@ -124,176 +396,10 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
     }
   }
 
-  Future<void> _openRoleSheet() async {
-    if (_switching) return;
-    final picked = await showModalBottomSheet<DashboardMode>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: Colors.white,
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Switch Active Role',
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Move seamlessly between Buyer, Seller, and Driver workspaces.',
-                  style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                ),
-                const SizedBox(height: 12),
-                for (final mode in DashboardMode.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: mode == widget.currentMode
-                              ? const Color(0xFF1F7A4D)
-                              : const Color(0xFFE2E8F0),
-                          width: mode == widget.currentMode ? 1.5 : 1,
-                        ),
-                      ),
-                      tileColor: mode == widget.currentMode
-                          ? const Color(0xFFECFDF5)
-                          : const Color(0xFFF8FAFC),
-                      leading: Icon(
-                        _modeIcon(mode),
-                        color: mode == widget.currentMode
-                            ? const Color(0xFF1F7A4D)
-                            : const Color(0xFF475569),
-                      ),
-                      title: Text(
-                        _modeLabel(mode),
-                        style: TextStyle(
-                          fontWeight: FontWeight.w800,
-                          color: mode == widget.currentMode
-                              ? const Color(0xFF065F46)
-                              : const Color(0xFF0F172A),
-                        ),
-                      ),
-                      subtitle: Text(
-                        _modeSubtitle(mode),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: mode == widget.currentMode
-                          ? const Icon(
-                              Icons.check_circle_rounded,
-                              color: Color(0xFF1F7A4D),
-                            )
-                          : const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.of(sheetContext).pop(mode),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (picked != null && mounted) {
-      await _switchMode(picked);
-    }
-  }
-
-  String _modeLabel(DashboardMode mode) {
-    switch (mode) {
-      case DashboardMode.buyer:
-        return 'Buyer';
-      case DashboardMode.seller:
-        return 'Seller';
-      case DashboardMode.driver:
-        return 'Driver';
-    }
-  }
-
-  String _modeSubtitle(DashboardMode mode) {
-    switch (mode) {
-      case DashboardMode.buyer:
-        return 'Browse surplus produce, rescue deals & track orders';
-      case DashboardMode.seller:
-        return 'Manage store listings, AI pricing & pickup/delivery orders';
-      case DashboardMode.driver:
-        return 'Accept nearby deliveries, navigate routes & track earnings';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (widget.compact) {
-      final active = _pendingMode ?? widget.currentMode;
-      return Semantics(
-        button: true,
-        label: 'Switch active role, currently ${_modeLabel(active)}',
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: _switching ? null : _openRoleSheet,
-            borderRadius: BorderRadius.circular(999),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 40),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: const Color(0xFFA7F3D0)),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_switching)
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Color(0xFF1F7A4D),
-                        ),
-                      )
-                    else
-                      Icon(
-                        _modeIcon(active),
-                        size: 15,
-                        color: const Color(0xFF1F7A4D),
-                      ),
-                    const SizedBox(width: 5),
-                    Text(
-                      _modeLabel(active),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF065F46),
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    const Icon(
-                      Icons.unfold_more_rounded,
-                      size: 15,
-                      color: Color(0xFF1F7A4D),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     const options = <DashboardMode>[
@@ -367,7 +473,7 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
-                                        _modeIcon(mode),
+                                        DashboardModeSwitcher.modeIcon(mode),
                                         size: 16,
                                         color: mode == selected
                                             ? const Color(0xFF0F172A)
@@ -385,7 +491,9 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
                                               ? const Color(0xFF0F172A)
                                               : const Color(0xFF64748B),
                                         ),
-                                        child: Text(_modeLabel(mode)),
+                                        child: Text(
+                                          DashboardModeSwitcher.modeLabel(mode),
+                                        ),
                                       ),
                                     ],
                                   ),
@@ -403,16 +511,5 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
         ),
       ),
     );
-  }
-
-  IconData _modeIcon(DashboardMode mode) {
-    switch (mode) {
-      case DashboardMode.buyer:
-        return Icons.shopping_bag_outlined;
-      case DashboardMode.seller:
-        return Icons.storefront_outlined;
-      case DashboardMode.driver:
-        return Icons.local_shipping_outlined;
-    }
   }
 }

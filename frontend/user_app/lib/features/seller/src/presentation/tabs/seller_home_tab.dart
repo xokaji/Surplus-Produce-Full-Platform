@@ -236,7 +236,7 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
                     o.status != SellerOrderStatus.pending &&
                     o.status != SellerOrderStatus.pendingSellerConfirmation,
               )
-              .take(5)
+              .take(3)
               .toList();
 
           final spoilageSuggestions = store.mlSuggestions
@@ -488,17 +488,18 @@ class _HeroPerformanceCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [
-            Color(0xFF064E3B), // deep rich emerald forest
-            Color(0xFF0F766E), // teal forest
+            Color(0xFFEAF6EE), // Surplify soft botanical mint
+            Color(0xFFDDF4E6), // AppTheme navigation indicator leaf tint
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFB7E4C7), width: 1.2),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x1F064E3B),
-            blurRadius: 16,
+            color: Color(0x141F7A4D),
+            blurRadius: 18,
             offset: Offset(0, 8),
           ),
         ],
@@ -509,32 +510,50 @@ class _HeroPerformanceCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Total Store Revenue',
-                style: TextStyle(
-                  color: Color(0xFFD1FAE5),
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
-                ),
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(7),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF1F7A4D).withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.payments_outlined,
+                      color: Color(0xFF1F7A4D),
+                      size: 16,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Total Store Revenue',
+                    style: TextStyle(
+                      color: Color(0xFF14532D),
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
+                ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.white.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: const Color(0xFFB7E4C7)),
                 ),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.trending_up, color: Color(0xFFA7F3D0), size: 14),
+                    Icon(Icons.trending_up, color: Color(0xFF1F7A4D), size: 14),
                     SizedBox(width: 4),
                     Text(
                       'All-Time',
                       style: TextStyle(
-                        color: Color(0xFFECFDF5),
+                        color: Color(0xFF1F7A4D),
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -542,14 +561,14 @@ class _HeroPerformanceCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           Text(
             'LKR ${stats.totalRevenue.toStringAsFixed(0)}',
             style: GoogleFonts.inter(
-              fontSize: 28,
+              fontSize: 30,
               fontWeight: FontWeight.w900,
-              color: Colors.white,
-              letterSpacing: -0.5,
+              color: const Color(0xFF0F172A),
+              letterSpacing: -0.6,
             ),
           ),
           const SizedBox(height: 6),
@@ -557,7 +576,7 @@ class _HeroPerformanceCard extends StatelessWidget {
             children: [
               const Icon(
                 Icons.eco_outlined,
-                color: Color(0xFFA7F3D0),
+                color: Color(0xFF1F7A4D),
                 size: 15,
               ),
               const SizedBox(width: 6),
@@ -567,20 +586,21 @@ class _HeroPerformanceCard extends StatelessWidget {
                       ? '${rescuedUnits % 1 == 0 ? rescuedUnits.toInt() : rescuedUnits.toStringAsFixed(1)} units produce saved from waste'
                       : '${stats.activeProducts} active produce lots listed',
                   style: const TextStyle(
-                    color: Color(0xFFA7F3D0),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                    color: Color(0xFF166534),
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.18),
+              color: Colors.white.withValues(alpha: 0.94),
               borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: const Color(0xFFDCE7DF)),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -593,7 +613,7 @@ class _HeroPerformanceCard extends StatelessWidget {
                 Container(
                   width: 1,
                   height: 28,
-                  color: Colors.white.withValues(alpha: 0.15),
+                  color: const Color(0xFFE2E8F0),
                 ),
                 _HeroKpiItem(
                   icon: Icons.inventory_2_outlined,
@@ -603,7 +623,7 @@ class _HeroPerformanceCard extends StatelessWidget {
                 Container(
                   width: 1,
                   height: 28,
-                  color: Colors.white.withValues(alpha: 0.15),
+                  color: const Color(0xFFE2E8F0),
                 ),
                 _HeroKpiItem(
                   icon: Icons.warning_amber_rounded,
@@ -645,7 +665,7 @@ class _HeroKpiItem extends StatelessWidget {
               icon,
               size: 15,
               color:
-                  isAlert ? const Color(0xFFFCA5A5) : const Color(0xFFD1FAE5),
+                  isAlert ? const Color(0xFFDC2626) : const Color(0xFF1F7A4D),
             ),
             const SizedBox(width: 5),
             Text(
@@ -653,7 +673,9 @@ class _HeroKpiItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w800,
-                color: isAlert ? const Color(0xFFFCA5A5) : Colors.white,
+                color: isAlert
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFF0F172A),
               ),
             ),
           ],
@@ -663,8 +685,8 @@ class _HeroKpiItem extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w500,
-            color: isAlert ? const Color(0xFFFCA5A5) : const Color(0xFFD1FAE5),
+            fontWeight: FontWeight.w600,
+            color: isAlert ? const Color(0xFFB91C1C) : const Color(0xFF475569),
           ),
         ),
       ],
@@ -1326,6 +1348,8 @@ class _RecentActivitySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final topOrders = orders.take(3).toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1340,19 +1364,26 @@ class _RecentActivitySection extends StatelessWidget {
                 color: const Color(0xFF0F172A),
               ),
             ),
-            if (orders.isNotEmpty)
-              Text(
-                '${orders.length} order${orders.length > 1 ? 's' : ''}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
+            if (topOrders.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF6EE),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Top ${topOrders.length}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF1F7A4D),
+                  ),
                 ),
               ),
           ],
         ),
         const SizedBox(height: 12),
-        if (orders.isEmpty)
+        if (topOrders.isEmpty)
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
@@ -1386,7 +1417,7 @@ class _RecentActivitySection extends StatelessWidget {
             ),
           )
         else
-          ...orders.map(
+          ...topOrders.map(
             (order) {
               final buyer =
                   order.buyerName.isEmpty ? 'Customer' : order.buyerName;

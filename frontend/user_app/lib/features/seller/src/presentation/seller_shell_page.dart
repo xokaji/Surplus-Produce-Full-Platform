@@ -92,12 +92,6 @@ class _SellerShellPageState extends State<SellerShellPage> {
           ),
         ),
         actions: [
-          if (_currentIndex == 0) ...[
-            const DashboardModeSwitcher.compact(
-              currentMode: DashboardMode.seller,
-            ),
-            const SizedBox(width: 4),
-          ],
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: IconButton(
@@ -130,30 +124,30 @@ class _SellerShellPageState extends State<SellerShellPage> {
         indicatorColor: const Color(0x1F0F766E),
         surfaceTintColor: Colors.transparent,
         height: 72,
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             label: 'Home',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.inventory_2_outlined),
             label: 'Products',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             label: 'Orders',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.warehouse_outlined),
             label: 'Inventory',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.delete_sweep_outlined),
             label: 'Garbage',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
+          DashboardModeSwitcher.profileDestination(
+            context,
+            currentMode: DashboardMode.seller,
           ),
         ],
       ),

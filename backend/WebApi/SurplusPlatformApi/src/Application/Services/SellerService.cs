@@ -85,19 +85,28 @@ namespace SurplusPlatformApi.src.Application.Services
             var store = await _sellerStoreRepository.GetByUserIdAsync(user.Id)
                 ?? throw new KeyNotFoundException("Seller store not found.");
 
+            if (user.IsSuspended)
+                throw new InvalidOperationException("Suspended seller accounts cannot modify their store profile.");
+
             store.StoreName = dto.StoreName.Trim();
-            store.StoreLogoUrl = dto.StoreLogoUrl?.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.StoreLogoUrl))
+                store.StoreLogoUrl = dto.StoreLogoUrl.Trim();
             store.StoreDescription = dto.StoreDescription.Trim();
-            store.StoreBannerImageUrl = dto.StoreBannerImageUrl?.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.StoreBannerImageUrl))
+                store.StoreBannerImageUrl = dto.StoreBannerImageUrl.Trim();
             store.PhoneNumber = dto.PhoneNumber.Trim();
             store.StreetAddress = dto.StreetAddress.Trim();
             store.City = dto.City.Trim();
             store.District = dto.District.Trim();
             store.Country = dto.Country.Trim();
-            store.GoogleMapsPin = dto.GoogleMapsPin?.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.GoogleMapsPin))
+                store.GoogleMapsPin = dto.GoogleMapsPin.Trim();
             store.BusinessType = dto.BusinessType;
-            store.NicNumber = dto.NicNumber?.Trim();
-            store.BusinessRegistration = dto.BusinessRegistration?.Trim();
+            if (!string.IsNullOrWhiteSpace(dto.NicNumber) && store.Status != SellerStatus.Approved)
+                store.NicNumber = dto.NicNumber.Trim();
+            store.BusinessRegistration = string.IsNullOrWhiteSpace(dto.BusinessRegistration)
+                ? store.BusinessRegistration
+                : dto.BusinessRegistration.Trim();
             store.FoodSafetyAgreementAccepted = dto.FoodSafetyAgreementAccepted;
             store.UpdatedAt = DateTime.UtcNow;
 

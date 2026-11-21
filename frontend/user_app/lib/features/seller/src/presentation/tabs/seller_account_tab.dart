@@ -326,11 +326,11 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
             const SizedBox(height: AppSpacing.sm),
             _actionTile(
               icon: Icons.support_agent_outlined,
-              title: 'Report to Support Team',
-              subtitle: 'Reach support for store or order-related issues',
-              onTap: () => context.push('/support/report'),
+              title: 'Help & Support',
+              subtitle: 'Submit a support ticket or view My Tickets',
+              onTap: () => context.push('/support/report?role=seller'),
             ),
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
             OutlinedButton.icon(
               onPressed: _logout,
               icon: const Icon(Icons.logout, color: Color(0xFFB91C1C)),

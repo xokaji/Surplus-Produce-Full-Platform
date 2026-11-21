@@ -1,4 +1,8 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
@@ -12,6 +16,7 @@ namespace SurplusPlatformApi.src.Application.Services
     public class OrderService : IOrderService
     {
         private const int DeliveryRequestTtlSeconds = 60;
+        private const string QrPinAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 
         private readonly AppDbContext _context;
         private readonly IUserRepository _userRepository;
@@ -22,6 +27,7 @@ namespace SurplusPlatformApi.src.Application.Services
         private readonly IDriverProfileRepository _driverProfileRepository;
         private readonly IDeliveryRequestRepository _deliveryRequestRepository;
         private readonly DeliveryFeeConfig _deliveryFeeConfig;
+        private readonly string _qrSigningSecret;
 
         public OrderService(
             AppDbContext context,
@@ -32,7 +38,8 @@ namespace SurplusPlatformApi.src.Application.Services
             IOrderRepository orderRepository,
             IDriverProfileRepository driverProfileRepository,
             IDeliveryRequestRepository deliveryRequestRepository,
-            IOptions<DeliveryFeeConfig> deliveryFeeConfig)
+            IOptions<DeliveryFeeConfig> deliveryFeeConfig,
+            IConfiguration? configuration = null)
         {
             _context = context;
             _userRepository = userRepository;
@@ -43,6 +50,8 @@ namespace SurplusPlatformApi.src.Application.Services
             _driverProfileRepository = driverProfileRepository;
             _deliveryRequestRepository = deliveryRequestRepository;
             _deliveryFeeConfig = deliveryFeeConfig.Value;
+            _qrSigningSecret = configuration?["Jwt:Key"]
+                ?? "Surplify-OrderQr-Hmac-Signing-Secret-Key-2026-Verified";
         }
 
         public async Task<OrderResponseDto> PlaceOrderFromCartAsync(string firebaseUid, PlaceOrderRequestDto? request)
@@ -640,6 +649,395 @@ namespace SurplusPlatformApi.src.Application.Services
             await _context.SaveChangesAsync();
 
             await _deliveryRequestRepository.AddRangeAsync(requests);
+        }
+
+        public async Task<OrderQrTokenResponseDto> GetOrderQrTokenAsync(
+            Guid orderId,
+            string firebaseUid,
+            OrderQrStage stage)
+        {
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+
+            if (user.IsSuspended)
+                throw new UnauthorizedAccessException("Suspended accounts cannot generate order QR passes.");
+
+            var order = await _orderRepository.GetByIdAsync(orderId)
+                ?? throw new KeyNotFoundException("Order not found");
+
+            string stageLabel;
+            string counterpartyName;
+            string instructions;
+
+            switch (stage)
+            {
+                case OrderQrStage.PickupHandoff:
+                    if (order.BuyerUserId != user.Id)
+                        throw new UnauthorizedAccessException("Only the buyer can view the pickup QR pass for this order.");
+                    if (order.FulfillmentType != OrderFulfillmentType.Pickup)
+                        throw new InvalidOperationException("Pickup QR pass is only available for self-pickup orders.");
+                    if (order.Status != OrderStatus.SellerConfirmed && order.Status != OrderStatus.ReadyForPickup)
+                        throw new InvalidOperationException("Pickup QR pass is available once the seller confirms the order.");
+
+                    stageLabel = "Store Pickup Handoff";
+                    counterpartyName = order.SellerStore?.StoreName ?? "Seller Store";
+                    instructions = "Present this Pickup QR pass to the seller at the store counter when collecting your produce.";
+                    break;
+
+                case OrderQrStage.DriverPickup:
+                    var store = user.SellerStores.FirstOrDefault();
+                    if (store == null || order.SellerStoreId != store.Id)
+                        throw new UnauthorizedAccessException("Only the seller store owner can display the driver handover QR.");
+                    if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                        throw new InvalidOperationException("Driver handover QR is only available for delivery orders.");
+                    if (order.Status != OrderStatus.SellerConfirmed ||
+                        order.DeliveryStatus != DeliveryStatus.Assigned ||
+                        order.AssignedDriverId == null)
+                    {
+                        throw new InvalidOperationException("Driver handover QR is available only when a driver is assigned and awaiting pickup.");
+                    }
+
+                    stageLabel = "Driver Store Handover";
+                    counterpartyName = order.AssignedDriver?.User?.Name ?? "Assigned Driver";
+                    instructions = "Show this Driver Handover QR to the assigned driver when handing over the packaged order at your store.";
+                    break;
+
+                case OrderQrStage.BuyerDelivery:
+                    if (order.BuyerUserId != user.Id)
+                        throw new UnauthorizedAccessException("Only the buyer can view the delivery QR pass for this order.");
+                    if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                        throw new InvalidOperationException("Delivery QR pass is only available for delivery orders.");
+                    if (order.Status != OrderStatus.SellerConfirmed ||
+                        (order.DeliveryStatus != DeliveryStatus.PickedUp && order.DeliveryStatus != DeliveryStatus.Assigned))
+                    {
+                        throw new InvalidOperationException("Delivery QR pass is available while your order is assigned or out for delivery.");
+                    }
+
+                    stageLabel = "Doorstep Delivery & COD Verification";
+                    counterpartyName = order.AssignedDriver?.User?.Name ?? "Assigned Driver";
+                    instructions = "Present this Delivery QR pass to the driver at your doorstep after inspecting your produce and paying COD.";
+                    break;
+
+                default:
+                    throw new InvalidOperationException("Unsupported QR handoff stage.");
+            }
+
+            var (sig, rawPin) = ComputeOrderQrSignatureAndPin(order, stage);
+            var formattedPin = $"{rawPin[..3]}-{rawPin[3..]}";
+            var qrPayload = JsonSerializer.Serialize(new
+            {
+                v = 1,
+                orderId = order.Id,
+                stage = stage.ToString(),
+                sig,
+                pin = rawPin
+            });
+
+            return new OrderQrTokenResponseDto
+            {
+                OrderId = order.Id,
+                ShortOrderCode = FormatShortOrderCode(order.Id),
+                Stage = stage,
+                StageLabel = stageLabel,
+                QrPayload = qrPayload,
+                ManualPinCode = formattedPin,
+                PaymentMethod = order.PaymentMethod.ToString(),
+                AmountToCollectLkr = order.TotalAmount,
+                CounterpartyName = counterpartyName,
+                Instructions = instructions
+            };
+        }
+
+        public async Task<OrderResponseDto> VerifyOrderQrAsync(
+            string firebaseUid,
+            VerifyOrderQrRequestDto request)
+        {
+            if (request == null)
+                throw new InvalidOperationException("QR verification request is required.");
+
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found");
+
+            if (user.IsSuspended)
+                throw new UnauthorizedAccessException("Suspended accounts cannot verify order handoffs.");
+
+            var resolvedOrderId = request.OrderId;
+            var resolvedStage = request.Stage;
+            string? scannedSig = null;
+            string? providedPin = NormalizePin(request.PinCode);
+
+            if (!string.IsNullOrWhiteSpace(request.QrPayload))
+            {
+                var trimmed = request.QrPayload.Trim();
+                if (trimmed.StartsWith("{", StringComparison.Ordinal))
+                {
+                    if (!TryExtractQrPayloadFields(trimmed, out var payloadOrderId, out var payloadStage, out var payloadSig, out var payloadPin))
+                    {
+                        throw new InvalidOperationException("Invalid or corrupted Surplify QR code.");
+                    }
+
+                    resolvedOrderId = payloadOrderId;
+                    if (resolvedStage.HasValue && resolvedStage.Value != payloadStage)
+                    {
+                        throw new InvalidOperationException(
+                            $"Scanned QR code is for {payloadStage} and cannot be used for {resolvedStage.Value}.");
+                    }
+                    resolvedStage = payloadStage;
+                    scannedSig = payloadSig;
+                    if (string.IsNullOrEmpty(providedPin))
+                        providedPin = NormalizePin(payloadPin);
+                }
+                else if (string.IsNullOrEmpty(providedPin))
+                {
+                    providedPin = NormalizePin(trimmed);
+                }
+            }
+
+            if (!resolvedStage.HasValue)
+                throw new InvalidOperationException("QR verification stage is required.");
+
+            var stage = resolvedStage.Value;
+            Order? order = null;
+
+            if (resolvedOrderId.HasValue && resolvedOrderId.Value != Guid.Empty)
+            {
+                order = await _orderRepository.GetByIdAsync(resolvedOrderId.Value)
+                    ?? throw new KeyNotFoundException("Order not found");
+            }
+            else if (!string.IsNullOrEmpty(providedPin))
+            {
+                order = await FindOrderByManualPinForActorAsync(user, stage, providedPin)
+                    ?? throw new InvalidOperationException("No active order matched the entered 6-character verification code.");
+            }
+            else
+            {
+                throw new InvalidOperationException("Scan a valid QR code or enter the 6-character verification code.");
+            }
+
+            var (expectedSig, expectedPin) = ComputeOrderQrSignatureAndPin(order, stage);
+            var sigValid = !string.IsNullOrEmpty(scannedSig) && FixedTimeStringEquals(scannedSig.ToLowerInvariant(), expectedSig);
+            var pinValid = !string.IsNullOrEmpty(providedPin) && FixedTimeStringEquals(providedPin, expectedPin);
+
+            var now = DateTime.UtcNow;
+
+            switch (stage)
+            {
+                case OrderQrStage.PickupHandoff:
+                {
+                    var store = user.SellerStores.FirstOrDefault()
+                        ?? throw new UnauthorizedAccessException("Only seller stores can verify pickup QR passes.");
+                    if (order.SellerStoreId != store.Id)
+                        throw new UnauthorizedAccessException("This order belongs to a different seller store.");
+                    if (order.FulfillmentType != OrderFulfillmentType.Pickup)
+                        throw new InvalidOperationException("Only self-pickup orders can be verified with a Pickup QR pass.");
+                    if (order.Status == OrderStatus.Completed)
+                        throw new InvalidOperationException("This pickup order has already been verified and completed.");
+                    if (order.Status != OrderStatus.ReadyForPickup && order.Status != OrderStatus.SellerConfirmed)
+                        throw new InvalidOperationException("Order must be confirmed or ready for pickup before scanning.");
+                    if (!sigValid && !pinValid)
+                        throw new InvalidOperationException("Invalid pickup QR signature or 6-character verification code.");
+
+                    order.Status = OrderStatus.Completed;
+                    order.CompletedAt = now;
+                    order.UpdatedAt = now;
+                    await _orderRepository.UpdateAsync(order);
+                    break;
+                }
+
+                case OrderQrStage.DriverPickup:
+                {
+                    var driverProfile = await _driverProfileRepository.GetByUserIdAsync(user.Id)
+                        ?? throw new UnauthorizedAccessException("Only approved drivers can scan store handover QR codes.");
+                    if (order.AssignedDriverId != driverProfile.Id)
+                        throw new UnauthorizedAccessException("You are not the assigned driver for this order.");
+                    if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                        throw new InvalidOperationException("Only delivery orders support driver pickup QR verification.");
+                    if (order.DeliveryStatus == DeliveryStatus.PickedUp || order.DeliveryStatus == DeliveryStatus.Delivered)
+                        throw new InvalidOperationException("This order has already been picked up from the store.");
+                    if (order.Status != OrderStatus.SellerConfirmed || order.DeliveryStatus != DeliveryStatus.Assigned)
+                        throw new InvalidOperationException("Order is not awaiting driver store pickup.");
+                    if (!sigValid && !pinValid)
+                        throw new InvalidOperationException("Invalid store handover QR signature or 6-character verification code.");
+
+                    order.DeliveryStatus = DeliveryStatus.PickedUp;
+                    order.UpdatedAt = now;
+                    await _orderRepository.UpdateAsync(order);
+                    break;
+                }
+
+                case OrderQrStage.BuyerDelivery:
+                {
+                    var driverProfile = await _driverProfileRepository.GetByUserIdAsync(user.Id)
+                        ?? throw new UnauthorizedAccessException("Only approved drivers can scan buyer delivery QR codes.");
+                    if (order.AssignedDriverId != driverProfile.Id)
+                        throw new UnauthorizedAccessException("You are not the assigned driver for this order.");
+                    if (order.FulfillmentType != OrderFulfillmentType.Delivery)
+                        throw new InvalidOperationException("Only delivery orders support buyer delivery QR verification.");
+                    if (order.Status == OrderStatus.Completed || order.DeliveryStatus == DeliveryStatus.Delivered)
+                        throw new InvalidOperationException("This delivery has already been verified and completed.");
+                    if (order.Status != OrderStatus.SellerConfirmed ||
+                        (order.DeliveryStatus != DeliveryStatus.PickedUp && order.DeliveryStatus != DeliveryStatus.Assigned))
+                    {
+                        throw new InvalidOperationException("Order is not currently active for buyer delivery verification.");
+                    }
+                    if (!sigValid && !pinValid)
+                        throw new InvalidOperationException("Invalid buyer delivery QR signature or 6-character verification code.");
+
+                    order.DeliveryStatus = DeliveryStatus.Delivered;
+                    order.Status = OrderStatus.Completed;
+                    order.CompletedAt = now;
+                    order.UpdatedAt = now;
+
+                    driverProfile.IsAvailable = true;
+                    driverProfile.CompletedDeliveriesCount += 1;
+                    driverProfile.UpdatedAt = now;
+
+                    await _driverProfileRepository.UpdateAsync(driverProfile);
+                    await _orderRepository.UpdateAsync(order);
+                    break;
+                }
+
+                default:
+                    throw new InvalidOperationException("Unsupported QR handoff stage.");
+            }
+
+            return MapToDto(order);
+        }
+
+        private (string sig, string pin) ComputeOrderQrSignatureAndPin(Order order, OrderQrStage stage)
+        {
+            var actorBinding = stage switch
+            {
+                OrderQrStage.PickupHandoff => $"{order.BuyerUserId:N}:{order.SellerStoreId:N}",
+                OrderQrStage.DriverPickup => $"{order.SellerStoreId:N}:{(order.AssignedDriverId ?? Guid.Empty):N}",
+                OrderQrStage.BuyerDelivery => $"{order.BuyerUserId:N}:{(order.AssignedDriverId ?? Guid.Empty):N}",
+                _ => string.Empty
+            };
+
+            var canonical = $"SURPLIFY_QR_V1|{order.Id:N}|{stage}|{order.FulfillmentType}|{actorBinding}";
+            var keyBytes = Encoding.UTF8.GetBytes(_qrSigningSecret);
+            var msgBytes = Encoding.UTF8.GetBytes(canonical);
+            var hash = HMACSHA256.HashData(keyBytes, msgBytes);
+
+            var sig = Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
+            var pinChars = new char[6];
+            for (var i = 0; i < 6; i++)
+            {
+                pinChars[i] = QrPinAlphabet[hash[16 + i] % QrPinAlphabet.Length];
+            }
+
+            return (sig, new string(pinChars));
+        }
+
+        private static string FormatShortOrderCode(Guid orderId)
+        {
+            var clean = orderId.ToString("N").ToUpperInvariant();
+            var tail = clean.Length >= 4 ? clean[^4..] : clean.PadLeft(4, '0');
+            return $"#A{tail}";
+        }
+
+        private static string? NormalizePin(string? pin)
+        {
+            if (string.IsNullOrWhiteSpace(pin))
+                return null;
+            var chars = pin
+                .Trim()
+                .ToUpperInvariant()
+                .Where(char.IsLetterOrDigit)
+                .ToArray();
+            return chars.Length == 0 ? null : new string(chars);
+        }
+
+        private static bool FixedTimeStringEquals(string left, string right)
+        {
+            var leftBytes = Encoding.UTF8.GetBytes(left);
+            var rightBytes = Encoding.UTF8.GetBytes(right);
+            return CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
+        }
+
+        private static bool TryExtractQrPayloadFields(
+            string json,
+            out Guid orderId,
+            out OrderQrStage stage,
+            out string? sig,
+            out string? pin)
+        {
+            orderId = Guid.Empty;
+            stage = OrderQrStage.PickupHandoff;
+            sig = null;
+            pin = null;
+
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object)
+                    return false;
+
+                if (!root.TryGetProperty("orderId", out var orderIdProp) ||
+                    !Guid.TryParse(orderIdProp.GetString(), out orderId))
+                {
+                    return false;
+                }
+
+                if (!root.TryGetProperty("stage", out var stageProp))
+                    return false;
+
+                var stageValid = stageProp.ValueKind switch
+                {
+                    JsonValueKind.String => Enum.TryParse(stageProp.GetString(), ignoreCase: true, out stage),
+                    JsonValueKind.Number => stageProp.TryGetInt32(out var stageInt) &&
+                                            Enum.IsDefined(typeof(OrderQrStage), stageInt) &&
+                                            (stage = (OrderQrStage)stageInt) == stage,
+                    _ => false
+                };
+
+                if (!stageValid)
+                    return false;
+
+                if (root.TryGetProperty("sig", out var sigProp) && sigProp.ValueKind == JsonValueKind.String)
+                    sig = sigProp.GetString();
+
+                if (root.TryGetProperty("pin", out var pinProp) && pinProp.ValueKind == JsonValueKind.String)
+                    pin = pinProp.GetString();
+
+                return !string.IsNullOrWhiteSpace(sig) || !string.IsNullOrWhiteSpace(pin);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private async Task<Order?> FindOrderByManualPinForActorAsync(
+            User user,
+            OrderQrStage stage,
+            string normalizedPin)
+        {
+            if (stage == OrderQrStage.PickupHandoff)
+            {
+                var store = user.SellerStores.FirstOrDefault();
+                if (store == null)
+                    return null;
+
+                var storeOrders = await _orderRepository.GetBySellerStoreIdAsync(store.Id);
+                return storeOrders.FirstOrDefault(o =>
+                    o.FulfillmentType == OrderFulfillmentType.Pickup &&
+                    (o.Status == OrderStatus.ReadyForPickup || o.Status == OrderStatus.SellerConfirmed) &&
+                    FixedTimeStringEquals(ComputeOrderQrSignatureAndPin(o, stage).pin, normalizedPin));
+            }
+            else
+            {
+                var driverProfile = await _driverProfileRepository.GetByUserIdAsync(user.Id);
+                if (driverProfile == null)
+                    return null;
+
+                var driverOrders = await _orderRepository.GetByAssignedDriverIdAsync(driverProfile.Id);
+                return driverOrders.FirstOrDefault(o =>
+                    o.FulfillmentType == OrderFulfillmentType.Delivery &&
+                    o.Status == OrderStatus.SellerConfirmed &&
+                    FixedTimeStringEquals(ComputeOrderQrSignatureAndPin(o, stage).pin, normalizedPin));
+            }
         }
 
         private decimal CalculateDeliveryFee(double distanceKm)

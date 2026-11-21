@@ -14,6 +14,7 @@ import '../../../core/services/auth_session_service.dart';
 import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/dashboard_mode_switcher.dart';
+import '../../../core/ui/order_qr_widgets.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/driver_controller.dart';
 import '../domain/driver_models.dart';
@@ -449,14 +450,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           ),
         ),
         actions: [
-          if (_driverTabIndex == 0 &&
-              state.valueOrNull?.profile != null &&
-              !_isResubmittingMode) ...[
-            const DashboardModeSwitcher.compact(
-              currentMode: DashboardMode.driver,
-            ),
-            const SizedBox(width: 4),
-          ],
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Row(
@@ -515,18 +508,18 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         indicatorColor: const Color(0xFFDCE7DF),
         surfaceTintColor: Colors.transparent,
         height: 74,
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             icon: Icon(Icons.dashboard_outlined),
             label: 'Overview',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             label: 'Orders',
           ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            label: 'Profile',
+          DashboardModeSwitcher.profileDestination(
+            context,
+            currentMode: DashboardMode.driver,
           ),
         ],
       ),
@@ -1646,10 +1639,53 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             width: double.infinity,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: isAssigned
+                backgroundColor: const Color(0xFF1F7A4D),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+              label: Text(
+                isAssigned
+                    ? 'Scan Store Handover QR'
+                    : 'Scan Buyer Delivery QR',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              onPressed: () async {
+                final ok = await OrderQrScannerSheet.show(
+                  context,
+                  stage: isAssigned
+                      ? OrderQrStage.driverPickup
+                      : OrderQrStage.buyerDelivery,
+                  orderId: order.id,
+                  orderCodeHint: _shortOrderCode(order.id),
+                );
+                if (ok && mounted) {
+                  await ref
+                      .read(driverControllerProvider.notifier)
+                      .refreshOrders();
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: isAssigned
                     ? const Color(0xFF0284C7)
                     : const Color(0xFF16A34A),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                side: BorderSide(
+                  color: isAssigned
+                      ? const Color(0xFF7DD3FC)
+                      : const Color(0xFF86EFAC),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -1666,7 +1702,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                     : 'Complete Delivery to Buyer',
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
-                  fontSize: 14,
+                  fontSize: 13.5,
                 ),
               ),
               onPressed: () => _setOrderStatus(
@@ -2364,6 +2400,45 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                 ],
                               ),
                               const SizedBox(height: AppSpacing.sm),
+                              if (canPickUp || canDeliver) ...[
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1F7A4D),
+                                    ),
+                                    onPressed: () async {
+                                      final ok = await OrderQrScannerSheet.show(
+                                        context,
+                                        stage: canPickUp
+                                            ? OrderQrStage.driverPickup
+                                            : OrderQrStage.buyerDelivery,
+                                        orderId: order.id,
+                                        orderCodeHint: _shortOrderCode(
+                                          order.id,
+                                        ),
+                                      );
+                                      if (ok && mounted) {
+                                        await ref
+                                            .read(
+                                              driverControllerProvider.notifier,
+                                            )
+                                            .refreshOrders();
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.qr_code_scanner_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      canPickUp
+                                          ? 'Scan Store Handover QR'
+                                          : 'Scan Buyer Delivery QR',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               Row(
                                 children: [
                                   Expanded(
@@ -2573,11 +2648,11 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         const SizedBox(height: AppSpacing.sm),
         _actionTile(
           icon: Icons.support_agent_outlined,
-          title: 'Report to Support Team',
-          subtitle: 'Contact support for delivery and account help',
-          onTap: () => context.push('/support/report'),
+          title: 'Help & Support',
+          subtitle: 'Submit a support ticket or view My Tickets',
+          onTap: () => context.push('/support/report?role=driver'),
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: AppSpacing.md),
         OutlinedButton.icon(
           onPressed: _logout,
           icon: const Icon(Icons.logout, color: Color(0xFFB91C1C)),

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:surplify/core/network/api_error_formatter.dart';
 import 'package:surplify/core/utils/currency_formatter.dart';
+import 'package:surplify/features/support/data/support_repository.dart';
+import 'package:surplify/features/support/presentation/widgets/support_center_section_card.dart';
 
 void main() {
   group('CurrencyFormatter Tests', () {
@@ -73,6 +75,62 @@ void main() {
 
       expect(find.text('Surplify Marketplace'), findsOneWidget);
       expect(find.text('LKR 350'), findsOneWidget);
+    });
+
+    testWidgets('renders SupportCenterSectionCard for Buyer, Seller, and Driver roles', (WidgetTester tester) async {
+      for (final role in SupportCenterRole.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: SupportCenterSectionCard(
+                  role: role,
+                  initialTickets: const [
+                    {'status': 'WaitingUser', 'adminReply': 'Checked by admin'},
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+
+        expect(find.text('Help & Support Center'), findsOneWidget);
+        expect(find.text('New Ticket'), findsOneWidget);
+        expect(find.text('1 Reply'), findsOneWidget);
+        expect(find.text('My Tickets (1)'), findsOneWidget);
+        final presets = SupportRepository.presetsForRole(role);
+        expect(presets.length, 3);
+        expect(find.text(presets.first.label), findsOneWidget);
+      }
+    });
+  });
+
+  group('SupportRepository Role & UUID Tests', () {
+    test('validates UUIDs and resolves role presets and FAQs', () {
+      expect(
+        SupportRepository.isValidUuid('123e4567-e89b-12d3-a456-426614174000'),
+        isTrue,
+      );
+      expect(SupportRepository.isValidUuid('not-a-uuid'), isFalse);
+      expect(SupportRepository.isValidUuid(''), isFalse);
+
+      expect(
+        SupportCenterRole.fromRaw('Seller'),
+        SupportCenterRole.seller,
+      );
+      expect(
+        SupportCenterRole.fromRaw('driver'),
+        SupportCenterRole.driver,
+      );
+      expect(
+        SupportCenterRole.fromRaw('buyer'),
+        SupportCenterRole.buyer,
+      );
+
+      for (final role in SupportCenterRole.values) {
+        expect(SupportRepository.presetsForRole(role).length, 3);
+        expect(SupportRepository.faqsForRole(role).length, 2);
+      }
     });
   });
 }

@@ -1,13 +1,14 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
-import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
+
 import '../../../core/network/api_error_formatter.dart';
-import '../../../core/ui/app_back_button.dart';
 import '../../../core/services/backend_image_upload_service.dart';
+import '../../../core/ui/app_back_button.dart';
 import '../../user/data/user_repository.dart';
 
 class BuyerProfilePage extends StatefulWidget {
@@ -60,13 +61,13 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
   final _postalCodeController = TextEditingController();
   final _photoUrlController = TextEditingController();
 
-  // Track selected district separately to avoid DropdownButtonFormField value mismatch
   String? _selectedDistrict;
-
   DateTime? _memberSince;
   bool _loading = true;
   bool _isSaving = false;
   bool _uploadingPhoto = false;
+  bool _isEditing = false;
+  bool _wasIncompleteOnLoad = false;
 
   final _formKey = GlobalKey<FormState>();
 
@@ -105,6 +106,16 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       _postalCodeController.text = _value(profile, const ['postalCode']);
       final createdAt = _value(profile, const ['createdAt']);
       _memberSince = DateTime.tryParse(createdAt);
+
+      final isComplete =
+          _nameController.text.trim().isNotEmpty &&
+          _phoneController.text.trim().isNotEmpty &&
+          _addressLine1Controller.text.trim().isNotEmpty &&
+          _cityController.text.trim().isNotEmpty &&
+          _postalCodeController.text.trim().isNotEmpty;
+
+      _wasIncompleteOnLoad = !isComplete;
+      _isEditing = !isComplete;
     } catch (e) {
       var message = 'Failed to load buyer profile.';
       if (e is DioException) {
@@ -116,7 +127,6 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
         }
 
         if (status == 404) {
-          // New user – show empty form
           try {
             final me = await _userRepository.getCurrentUser();
             _nameController.text = _value(me, const [
@@ -126,7 +136,13 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
             ]);
             _emailController.text = _value(me, const ['email']);
           } catch (_) {}
-          if (mounted) setState(() => _loading = false);
+          if (mounted) {
+            setState(() {
+              _wasIncompleteOnLoad = true;
+              _isEditing = true;
+              _loading = false;
+            });
+          }
           return;
         }
 
@@ -196,9 +212,13 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated successfully.')),
+        const SnackBar(content: Text('Buyer profile updated successfully.')),
       );
-      context.go('/dashboard/buyer');
+      if (_wasIncompleteOnLoad) {
+        context.go('/dashboard/buyer');
+      } else {
+        setState(() => _isEditing = false);
+      }
     } catch (e) {
       if (!mounted) return;
       final msg = ApiErrorFormatter.format(
@@ -213,11 +233,8 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     }
   }
 
-  /// On Web, camera is not available – only gallery.
-  /// On mobile, show both options.
   Future<ImageSource?> _pickImageSource() async {
     if (kIsWeb) {
-      // On web, skip the sheet and go straight to gallery
       return ImageSource.gallery;
     }
 
@@ -311,71 +328,179 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
       );
     }
 
+    final resolvedPhotoUrl = BackendImageUploadService.resolveMediaUrl(
+      _photoUrlController.text.trim(),
+    );
+    final isProfileReady =
+        _addressLine1Controller.text.trim().isNotEmpty &&
+        _cityController.text.trim().isNotEmpty &&
+        _postalCodeController.text.trim().isNotEmpty;
+
     return Scaffold(
-      backgroundColor: const Color(0xFFF4F7F5),
+      backgroundColor: const Color(0xFFF6FAF7),
       appBar: AppBar(
         leading: AppBackButton(
           onFallback: () => context.go('/dashboard/buyer'),
         ),
-        title: const Text('Buyer Detailed Profile'),
+        title: const Text(
+          'Buyer Profile',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 12),
+            child: _isEditing
+                ? TextButton.icon(
+                    onPressed: _isSaving
+                        ? null
+                        : () {
+                            setState(() => _isEditing = false);
+                            _loadProfile();
+                          },
+                    icon: const Icon(Icons.close, size: 18),
+                    label: const Text('Cancel'),
+                  )
+                : FilledButton.tonalIcon(
+                    onPressed: () => setState(() => _isEditing = true),
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Edit Profile'),
+                  ),
+          ),
+        ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Form(
-            key: _formKey,
-            autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: RefreshIndicator(
+          onRefresh: _loadProfile,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _surfaceCard(
+                // 1. Botanical Mint Hero Card
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFEAF6EE), Color(0xFFDDF4E6)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: const Color(0xFFB7E4C7),
+                      width: 1.2,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x141F7A4D),
+                        blurRadius: 16,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          CircleAvatar(
-                            radius: 34,
-                            backgroundColor: const Color(0xFFDDEEE2),
-                            backgroundImage:
-                                _photoUrlController.text.trim().isEmpty
-                                ? null
-                                : NetworkImage(_photoUrlController.text.trim()),
-                            child: _photoUrlController.text.trim().isEmpty
-                                ? Text(
-                                    _initials(
-                                      _nameController.text,
-                                      fallback: 'B',
+                          Stack(
+                            children: [
+                              CircleAvatar(
+                                radius: 34,
+                                backgroundColor: Colors.white,
+                                backgroundImage: resolvedPhotoUrl.isEmpty
+                                    ? null
+                                    : NetworkImage(resolvedPhotoUrl),
+                                child: resolvedPhotoUrl.isEmpty
+                                    ? Text(
+                                        _initials(
+                                          _nameController.text,
+                                          fallback: 'B',
+                                        ),
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 20,
+                                          color: Color(0xFF1F7A4D),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                              Positioned(
+                                right: 0,
+                                bottom: 0,
+                                child: InkWell(
+                                  onTap: (_uploadingPhoto || _isSaving)
+                                      ? null
+                                      : _pickAndUploadProfilePhoto,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFF1F7A4D),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white,
+                                        width: 2,
+                                      ),
                                     ),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF1F7A4D),
+                                    child: const Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 13,
+                                      color: Colors.white,
                                     ),
-                                  )
-                                : null,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 14),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   _nameController.text.trim().isEmpty
-                                      ? 'Buyer'
+                                      ? 'Buyer Account'
                                       : _nameController.text.trim(),
                                   style: const TextStyle(
-                                    fontSize: 19,
+                                    fontSize: 20,
                                     fontWeight: FontWeight.w800,
                                     color: Color(0xFF0F172A),
                                   ),
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    _BadgePill(
+                                      icon: isProfileReady
+                                          ? Icons.verified_rounded
+                                          : Icons.pending_outlined,
+                                      label: isProfileReady
+                                          ? 'Verified Buyer Profile'
+                                          : 'Address Setup Needed',
+                                      color: isProfileReady
+                                          ? const Color(0xFF16A34A)
+                                          : const Color(0xFFD97706),
+                                    ),
+                                    if (_selectedDistrict != null &&
+                                        _selectedDistrict!.isNotEmpty)
+                                      _BadgePill(
+                                        icon: Icons.location_on_outlined,
+                                        label: _selectedDistrict!,
+                                        color: const Color(0xFF0284C7),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 6),
                                 Text(
                                   _memberSince == null
-                                      ? 'Member since -'
+                                      ? 'Surplify Community Member'
                                       : 'Member since ${_memberSince!.year}',
                                   style: const TextStyle(
-                                    color: Color(0xFF64748B),
+                                    fontSize: 12,
+                                    color: Color(0xFF475569),
+                                    fontWeight: FontWeight.w600,
                                   ),
                                 ),
                               ],
@@ -383,185 +508,316 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.tonalIcon(
-                          onPressed: (_uploadingPhoto || _isSaving)
-                              ? null
-                              : _pickAndUploadProfilePhoto,
-                          icon: _uploadingPhoto
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.add_a_photo_outlined),
-                          label: Text(
-                            _uploadingPhoto
-                                ? 'Uploading...'
-                                : 'Upload Profile Photo',
+                      if (_isEditing) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.tonalIcon(
+                            onPressed: (_uploadingPhoto || _isSaving)
+                                ? null
+                                : _pickAndUploadProfilePhoto,
+                            icon: _uploadingPhoto
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.add_a_photo_outlined),
+                            label: Text(
+                              _uploadingPhoto
+                                  ? 'Uploading Photo...'
+                                  : 'Change Profile Photo',
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
+
                 const SizedBox(height: 14),
-                _surfaceCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Personal Information',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0F172A),
+
+                // 2. KPI Summary Row
+                Row(
+                  children: [
+                    Expanded(
+                      child: _MiniStatCard(
+                        icon: Icons.location_city_outlined,
+                        iconColor: const Color(0xFF1F7A4D),
+                        label: 'District',
+                        value: (_selectedDistrict ?? '').isEmpty
+                            ? 'Not Set'
+                            : _selectedDistrict!,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MiniStatCard(
+                        icon: Icons.markunread_mailbox_outlined,
+                        iconColor: const Color(0xFF0284C7),
+                        label: 'Postal Code',
+                        value: _postalCodeController.text.trim().isEmpty
+                            ? '-'
+                            : _postalCodeController.text.trim(),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: _MiniStatCard(
+                        icon: Icons.check_circle_outline,
+                        iconColor: const Color(0xFF16A34A),
+                        label: 'Checkout',
+                        value: isProfileReady ? 'Ready' : 'Incomplete',
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 14),
+
+                // 3. View Mode vs Edit Mode
+                if (!_isEditing) ...[
+                  _SectionCard(
+                    title: 'Contact & Identity Information',
+                    icon: Icons.person_outline_rounded,
+                    trailing: TextButton.icon(
+                      onPressed: () => setState(() => _isEditing = true),
+                      icon: const Icon(Icons.edit_outlined, size: 15),
+                      label: const Text('Edit'),
+                    ),
+                    child: Column(
+                      children: [
+                        _DetailRow(
+                          icon: Icons.badge_outlined,
+                          label: 'Full Name',
+                          value: _nameController.text.trim().isEmpty
+                              ? '-'
+                              : _nameController.text.trim(),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      _field(
-                        _nameController,
-                        'Full Name',
-                        Icons.person_outline,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        controller: _emailController,
-                        readOnly: true,
-                        decoration: InputDecoration(
-                          labelText: 'Email',
-                          prefixIcon: const Icon(Icons.mail_outline),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                        _DetailRow(
+                          icon: Icons.mail_outline_rounded,
+                          label: 'Email Address',
+                          value: _emailController.text.trim().isEmpty
+                              ? '-'
+                              : _emailController.text.trim(),
+                        ),
+                        _DetailRow(
+                          icon: Icons.phone_outlined,
+                          label: 'Phone Number',
+                          value: _phoneController.text.trim().isEmpty
+                              ? '-'
+                              : _phoneController.text.trim(),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _SectionCard(
+                    title: 'Default Delivery Address',
+                    icon: Icons.home_outlined,
+                    child: Column(
+                      children: [
+                        _DetailRow(
+                          icon: Icons.place_outlined,
+                          label: 'Street Address',
+                          value: _addressLine1Controller.text.trim().isEmpty
+                              ? 'Not provided'
+                              : _addressLine1Controller.text.trim(),
+                        ),
+                        _DetailRow(
+                          icon: Icons.map_outlined,
+                          label: 'District & Postal',
+                          value: [
+                            if ((_selectedDistrict ?? '').isNotEmpty)
+                              _selectedDistrict!,
+                            if (_postalCodeController.text.trim().isNotEmpty)
+                              _postalCodeController.text.trim(),
+                            'Sri Lanka',
+                          ].join(', '),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  Form(
+                    key: _formKey,
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    child: _SectionCard(
+                      title: 'Edit Personal & Delivery Details',
+                      icon: Icons.edit_note_rounded,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _field(
+                            _nameController,
+                            'Full Name',
+                            Icons.person_outline,
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _field(
-                        _phoneController,
-                        'Phone',
-                        Icons.phone_outlined,
-                        validator: (value) {
-                          final text = (value ?? '').trim();
-                          if (text.isEmpty) return 'Phone is required';
-                          if (!_slPhoneRegex.hasMatch(text)) {
-                            return 'Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      _field(
-                        _addressLine1Controller,
-                        'Address Line 1',
-                        Icons.home_outlined,
-                        validator: (value) {
-                          final text = (value ?? '').trim();
-                          if (text.isEmpty) return 'Address is required';
-                          if (text.length < 5) return 'Address is too short';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      DropdownButtonFormField<String>(
-                        initialValue: _selectedDistrict,
-                        decoration: InputDecoration(
-                          labelText: 'District',
-                          prefixIcon: const Icon(Icons.location_city_outlined),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        items: _districts
-                            .map(
-                              (d) => DropdownMenuItem<String>(
-                                value: d,
-                                child: Text(d),
+                          const SizedBox(height: 12),
+                          TextFormField(
+                            controller: _emailController,
+                            readOnly: true,
+                            decoration: InputDecoration(
+                              labelText: 'Email (Locked to Account)',
+                              prefixIcon: const Icon(Icons.mail_outline),
+                              suffixIcon: const Icon(
+                                Icons.lock_outline,
+                                size: 16,
                               ),
-                            )
-                            .toList(),
-                        onChanged: (value) {
-                          setState(() {
-                            _selectedDistrict = value;
-                            _cityController.text = value ?? '';
-                          });
-                        },
-                        validator: (value) =>
-                            (value == null || value.trim().isEmpty)
-                            ? 'Select a district'
-                            : null,
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        initialValue: 'Sri Lanka',
-                        readOnly: true,
-                        decoration: InputDecoration(
-                          labelText: 'Country',
-                          prefixIcon: const Icon(Icons.public_outlined),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _field(
-                        _postalCodeController,
-                        'Postal Code',
-                        Icons.markunread_mailbox_outlined,
-                        validator: (value) {
-                          final text = (value ?? '').trim();
-                          if (!RegExp(r'^\d{5}$').hasMatch(text)) {
-                            return 'Enter a valid 5-digit postal code';
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                _surfaceCard(
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        height: 50,
-                        child: ElevatedButton(
-                          onPressed: (_isSaving || _uploadingPhoto)
-                              ? null
-                              : _saveProfile,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF1F7A4D),
-                            foregroundColor: Colors.white,
+                          const SizedBox(height: 12),
+                          _field(
+                            _phoneController,
+                            'Phone Number (+94 or 07XXXXXXXX)',
+                            Icons.phone_outlined,
+                            validator: (value) {
+                              final text = (value ?? '').trim();
+                              if (text.isEmpty) return 'Phone is required';
+                              if (!_slPhoneRegex.hasMatch(text)) {
+                                return 'Use Sri Lanka format: 0XXXXXXXXX or +94XXXXXXXXX';
+                              }
+                              return null;
+                            },
                           ),
-                          child: _isSaving
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
+                          const SizedBox(height: 12),
+                          _field(
+                            _addressLine1Controller,
+                            'Street Address',
+                            Icons.home_outlined,
+                            validator: (value) {
+                              final text = (value ?? '').trim();
+                              if (text.isEmpty) return 'Address is required';
+                              if (text.length < 5) return 'Address is too short';
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          DropdownButtonFormField<String>(
+                            initialValue: _selectedDistrict,
+                            decoration: InputDecoration(
+                              labelText: 'District',
+                              prefixIcon:
+                                  const Icon(Icons.location_city_outlined),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            items: _districts
+                                .map(
+                                  (d) => DropdownMenuItem<String>(
+                                    value: d,
+                                    child: Text(d),
                                   ),
                                 )
-                              : const Text('Update Profile'),
-                        ),
+                                .toList(),
+                            onChanged: (value) {
+                              setState(() {
+                                _selectedDistrict = value;
+                                _cityController.text = value ?? '';
+                              });
+                            },
+                            validator: (value) =>
+                                (value == null || value.trim().isEmpty)
+                                    ? 'Select a district'
+                                    : null,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _field(
+                                  _postalCodeController,
+                                  'Postal Code',
+                                  Icons.markunread_mailbox_outlined,
+                                  validator: (value) {
+                                    final text = (value ?? '').trim();
+                                    if (!RegExp(r'^\d{5}$').hasMatch(text)) {
+                                      return 'Enter 5-digit code';
+                                    }
+                                    return null;
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextFormField(
+                                  initialValue: 'Sri Lanka',
+                                  readOnly: true,
+                                  decoration: InputDecoration(
+                                    labelText: 'Country',
+                                    prefixIcon:
+                                        const Icon(Icons.public_outlined),
+                                    border: OutlineInputBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          Row(
+                            children: [
+                              if (!_wasIncompleteOnLoad) ...[
+                                Expanded(
+                                  child: OutlinedButton(
+                                    onPressed: _isSaving
+                                        ? null
+                                        : () {
+                                            setState(() => _isEditing = false);
+                                            _loadProfile();
+                                          },
+                                    child: const Text('Discard'),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ],
+                              Expanded(
+                                flex: 2,
+                                child: ElevatedButton.icon(
+                                  onPressed: (_isSaving || _uploadingPhoto)
+                                      ? null
+                                      : _saveProfile,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF1F7A4D),
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size.fromHeight(48),
+                                  ),
+                                  icon: _isSaving
+                                      ? const SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.check_circle_outline,
+                                          size: 18,
+                                        ),
+                                  label: Text(
+                                    _isSaving
+                                        ? 'Saving...'
+                                        : 'Save Profile Changes',
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () => context.push('/support/report'),
-                          icon: const Icon(Icons.support_agent_outlined),
-                          label: const Text('Report to Support Team'),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
+
+                const SizedBox(height: 24),
               ],
             ),
           ),
@@ -601,35 +857,221 @@ class _BuyerProfilePageState extends State<BuyerProfilePage> {
     );
   }
 
-  Widget _surfaceCard({required Widget child}) {
+  String _initials(String name, {String fallback = 'U'}) {
+    final cleaned = name.trim();
+    if (cleaned.isEmpty) return fallback;
+    final parts = cleaned
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return fallback;
+    if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
+    return '${parts.first.substring(0, 1)}${parts.last.substring(0, 1)}'
+        .toUpperCase();
+  }
+}
+
+class _BadgePill extends StatelessWidget {
+  const _BadgePill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniStatCard extends StatelessWidget {
+  const _MiniStatCard({
+    required this.icon,
+    required this.iconColor,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color iconColor;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: iconColor),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SectionCard extends StatelessWidget {
+  const _SectionCard({
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.trailing,
+  });
+
+  final String title;
+  final IconData icon;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE2E8F0)),
         boxShadow: const [
           BoxShadow(
-            color: Color(0x140F172A),
-            blurRadius: 14,
-            offset: Offset(0, 6),
+            color: Color(0x080F172A),
+            blurRadius: 8,
+            offset: Offset(0, 2),
           ),
         ],
       ),
-      child: child,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: const Color(0xFF1F7A4D)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF0F172A),
+                  ),
+                ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
     );
   }
 }
 
-String _initials(String name, {required String fallback}) {
-  final trimmed = name.trim();
-  if (trimmed.isEmpty) return fallback;
-  final parts = trimmed
-      .split(RegExp(r'\s+'))
-      .where((p) => p.isNotEmpty)
-      .toList();
-  if (parts.isEmpty) return fallback;
-  if (parts.length == 1) return parts.first.substring(0, 1).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 16, color: const Color(0xFF64748B)),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: const TextStyle(
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: Color(0xFF0F172A),
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

@@ -1,4 +1,5 @@
 using SurplusPlatformApi.src.Application.DTOs;
+using SurplusPlatformApi.src.Domain.Enums;
 
 namespace SurplusPlatformApi.src.Application.Interfaces
 {
@@ -23,5 +24,9 @@ namespace SurplusPlatformApi.src.Application.Interfaces
 
         // Backward-compatible alias (marks final state based on fulfillment type).
         Task<OrderResponseDto> CompleteOrderAsync(Guid orderId, string firebaseUid);
+
+        // QR Code Handoff Verification
+        Task<OrderQrTokenResponseDto> GetOrderQrTokenAsync(Guid orderId, string firebaseUid, OrderQrStage stage);
+        Task<OrderResponseDto> VerifyOrderQrAsync(string firebaseUid, VerifyOrderQrRequestDto request);
     }
 }

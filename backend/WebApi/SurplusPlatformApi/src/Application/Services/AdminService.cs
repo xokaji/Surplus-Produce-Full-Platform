@@ -11,6 +11,9 @@ namespace SurplusPlatformApi.src.Application.Services
 {
     public class AdminService : IAdminService
     {
+        private const double NonMassUnitFallbackKg = 0.5;
+        private const double Co2ePerKgRescued = 1.9;
+
         private readonly IAdminRepository _repository;
         private readonly IDriverProfileRepository _driverProfileRepository;
         private readonly AppDbContext _context;
@@ -110,16 +113,15 @@ namespace SurplusPlatformApi.src.Application.Services
                 .Where(o => o.CreatedAt >= previousSince && o.CreatedAt < since)
                 .ToList();
 
-            // Compute rescued produce kg & buyer discount savings from valid orders
+            // Compute rescued produce kg & buyer discount savings for the selected window
             double rescuedKg = 0d;
             decimal buyerSavingsLkr = 0m;
 
-            foreach (var order in validOrders)
+            foreach (var order in periodValidOrders)
             {
                 foreach (var item in order.Items)
                 {
-                    var unitWeight = item.Produce?.Unit == UnitType.Kg ? 1.0 : 0.5;
-                    rescuedKg += item.Quantity * unitWeight;
+                    rescuedKg += item.Quantity * GetUnitWeightKg(item.Produce?.Unit);
 
                     if (item.Produce != null && item.Produce.Price > item.UnitPrice)
                     {
@@ -142,7 +144,7 @@ namespace SurplusPlatformApi.src.Application.Services
 
                 var dayKg = dayOrders
                     .SelectMany(o => o.Items)
-                    .Sum(item => item.Quantity * (item.Produce?.Unit == UnitType.Kg ? 1.0 : 0.5));
+                    .Sum(item => item.Quantity * GetUnitWeightKg(item.Produce?.Unit));
 
                 dailyTrends.Add(new AdminDailyTrendPointDto
                 {
@@ -217,7 +219,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 UnpublishedListings = unpublished,
 
                 RescuedProduceKg = Math.Round(rescuedKg, 2),
-                EstimatedCo2SavedKg = Math.Round(rescuedKg * 1.9, 2),
+                EstimatedCo2SavedKg = Math.Round(rescuedKg * Co2ePerKgRescued, 2),
                 BuyerDiscountSavingsLkr = Math.Round(buyerSavingsLkr, 2),
                 DailyTrends = dailyTrends
             };
@@ -409,6 +411,34 @@ namespace SurplusPlatformApi.src.Application.Services
                 .Take(50)
                 .ToList();
 
+            var sellerSurplus = stores
+                .Where(store => store.Status == SellerStatus.Approved)
+                .SelectMany(store => store.Produces.Where(p => !p.IsDeleted).Select(product => new { store, product }))
+                .Where(row => row.product.VisibilityStatus == ProduceVisibilityStatus.Published && row.product.StockQuantity > 0)
+                .Select(row => new AdminSellerSurplusDto
+                {
+                    StoreId = row.store.Id,
+                    ProduceId = row.product.Id,
+                    StoreName = row.store.StoreName,
+                    City = row.store.City,
+                    District = row.store.District,
+                    ProduceName = row.product.Title,
+                    Category = row.product.Category.ToString(),
+                    Unit = row.product.Unit.ToString(),
+                    AvailableQuantity = row.product.StockQuantity,
+                    RecentOrderedQuantity = orderedByProduce.GetValueOrDefault(row.product.Id),
+                    EstimatedSurplus = Math.Max(0, row.product.StockQuantity - orderedByProduce.GetValueOrDefault(row.product.Id)),
+                    ExpiryDate = row.product.ExpiryDate,
+                })
+                .Where(item => item.EstimatedSurplus > 0)
+                .OrderByDescending(item => item.EstimatedSurplus)
+                .Take(50)
+                .ToList();
+
+            var sellersPerProduceKey = produce
+                .GroupBy(p => (Title: p.Title.Trim().ToLowerInvariant(), p.Unit))
+                .ToDictionary(g => g.Key, g => g.Select(p => p.SellerStoreId).Distinct().Count());
+
             var orderedByProduceArea = demandRows
                 .GroupBy(row => new
                 {
@@ -433,33 +463,67 @@ namespace SurplusPlatformApi.src.Application.Services
             var productionRecommendations = orderedByProduceArea
                 .OrderByDescending(row => row.Ordered - row.StockQuantity)
                 .Take(20)
-                .Select(row => new AdminProductionRecommendationDto
+                .Select(row =>
                 {
-                    Area = row.Area,
-                    ProduceName = row.Title,
-                    Unit = row.Unit.ToString(),
-                    OrderedQuantity = row.Ordered,
-                    AvailableQuantity = row.StockQuantity,
-                    ShortageQuantity = row.Ordered - row.StockQuantity,
-                    AffectedBuyerCount = row.Buyers,
-                    Recommendation = "Increase production",
-                    Reason = "Recorded demand exceeded available stock during the selected period.",
+                    var shortage = row.Ordered - row.StockQuantity;
+                    var sellerCount = sellersPerProduceKey.GetValueOrDefault((row.Title.Trim().ToLowerInvariant(), row.Unit), 1);
+                    var matchingSurplus = sellerSurplus
+                        .Where(s =>
+                            string.Equals(s.ProduceName.Trim(), row.Title.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                            string.Equals(s.Unit, row.Unit.ToString(), StringComparison.OrdinalIgnoreCase) &&
+                            !string.Equals(s.City?.Trim(), row.Area, StringComparison.OrdinalIgnoreCase))
+                        .OrderByDescending(s => s.EstimatedSurplus)
+                        .FirstOrDefault();
+
+                    var (recommendation, reason) = BuildSupplyRecommendation(
+                        shortage,
+                        row.StockQuantity,
+                        row.Buyers,
+                        sellerCount,
+                        row.Unit.ToString(),
+                        matchingSurplus);
+
+                    return new AdminProductionRecommendationDto
+                    {
+                        Area = row.Area,
+                        ProduceName = row.Title,
+                        Unit = row.Unit.ToString(),
+                        OrderedQuantity = row.Ordered,
+                        AvailableQuantity = row.StockQuantity,
+                        ShortageQuantity = shortage,
+                        AffectedBuyerCount = row.Buyers,
+                        Recommendation = recommendation,
+                        Reason = reason,
+                    };
                 })
                 .ToList();
 
+            var deliveryByArea = deliveryActivity.ToDictionary(d => d.Area, StringComparer.OrdinalIgnoreCase);
+
             var supportPriorities = areas
-                .Where(area => area.DeliveryOrders > 0 || area.AvailableStock < 1)
-                .Select(area => new AdminSupportPriorityDto
+                .Select(area =>
                 {
-                    Area = area.Area,
-                    ShortageQuantity = productionRecommendations.Where(item => item.Area == area.Area).Sum(item => item.ShortageQuantity),
-                    AffectedBuyerCount = area.BuyerCount,
-                    SellerCount = area.SellerStoreCount,
-                    DeliveryProblemCount = deliveryActivity.FirstOrDefault(item => item.Area == area.Area)?.SearchingDriverOrders ?? 0,
-                    Priority = area.BuyerCount >= 5 && productionRecommendations.Any(item => item.Area == area.Area) ? "High" : "Normal",
+                    var areaShortage = productionRecommendations
+                        .Where(item => string.Equals(item.Area, area.Area, StringComparison.OrdinalIgnoreCase))
+                        .Sum(item => item.ShortageQuantity);
+                    deliveryByArea.TryGetValue(area.Area, out var areaDelivery);
+                    var deliveryProblems = (areaDelivery?.SearchingDriverOrders ?? 0) + (areaDelivery?.DriverUnavailableOrders ?? 0);
+                    var priority = ComputeAreaPriority(areaShortage, deliveryProblems, area.SellerStoreCount, area.BuyerCount);
+
+                    return new AdminSupportPriorityDto
+                    {
+                        Area = area.Area,
+                        ShortageQuantity = areaShortage,
+                        AffectedBuyerCount = area.BuyerCount,
+                        SellerCount = area.SellerStoreCount,
+                        DeliveryProblemCount = deliveryProblems,
+                        Priority = priority,
+                    };
                 })
-                .OrderByDescending(item => item.Priority == "High")
+                .Where(item => item.ShortageQuantity > 0 || item.DeliveryProblemCount > 0 || item.Priority != "Balanced")
+                .OrderByDescending(item => PriorityRank(item.Priority))
                 .ThenByDescending(item => item.ShortageQuantity)
+                .ThenByDescending(item => item.DeliveryProblemCount)
                 .Take(20)
                 .ToList();
 
@@ -488,31 +552,6 @@ namespace SurplusPlatformApi.src.Application.Services
                         Trend = percentage > 10 ? "Increasing" : percentage < -10 ? "Decreasing" : "Stable",
                     };
                 })
-                .ToList();
-
-            var recentOrderedByProduce = orderedByProduce;
-            var sellerSurplus = stores
-                .Where(store => store.Status == SellerStatus.Approved)
-                .SelectMany(store => store.Produces.Where(p => !p.IsDeleted).Select(product => new { store, product }))
-                .Where(row => row.product.VisibilityStatus == ProduceVisibilityStatus.Published && row.product.StockQuantity > 0)
-                .Select(row => new AdminSellerSurplusDto
-                {
-                    StoreId = row.store.Id,
-                    ProduceId = row.product.Id,
-                    StoreName = row.store.StoreName,
-                    City = row.store.City,
-                    District = row.store.District,
-                    ProduceName = row.product.Title,
-                    Category = row.product.Category.ToString(),
-                    Unit = row.product.Unit.ToString(),
-                    AvailableQuantity = row.product.StockQuantity,
-                    RecentOrderedQuantity = recentOrderedByProduce.GetValueOrDefault(row.product.Id),
-                    EstimatedSurplus = Math.Max(0, row.product.StockQuantity - recentOrderedByProduce.GetValueOrDefault(row.product.Id)),
-                    ExpiryDate = row.product.ExpiryDate,
-                })
-                .Where(item => item.EstimatedSurplus > 0)
-                .OrderByDescending(item => item.EstimatedSurplus)
-                .Take(50)
                 .ToList();
 
             return new AdminCommunityAnalyticsDto
@@ -934,5 +973,88 @@ namespace SurplusPlatformApi.src.Application.Services
             if (string.IsNullOrWhiteSpace(imageUrl))
                 throw new ArgumentException("Banner image URL is required.");
         }
+
+        private static double GetUnitWeightKg(UnitType? unit) => unit switch
+        {
+            UnitType.Kg or UnitType.Litre => 1.0,
+            UnitType.G or UnitType.Ml => 0.001,
+            _ => NonMassUnitFallbackKg,
+        };
+
+        private static (string Recommendation, string Reason) BuildSupplyRecommendation(
+            double shortage,
+            double available,
+            int affectedBuyers,
+            int sellerCount,
+            string unit,
+            AdminSellerSurplusDto? matchingSurplus)
+        {
+            var deficitPct = available > 0 ? Math.Round(shortage / available * 100d, 0) : 100d;
+
+            if (matchingSurplus is not null)
+            {
+                var sourceArea = string.IsNullOrWhiteSpace(matchingSurplus.City)
+                    ? matchingSurplus.StoreName
+                    : matchingSurplus.City;
+                return (
+                    "Reallocate Surplus",
+                    $"{sourceArea} holds +{matchingSurplus.EstimatedSurplus:0.#} {unit} surplus · {deficitPct:0}% gap"
+                );
+            }
+
+            if (sellerCount <= 1)
+            {
+                return (
+                    "Onboard Store",
+                    $"Single seller · {deficitPct:0}% gap · {affectedBuyers} buyers"
+                );
+            }
+
+            if (deficitPct >= 100d || affectedBuyers >= 5)
+            {
+                return (
+                    "Urgent Restock",
+                    $"{deficitPct:0}% over stock · {affectedBuyers} buyers · {sellerCount} sellers"
+                );
+            }
+
+            return (
+                "Expand Local Supply",
+                $"{deficitPct:0}% gap · {affectedBuyers} buyers · {sellerCount} sellers"
+            );
+        }
+
+        private static string ComputeAreaPriority(
+            double shortageQuantity,
+            int deliveryProblems,
+            int sellerStoreCount,
+            int affectedBuyers)
+        {
+            var score = 0;
+            if (shortageQuantity >= 20d) score += 3;
+            else if (shortageQuantity > 0d) score += 2;
+
+            if (deliveryProblems >= 3) score += 3;
+            else if (deliveryProblems > 0) score += 2;
+
+            if (sellerStoreCount <= 1 && affectedBuyers >= 2) score += 2;
+            if (affectedBuyers >= 4) score += 1;
+
+            return score switch
+            {
+                >= 5 => "Critical",
+                >= 3 => "High",
+                >= 1 => "Watch",
+                _ => "Balanced",
+            };
+        }
+
+        private static int PriorityRank(string priority) => priority switch
+        {
+            "Critical" => 3,
+            "High" => 2,
+            "Watch" => 1,
+            _ => 0,
+        };
     }
 }

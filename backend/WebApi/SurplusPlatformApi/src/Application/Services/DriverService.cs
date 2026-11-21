@@ -105,6 +105,85 @@ namespace SurplusPlatformApi.src.Application.Services
             return MapToDto(profile);
         }
 
+        public async Task<DriverProfileResponseDto> UpdateProfileAsync(string firebaseUid, UpdateDriverProfileRequestDto dto)
+        {
+            if (dto == null)
+                throw new ArgumentException("Profile update payload is required.");
+            if (!Enum.IsDefined(dto.VehicleType))
+                throw new ArgumentException("Vehicle type must be Bicycle, Bike, Car, or Van.");
+            if (dto.VehicleYear < 1990 || dto.VehicleYear > DateTime.UtcNow.Year + 1)
+                throw new ArgumentException($"Vehicle year must be between 1990 and {DateTime.UtcNow.Year + 1}.");
+            if (string.IsNullOrWhiteSpace(dto.VehicleImageUrl))
+                throw new ArgumentException("Vehicle image is required.");
+            if (string.IsNullOrWhiteSpace(dto.LicenseNumber))
+                throw new ArgumentException("License number is required.");
+            if (string.IsNullOrWhiteSpace(dto.VehicleRegistrationNumber))
+                throw new ArgumentException("Vehicle registration number is required.");
+            if (dto.CurrentLatitude.HasValue && dto.CurrentLatitude.Value is < -90 or > 90)
+                throw new ArgumentException("Latitude must be between -90 and 90.");
+            if (dto.CurrentLongitude.HasValue && dto.CurrentLongitude.Value is < -180 or > 180)
+                throw new ArgumentException("Longitude must be between -180 and 180.");
+            if (dto.MaxDeliveryRadiusKm < 2 || dto.MaxDeliveryRadiusKm > 5)
+                throw new ArgumentException("Max delivery radius must be between 2km and 5km.");
+
+            var user = await _userRepository.GetByFirebaseUidAsync(firebaseUid)
+                ?? throw new KeyNotFoundException("User not found.");
+
+            var profile = await _driverProfileRepository.GetByUserIdAsync(user.Id)
+                ?? throw new KeyNotFoundException("Driver profile not found.");
+
+            if (profile.Status == DriverApprovalStatus.Suspended)
+                throw new InvalidOperationException("Suspended driver profiles cannot be updated.");
+
+            bool userModified = false;
+            if (!string.IsNullOrWhiteSpace(dto.ApplicantName))
+            {
+                var trimmedName = dto.ApplicantName.Trim();
+                if (!UserService.IsValidName(trimmedName))
+                    throw new ArgumentException("Applicant name must be between 2 and 60 characters.");
+                user.Name = trimmedName;
+                userModified = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.ApplicantPhone))
+            {
+                var trimmedPhone = dto.ApplicantPhone.Trim();
+                if (!UserService.IsValidSriLankaPhone(trimmedPhone))
+                    throw new ArgumentException("Enter a valid Sri Lankan phone number.");
+                user.Phone = trimmedPhone;
+                userModified = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dto.ApplicantProfileImageUrl))
+            {
+                user.ProfileImageUrl = dto.ApplicantProfileImageUrl.Trim();
+                userModified = true;
+            }
+
+            if (userModified)
+            {
+                await _userRepository.UpdateAsync(user);
+            }
+
+            profile.VehicleType = dto.VehicleType;
+            profile.VehicleYear = dto.VehicleYear;
+            profile.VehicleImageUrl = dto.VehicleImageUrl.Trim();
+            profile.LicenseNumber = dto.LicenseNumber.Trim();
+            profile.VehicleRegistrationNumber = dto.VehicleRegistrationNumber.Trim();
+            profile.MaxDeliveryRadiusKm = Math.Round(dto.MaxDeliveryRadiusKm, 1);
+
+            if (dto.CurrentLatitude.HasValue)
+                profile.CurrentLatitude = dto.CurrentLatitude.Value;
+            if (dto.CurrentLongitude.HasValue)
+                profile.CurrentLongitude = dto.CurrentLongitude.Value;
+
+            profile.UpdatedAt = DateTime.UtcNow;
+            profile.User = user;
+
+            await _driverProfileRepository.UpdateAsync(profile);
+            return MapToDto(profile);
+        }
+
         public async Task<DriverProfileResponseDto> GetMeAsync(string firebaseUid)
         {
             var profile = await GetDriverProfileForUserAsync(firebaseUid);

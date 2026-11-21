@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/network/api_error_formatter.dart';
 import '../../../../core/ui/app_spacing.dart';
+import '../../../../core/ui/order_qr_widgets.dart';
 import '../../../../core/ui/premium_widgets.dart';
 import '../../../../core/utils/app_lifecycle_poller.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -1054,6 +1055,20 @@ class _OrdersTabState extends State<OrdersTab> {
                     order.deliveryStatus ==
                         MarketplaceDeliveryStatus.delivered &&
                     order.status == MarketplaceOrderStatus.delivered;
+                final canShowPickupQr =
+                    order.fulfillmentType ==
+                        MarketplaceOrderFulfillmentType.pickup &&
+                    (order.status == MarketplaceOrderStatus.sellerConfirmed ||
+                        order.status == MarketplaceOrderStatus.readyForPickup ||
+                        order.status == MarketplaceOrderStatus.accepted);
+                final canShowDeliveryQr =
+                    order.fulfillmentType ==
+                        MarketplaceOrderFulfillmentType.delivery &&
+                    order.status == MarketplaceOrderStatus.sellerConfirmed &&
+                    (order.deliveryStatus ==
+                            MarketplaceDeliveryStatus.pickedUp ||
+                        order.deliveryStatus ==
+                            MarketplaceDeliveryStatus.assigned);
                 final storeAddress = [
                   if (order.sellerStreetAddress != null)
                     order.sellerStreetAddress!,
@@ -1319,6 +1334,42 @@ class _OrdersTabState extends State<OrdersTab> {
                                       ),
                                     ),
                                   ],
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+
+                              if (canShowPickupQr || canShowDeliveryQr) ...[
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF1F7A4D),
+                                    ),
+                                    onPressed: () async {
+                                      await OrderQrPassSheet.show(
+                                        context,
+                                        orderId: order.id,
+                                        stage: canShowPickupQr
+                                            ? OrderQrStage.pickupHandoff
+                                            : OrderQrStage.buyerDelivery,
+                                        orderCodeHint: _shortOrderCode(
+                                          order.id,
+                                        ),
+                                      );
+                                      if (mounted) {
+                                        await _refresh(silent: true);
+                                      }
+                                    },
+                                    icon: const Icon(
+                                      Icons.qr_code_2_rounded,
+                                      size: 19,
+                                    ),
+                                    label: Text(
+                                      canShowPickupQr
+                                          ? 'Show Pickup QR Pass'
+                                          : 'Show Delivery QR Pass',
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: 8),
                               ],

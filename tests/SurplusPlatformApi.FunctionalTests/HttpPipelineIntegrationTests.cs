@@ -615,5 +615,458 @@ namespace SurplusPlatformApi.FunctionalTests
                 Assert.Equal(7, refreshedProduce!.StockQuantity); // 5 + 2 restored
             }
         }
+
+        // FT-043: Admin can inspect, validate, and update the distance-based delivery fee tariff
+        [Fact]
+        public async Task FT_043_AdminDeliveryFeeConfig_ValidatesGuardrails_AndUpdatesRuntimeTariff()
+        {
+            using var adminClient = CreateAuthenticatedClient("admin-token");
+
+            var initial = await adminClient.GetFromJsonAsync<DeliveryFeeConfig>(
+                "/api/admin/delivery-fee-config", JsonOptions);
+            Assert.NotNull(initial);
+            Assert.Equal(40m, initial!.BaseFee);
+            Assert.Equal(30m, initial.PerKmRate);
+            Assert.Equal(60m, initial.MinimumFee);
+            Assert.Equal(500m, initial.MaximumFee);
+
+            // Reject invalid policy where MinimumFee < BaseFee
+            var invalidRes = await adminClient.PutAsJsonAsync(
+                "/api/admin/delivery-fee-config",
+                new DeliveryFeeConfig
+                {
+                    BaseFee = 100m,
+                    PerKmRate = 30m,
+                    MinimumFee = 60m,
+                    MaximumFee = 500m
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, invalidRes.StatusCode);
+
+            try
+            {
+                // Apply Rider Fuel Boost Tariff (60 + 40/km, min 90, max 500)
+                var boostRes = await adminClient.PutAsJsonAsync(
+                    "/api/admin/delivery-fee-config",
+                    new DeliveryFeeConfig
+                    {
+                        BaseFee = 60m,
+                        PerKmRate = 40m,
+                        MinimumFee = 90m,
+                        MaximumFee = 500m
+                    });
+                Assert.Equal(HttpStatusCode.OK, boostRes.StatusCode);
+
+                var updated = await boostRes.Content.ReadFromJsonAsync<DeliveryFeeConfig>(JsonOptions);
+                Assert.NotNull(updated);
+                Assert.Equal(60m, updated!.BaseFee);
+                Assert.Equal(40m, updated.PerKmRate);
+                Assert.Equal(90m, updated.MinimumFee);
+                Assert.Equal("fuel_boost", updated.ActivePreset);
+            }
+            finally
+            {
+                // Restore standard thesis defaults (40 / 30 / 60 / 500)
+                await adminClient.PutAsJsonAsync(
+                    "/api/admin/delivery-fee-config",
+                    new DeliveryFeeConfig
+                    {
+                        BaseFee = 40m,
+                        PerKmRate = 30m,
+                        MinimumFee = 60m,
+                        MaximumFee = 500m
+                    });
+            }
+        }
+
+        // FT-044: Approved Seller and Approved Driver can update operational profile data without losing Approved status
+        [Fact]
+        public async Task FT_044_ApprovedSellerAndDriver_UpdateOperationalProfile_PreservesApprovedStatus()
+        {
+            var sellerUser = BuildUser("uid-seller-44", "Nimal Perera", "nimal44@surplus.lk");
+            var driverUser = BuildUser("uid-driver-44", "Saman Kumara", "saman44@surplus.lk");
+            var store = BuildApprovedStore(sellerUser.Id, "Thorayaya Home Garden", "BR-44");
+            store.NicNumber = "199912345678";
+
+            var driverProfile = new DriverProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = driverUser.Id,
+                VehicleType = VehicleType.Bike,
+                VehicleYear = 2020,
+                VehicleImageUrl = "/uploads/driver/vehicle/uid-driver-44/bike.webp",
+                LicenseNumber = "B1122334",
+                NicFrontImageUrl = "/uploads/driver/nic_front/uid-driver-44/front.webp",
+                NicBackImageUrl = "/uploads/driver/nic_back/uid-driver-44/back.webp",
+                VehicleRegistrationNumber = "NWP-AB-1234",
+                IsApproved = true,
+                Status = DriverApprovalStatus.Approved,
+                IsAvailable = true,
+                CurrentLatitude = 7.5135,
+                CurrentLongitude = 80.4174,
+                MaxDeliveryRadiusKm = 5.0,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            using (var db = new AppDbContext(_dbFixture.DbOptions))
+            {
+                db.Users.AddRange(sellerUser, driverUser);
+                db.SellerStores.Add(store);
+                db.DriverProfiles.Add(driverProfile);
+                await db.SaveChangesAsync();
+            }
+
+            // 1. Approved Seller updates store profile; Status stays Approved & verified NIC stays locked
+            using var sellerClient = CreateAuthenticatedClient(TokenFor(sellerUser));
+            var sellerUpdateRes = await sellerClient.PutAsJsonAsync(
+                "/api/seller/my-store",
+                new UpdateSellerStoreDto
+                {
+                    StoreName = "Thorayaya Organic Farm",
+                    StoreDescription = "Fresh organic surplus tomatoes and leafy greens from Thorayaya.",
+                    PhoneNumber = "+94712345678",
+                    StreetAddress = "Lake Round Road, Thorayaya",
+                    City = "Kurunegala",
+                    District = "Kurunegala",
+                    Country = "Sri Lanka",
+                    GoogleMapsPin = "7.5140,80.4180",
+                    BusinessType = BusinessType.HomeFarmer,
+                    BusinessRegistration = "BR-KUR-44",
+                    NicNumber = "000000000000", // Should be ignored while Approved
+                    FoodSafetyAgreementAccepted = true
+                });
+            Assert.Equal(HttpStatusCode.OK, sellerUpdateRes.StatusCode);
+
+            var updatedStore = await sellerUpdateRes.Content.ReadFromJsonAsync<SellerStoreResponseDto>(JsonOptions);
+            Assert.NotNull(updatedStore);
+            Assert.Equal("Thorayaya Organic Farm", updatedStore!.StoreName);
+            Assert.Equal(SellerStatus.Approved, updatedStore.Status);
+            Assert.Equal("199912345678", updatedStore.NicNumber);
+
+            // 2. Approved Driver updates vehicle, radius, and contact phone; IsApproved & IsAvailable stay true
+            using var driverClient = CreateAuthenticatedClient(TokenFor(driverUser));
+            var driverUpdateRes = await driverClient.PutAsJsonAsync(
+                "/api/driver/profile",
+                new UpdateDriverProfileRequestDto
+                {
+                    ApplicantName = "Saman K. Perera",
+                    ApplicantPhone = "+94769876543",
+                    VehicleType = VehicleType.Car,
+                    VehicleYear = 2022,
+                    VehicleImageUrl = "/uploads/driver/vehicle/uid-driver-44/car.webp",
+                    LicenseNumber = "B9988776",
+                    VehicleRegistrationNumber = "NWP-CA-5566",
+                    CurrentLatitude = 7.5150,
+                    CurrentLongitude = 80.4190,
+                    MaxDeliveryRadiusKm = 4.0
+                });
+            Assert.Equal(HttpStatusCode.OK, driverUpdateRes.StatusCode);
+
+            var updatedDriver = await driverUpdateRes.Content.ReadFromJsonAsync<DriverProfileResponseDto>(JsonOptions);
+            Assert.NotNull(updatedDriver);
+            Assert.True(updatedDriver!.IsApproved);
+            Assert.Equal(DriverApprovalStatus.Approved, updatedDriver.Status);
+            Assert.True(updatedDriver.IsAvailable);
+            Assert.Equal("Saman K. Perera", updatedDriver.ApplicantName);
+            Assert.Equal("+94769876543", updatedDriver.ApplicantPhone);
+            Assert.Equal(VehicleType.Car, updatedDriver.VehicleType);
+            Assert.Equal(4.0, updatedDriver.MaxDeliveryRadiusKm);
+        }
+
+        [Fact]
+        public async Task FT_045_OrderQrVerification_PickupAndDeliveryHandoffs_EnforcesSecurityAndCompletesLifecycle()
+        {
+            var buyerUser = BuildUser("uid-qr-buyer-45", "Nadeesha Buyer", "qr.buyer45@surplify.lk");
+            var sellerUser = BuildUser("uid-qr-seller-45", "Kamal Seller", "qr.seller45@surplify.lk");
+            var driverUser = BuildUser("uid-qr-driver-45", "Roshan Driver", "qr.driver45@surplify.lk");
+            var store = BuildApprovedStore(sellerUser.Id, "Green Harvest Kurunegala", "BR-QR-45");
+
+            var driverProfile = new DriverProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = driverUser.Id,
+                NicFrontImageUrl = "/uploads/driver/nic_front/uid-qr-driver-45/front.webp",
+                NicBackImageUrl = "/uploads/driver/nic_back/uid-qr-driver-45/back.webp",
+                VehicleType = VehicleType.Bike,
+                VehicleYear = 2020,
+                VehicleImageUrl = "/uploads/driver/vehicle/uid-qr-driver-45/veh.webp",
+                LicenseNumber = "B4545454",
+                VehicleRegistrationNumber = "NWP-QR-4545",
+                IsApproved = true,
+                Status = DriverApprovalStatus.Approved,
+                IsAvailable = false,
+                CurrentLatitude = 7.5135,
+                CurrentLongitude = 80.4174,
+                MaxDeliveryRadiusKm = 5.0,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var pickupOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                BuyerUserId = buyerUser.Id,
+                SellerStoreId = store.Id,
+                FulfillmentType = OrderFulfillmentType.Pickup,
+                PaymentMethod = PaymentMethod.CashOnDelivery,
+                Status = OrderStatus.ReadyForPickup,
+                DeliveryStatus = DeliveryStatus.None,
+                TotalAmount = 480m,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var deliveryOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                BuyerUserId = buyerUser.Id,
+                SellerStoreId = store.Id,
+                AssignedDriverId = driverProfile.Id,
+                FulfillmentType = OrderFulfillmentType.Delivery,
+                PaymentMethod = PaymentMethod.CashOnDelivery,
+                Status = OrderStatus.SellerConfirmed,
+                DeliveryStatus = DeliveryStatus.Assigned,
+                DeliveryFee = 120m,
+                TotalAmount = 720m,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            using (var db = new AppDbContext(_dbFixture.DbOptions))
+            {
+                db.Users.AddRange(buyerUser, sellerUser, driverUser);
+                db.SellerStores.Add(store);
+                db.DriverProfiles.Add(driverProfile);
+                db.Orders.AddRange(pickupOrder, deliveryOrder);
+                await db.SaveChangesAsync();
+            }
+
+            using var buyerClient = CreateAuthenticatedClient(TokenFor(buyerUser));
+            using var sellerClient = CreateAuthenticatedClient(TokenFor(sellerUser));
+            using var driverClient = CreateAuthenticatedClient(TokenFor(driverUser));
+
+            // 1. Self-Pickup QR Handoff (Buyer displays QR -> Seller scans)
+            var pickupQrRes = await buyerClient.GetAsync($"/api/orders/{pickupOrder.Id}/qr-token?stage=PickupHandoff");
+            Assert.Equal(HttpStatusCode.OK, pickupQrRes.StatusCode);
+            var pickupQrToken = await pickupQrRes.Content.ReadFromJsonAsync<OrderQrTokenResponseDto>(JsonOptions);
+            Assert.NotNull(pickupQrToken);
+            Assert.NotEmpty(pickupQrToken!.QrPayload);
+            Assert.Equal(7, pickupQrToken.ManualPinCode.Length); // e.g. "8F4-K92"
+
+            // Tampered PIN is rejected
+            var badPickupVerify = await sellerClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    OrderId = pickupOrder.Id,
+                    Stage = OrderQrStage.PickupHandoff,
+                    PinCode = "000-000"
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, badPickupVerify.StatusCode);
+
+            // Seller scans Buyer's valid Pickup QR payload -> completes order
+            var goodPickupVerify = await sellerClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    Stage = OrderQrStage.PickupHandoff,
+                    QrPayload = pickupQrToken.QrPayload
+                });
+            Assert.Equal(HttpStatusCode.OK, goodPickupVerify.StatusCode);
+            var completedPickup = await goodPickupVerify.Content.ReadFromJsonAsync<OrderResponseDto>(JsonOptions);
+            Assert.NotNull(completedPickup);
+            Assert.Equal(OrderStatus.Completed, completedPickup!.Status);
+            Assert.NotNull(completedPickup.CompletedAt);
+
+            // Duplicate scan is rejected
+            var replayPickupVerify = await sellerClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    Stage = OrderQrStage.PickupHandoff,
+                    QrPayload = pickupQrToken.QrPayload
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, replayPickupVerify.StatusCode);
+
+            // 2. Delivery Store Handover QR (Seller displays QR -> Driver scans)
+            var driverPickupQrRes = await sellerClient.GetAsync($"/api/orders/{deliveryOrder.Id}/qr-token?stage=DriverPickup");
+            Assert.Equal(HttpStatusCode.OK, driverPickupQrRes.StatusCode);
+            var driverPickupToken = await driverPickupQrRes.Content.ReadFromJsonAsync<OrderQrTokenResponseDto>(JsonOptions);
+            Assert.NotNull(driverPickupToken);
+
+            // Stage isolation check: Driver cannot use Store Handover QR for BuyerDelivery stage
+            var wrongStageVerify = await driverClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    Stage = OrderQrStage.BuyerDelivery,
+                    QrPayload = driverPickupToken!.QrPayload
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, wrongStageVerify.StatusCode);
+
+            // Driver scans Seller's Handover QR -> transitions DeliveryStatus to PickedUp
+            var driverPickupVerify = await driverClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    Stage = OrderQrStage.DriverPickup,
+                    QrPayload = driverPickupToken.QrPayload
+                });
+            Assert.Equal(HttpStatusCode.OK, driverPickupVerify.StatusCode);
+            var pickedUpDelivery = await driverPickupVerify.Content.ReadFromJsonAsync<OrderResponseDto>(JsonOptions);
+            Assert.NotNull(pickedUpDelivery);
+            Assert.Equal(DeliveryStatus.PickedUp, pickedUpDelivery!.DeliveryStatus);
+            Assert.Equal(OrderStatus.SellerConfirmed, pickedUpDelivery.Status);
+
+            // 3. Doorstep Buyer Delivery QR / 6-Char PIN (Buyer displays -> Driver verifies -> Completed in 1 step)
+            var buyerDeliveryQrRes = await buyerClient.GetAsync($"/api/orders/{deliveryOrder.Id}/qr-token?stage=BuyerDelivery");
+            Assert.Equal(HttpStatusCode.OK, buyerDeliveryQrRes.StatusCode);
+            var buyerDeliveryToken = await buyerDeliveryQrRes.Content.ReadFromJsonAsync<OrderQrTokenResponseDto>(JsonOptions);
+            Assert.NotNull(buyerDeliveryToken);
+
+            var buyerDeliveryVerify = await driverClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    OrderId = deliveryOrder.Id,
+                    Stage = OrderQrStage.BuyerDelivery,
+                    PinCode = buyerDeliveryToken!.ManualPinCode
+                });
+            Assert.Equal(HttpStatusCode.OK, buyerDeliveryVerify.StatusCode);
+            var completedDelivery = await buyerDeliveryVerify.Content.ReadFromJsonAsync<OrderResponseDto>(JsonOptions);
+            Assert.NotNull(completedDelivery);
+            Assert.Equal(DeliveryStatus.Delivered, completedDelivery!.DeliveryStatus);
+            Assert.Equal(OrderStatus.Completed, completedDelivery.Status);
+            Assert.NotNull(completedDelivery.CompletedAt);
+        }
+
+        // FT-046: Overview dashboard periods filter rescued volume and community analytics emit dynamic supply signals
+        [Fact]
+        public async Task FT_046_AdminAnalytics_FiltersByPeriod_AndGeneratesDynamicSupplyInsights()
+        {
+            var kandySeller = BuildUser("uid-seller-46a", "Kandy Seller", "s46a@surplus.lk");
+            var colomboSeller = BuildUser("uid-seller-46b", "Colombo Seller", "s46b@surplus.lk");
+            var buyerUser = BuildUser("uid-buyer-46", "Buyer 46", "b46@surplus.lk");
+
+            var kandyStore = BuildApprovedStore(kandySeller.Id, "Kandy Fresh", "BR-46A");
+            kandyStore.City = "Kandy";
+            var colomboStore = BuildApprovedStore(colomboSeller.Id, "Colombo Surplus", "BR-46B");
+            colomboStore.City = "Colombo";
+
+            var scarceTomatoes = new Produce
+            {
+                Id = Guid.NewGuid(),
+                SellerStoreId = kandyStore.Id,
+                Title = "Organic Tomatoes",
+                Category = ProduceCategory.Vegetables,
+                Price = 300m,
+                Unit = UnitType.Kg,
+                StockQuantity = 2,
+                HarvestDate = DateTime.UtcNow.AddDays(-1),
+                ExpiryDate = DateTime.UtcNow.AddDays(4),
+                VisibilityStatus = ProduceVisibilityStatus.Published,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var surplusTomatoes = new Produce
+            {
+                Id = Guid.NewGuid(),
+                SellerStoreId = colomboStore.Id,
+                Title = "Organic Tomatoes",
+                Category = ProduceCategory.Vegetables,
+                Price = 280m,
+                Unit = UnitType.Kg,
+                StockQuantity = 30,
+                HarvestDate = DateTime.UtcNow.AddDays(-1),
+                ExpiryDate = DateTime.UtcNow.AddDays(5),
+                VisibilityStatus = ProduceVisibilityStatus.Published,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            var recentOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                BuyerUserId = buyerUser.Id,
+                SellerStoreId = kandyStore.Id,
+                DeliveryCity = "Kandy",
+                Status = OrderStatus.Completed,
+                FulfillmentType = OrderFulfillmentType.Delivery,
+                DeliveryStatus = DeliveryStatus.DriverNotAvailable,
+                DeliveryFee = 150m,
+                TotalAmount = 3150m,
+                CreatedAt = DateTime.UtcNow.AddDays(-1),
+                UpdatedAt = DateTime.UtcNow.AddDays(-1)
+            };
+
+            var historicalOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                BuyerUserId = buyerUser.Id,
+                SellerStoreId = kandyStore.Id,
+                DeliveryCity = "Kandy",
+                Status = OrderStatus.Completed,
+                FulfillmentType = OrderFulfillmentType.Pickup,
+                DeliveryStatus = DeliveryStatus.None,
+                DeliveryFee = 0m,
+                TotalAmount = 4500m,
+                CreatedAt = DateTime.UtcNow.AddDays(-40),
+                UpdatedAt = DateTime.UtcNow.AddDays(-40)
+            };
+
+            var recentItem = new OrderItem
+            {
+                Id = Guid.NewGuid(),
+                OrderId = recentOrder.Id,
+                ProduceId = scarceTomatoes.Id,
+                Quantity = 10,
+                UnitPrice = 300m
+            };
+
+            var historicalItem = new OrderItem
+            {
+                Id = Guid.NewGuid(),
+                OrderId = historicalOrder.Id,
+                ProduceId = scarceTomatoes.Id,
+                Quantity = 15,
+                UnitPrice = 300m
+            };
+
+            using (var db = new AppDbContext(_dbFixture.DbOptions))
+            {
+                db.Users.AddRange(kandySeller, colomboSeller, buyerUser);
+                db.SellerStores.AddRange(kandyStore, colomboStore);
+                db.Produces.AddRange(scarceTomatoes, surplusTomatoes);
+                db.Orders.AddRange(recentOrder, historicalOrder);
+                db.OrderItems.AddRange(recentItem, historicalItem);
+                await db.SaveChangesAsync();
+            }
+
+            using var adminClient = CreateAuthenticatedClient("admin-token");
+
+            var summary7d = await adminClient.GetFromJsonAsync<AdminDashboardSummaryDto>(
+                "/api/admin/dashboard-summary?days=7", JsonOptions);
+            var summary90d = await adminClient.GetFromJsonAsync<AdminDashboardSummaryDto>(
+                "/api/admin/dashboard-summary?days=90", JsonOptions);
+
+            Assert.NotNull(summary7d);
+            Assert.NotNull(summary90d);
+            Assert.Equal(10.0, summary7d!.RescuedProduceKg);
+            Assert.Equal(25.0, summary90d!.RescuedProduceKg);
+
+            var analytics = await adminClient.GetFromJsonAsync<AdminCommunityAnalyticsDto>(
+                "/api/admin/community-analytics?days=30", JsonOptions);
+
+            Assert.NotNull(analytics);
+            var tomatoSignal = Assert.Single(
+                analytics!.ProductionRecommendations,
+                r => r.Area == "Kandy" && r.ProduceName == "Organic Tomatoes");
+            Assert.Equal("Reallocate Surplus", tomatoSignal.Recommendation);
+            Assert.Contains("Colombo", tomatoSignal.Reason);
+            Assert.Contains("gap", tomatoSignal.Reason);
+
+            var kandyPriority = Assert.Single(analytics.SupportPriorities, p => p.Area == "Kandy");
+            Assert.Equal(1, kandyPriority.DeliveryProblemCount);
+            Assert.NotEqual("Normal", kandyPriority.Priority);
+        }
     }
 }

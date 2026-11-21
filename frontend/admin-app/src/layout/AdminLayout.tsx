@@ -7,6 +7,7 @@ import {
   CarOutlined,
   CheckCircleOutlined,
   DashboardOutlined,
+  DollarCircleOutlined,
   DownOutlined,
   ExclamationCircleOutlined,
   LineChartOutlined,
@@ -61,6 +62,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/sellers': 'Seller Stores & KYC',
   '/drivers': 'Driver Fleet & KYC',
   '/users': 'Users & Access Control',
+  '/delivery-tariff': 'Delivery Fee & Logistics Tariff Policy',
   '/shop-banners': 'Shop Banners & Promotions',
   '/support-tickets': 'Support Desk & Triage',
   '/community-intelligence/demand': 'Community Intelligence - Most Demanded Produce',
@@ -167,6 +169,14 @@ const QUICK_JUMP_ITEMS: QuickJumpItem[] = [
     category: 'Governance & KYC',
     path: '/users',
     keywords: 'users accounts suspend activate buyers',
+  },
+  {
+    key: 'delivery-tariff',
+    title: 'Delivery Fee & Logistics Tariff Policy',
+    subtitle: 'Configure base fee, per-km distance rate, floor/cap & 5 km geofence simulator',
+    category: 'Governance & KYC',
+    path: '/delivery-tariff',
+    keywords: 'delivery fee tariff policy logistics per km rate base fee floor cap driver payout',
   },
   {
     key: 'shop-banners',
@@ -379,7 +389,7 @@ export function AdminLayout() {
         {
           key: 'community-intelligence',
           icon: <LineChartOutlined />,
-          label: 'Community & AI Insights',
+          label: 'Community & AI',
           children: [
             {
               key: 'ci-demand',
@@ -468,6 +478,12 @@ export function AdminLayout() {
           label: 'Users & Access',
           onClick: () => navigate('/users'),
         },
+        {
+          key: 'delivery-tariff',
+          icon: <DollarCircleOutlined />,
+          label: 'Delivery Tariff Policy',
+          onClick: () => navigate('/delivery-tariff'),
+        },
       ],
     },
     {
@@ -510,8 +526,7 @@ export function AdminLayout() {
     () => [
       {
         key: 'disputed-orders',
-        title: 'Disputed Orders (Admin Review)',
-        description: 'Orders flagged after driver cancellation or fulfillment conflict',
+        title: 'Disputed Orders',
         count: summary?.disputedOrders ?? 0,
         color: 'red',
         icon: <AlertOutlined style={{ color: '#dc2626' }} />,
@@ -520,7 +535,6 @@ export function AdminLayout() {
       {
         key: 'driver-unavailable',
         title: 'Driver-Unavailable Orders',
-        description: 'Delivery orders needing re-broadcast or buyer pickup switch',
         count: summary?.driverUnavailableOrders ?? 0,
         color: 'orange',
         icon: <CarOutlined style={{ color: '#d97706' }} />,
@@ -528,8 +542,7 @@ export function AdminLayout() {
       },
       {
         key: 'pending-sellers',
-        title: 'Pending Seller Store KYC',
-        description: 'Seller stores awaiting business & food safety approval',
+        title: 'Pending Seller KYC',
         count: pendingSellersCount,
         color: 'gold',
         icon: <ShopOutlined style={{ color: '#d97706' }} />,
@@ -537,8 +550,7 @@ export function AdminLayout() {
       },
       {
         key: 'pending-drivers',
-        title: 'Pending Driver Fleet KYC',
-        description: 'Driver applicants awaiting NIC & license verification',
+        title: 'Pending Driver KYC',
         count: pendingDriversCount,
         color: 'gold',
         icon: <CarOutlined style={{ color: '#0284c7' }} />,
@@ -546,8 +558,7 @@ export function AdminLayout() {
       },
       {
         key: 'urgent-tickets',
-        title: 'Open / Urgent Support Tickets',
-        description: `${urgentTicketsCount} urgent • ${openTicketsCount} open tickets in queue`,
+        title: urgentTicketsCount > 0 ? 'Urgent Support Tickets' : 'Open Support Tickets',
         count: openTicketsCount,
         color: urgentTicketsCount > 0 ? 'red' : 'blue',
         icon: <ExclamationCircleOutlined style={{ color: '#dc2626' }} />,
@@ -565,7 +576,7 @@ export function AdminLayout() {
   )
 
   const triagePopoverContent = (
-    <div style={{ width: 340 }}>
+    <div style={{ width: 310 }}>
       <div
         style={{
           display: 'flex',
@@ -573,29 +584,26 @@ export function AdminLayout() {
           justifyContent: 'space-between',
           paddingBottom: 10,
           borderBottom: '1px solid var(--color-border)',
-          marginBottom: 8,
+          marginBottom: 6,
         }}
       >
-        <div>
-          <Typography.Text strong style={{ fontSize: 14 }}>
-            Operations Triage Queue
-          </Typography.Text>
-          <br />
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Live governance items requiring action
-          </Typography.Text>
-        </div>
+        <Typography.Text strong style={{ fontSize: 14 }}>
+          Notifications
+        </Typography.Text>
         {totalTriageBadgeCount === 0 ? (
-          <Tag color="success" icon={<CheckCircleOutlined />}>
+          <Tag color="success" icon={<CheckCircleOutlined />} style={{ margin: 0 }}>
             All Clear
           </Tag>
         ) : (
-          <Tag color="warning">{totalTriageBadgeCount} Action Items</Tag>
+          <Tag color="warning" style={{ margin: 0 }}>
+            {totalTriageBadgeCount} Pending
+          </Tag>
         )}
       </div>
 
       <List
         size="small"
+        split={false}
         dataSource={triageItems}
         renderItem={(item) => (
           <List.Item
@@ -610,38 +618,41 @@ export function AdminLayout() {
               navigate(item.path)
             }}
           >
-            <List.Item.Meta
-              avatar={
+            <div
+              style={{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                 <div
                   style={{
-                    width: 34,
-                    height: 34,
+                    width: 32,
+                    height: 32,
                     borderRadius: 8,
                     background: 'var(--color-bg-subtle)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
+                    flexShrink: 0,
                   }}
                 >
                   {item.icon}
                 </div>
-              }
-              title={
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Typography.Text strong style={{ fontSize: 13 }}>
-                    {item.title}
-                  </Typography.Text>
-                  <Tag color={item.count > 0 ? item.color : 'default'} style={{ marginRight: 0 }}>
-                    {item.count}
-                  </Tag>
-                </div>
-              }
-              description={
-                <Typography.Text type="secondary" style={{ fontSize: 11 }}>
-                  {item.description}
+                <Typography.Text strong ellipsis style={{ fontSize: 13 }}>
+                  {item.title}
                 </Typography.Text>
-              }
-            />
+              </div>
+              <Space size={6} style={{ flexShrink: 0 }}>
+                <Tag color={item.count > 0 ? item.color : 'default'} style={{ marginRight: 0 }}>
+                  {item.count}
+                </Tag>
+                <RightOutlined style={{ color: 'var(--color-text-muted)', fontSize: 11 }} />
+              </Space>
+            </div>
           </List.Item>
         )}
       />
@@ -689,7 +700,7 @@ export function AdminLayout() {
             <Typography.Text
               style={{
                 color: '#ffffff',
-                fontFamily: "'Plus Jakarta Sans', sans-serif",
+                fontFamily: "'Outfit', 'Inter', sans-serif",
                 fontWeight: 800,
                 fontSize: 17,
                 letterSpacing: '-0.01em',
@@ -900,7 +911,7 @@ export function AdminLayout() {
               >
                 <Space size={8}>
                   <SearchOutlined />
-                  <span>Quick jump to module or queue...</span>
+                  <span>Search...</span>
                 </Space>
                 <Tag
                   style={{
@@ -1011,14 +1022,14 @@ export function AdminLayout() {
 
       {/* Quick-Jump Command Search Modal (Ctrl+K) */}
       <Modal
-        title="Quick Jump & Operations Command Search"
+        title="Quick Search"
         open={commandModalOpen}
         onCancel={() => {
           setCommandModalOpen(false)
           setCommandQuery('')
         }}
         footer={null}
-        width={580}
+        width={480}
         destroyOnClose
       >
         <Input
@@ -1026,7 +1037,7 @@ export function AdminLayout() {
           size="large"
           allowClear
           prefix={<SearchOutlined style={{ color: 'var(--color-text-muted)' }} />}
-          placeholder="Type a module, action, or queue (e.g., 'disputed orders', 'pending kyc', 'produce')..."
+          placeholder="Search pages or queues..."
           value={commandQuery}
           onChange={(e) => setCommandQuery(e.target.value)}
           style={{ marginBottom: 12 }}
@@ -1034,15 +1045,17 @@ export function AdminLayout() {
 
         <List
           size="small"
-          style={{ maxHeight: 380, overflowY: 'auto' }}
+          split={false}
+          style={{ maxHeight: 360, overflowY: 'auto' }}
           dataSource={filteredQuickJumpItems}
-          locale={{ emptyText: 'No matching admin modules or queues found.' }}
+          locale={{ emptyText: 'No matching results' }}
           renderItem={(item) => (
             <List.Item
               style={{
                 cursor: 'pointer',
-                padding: '10px 12px',
+                padding: '9px 12px',
                 borderRadius: 8,
+                transition: 'background 0.15s ease',
               }}
               onClick={() => {
                 setCommandModalOpen(false)
@@ -1050,20 +1063,34 @@ export function AdminLayout() {
                 navigate(item.path)
               }}
             >
-              <List.Item.Meta
-                title={
-                  <Space size={8}>
-                    <Typography.Text strong>{item.title}</Typography.Text>
-                    <Tag style={{ fontSize: 11 }}>{item.category}</Tag>
-                  </Space>
-                }
-                description={
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {item.subtitle}
-                  </Typography.Text>
-                }
-              />
-              <RightOutlined style={{ color: 'var(--color-text-muted)', fontSize: 12 }} />
+              <div
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 12,
+                }}
+              >
+                <Typography.Text strong style={{ fontSize: 13.5 }}>
+                  {item.title}
+                </Typography.Text>
+                <Space size={8} style={{ flexShrink: 0 }}>
+                  <Tag
+                    style={{
+                      margin: 0,
+                      fontSize: 11,
+                      borderRadius: 6,
+                      background: 'var(--color-bg-subtle)',
+                      borderColor: 'var(--color-border)',
+                      color: 'var(--color-text-muted)',
+                    }}
+                  >
+                    {item.category}
+                  </Tag>
+                  <RightOutlined style={{ color: 'var(--color-text-muted)', fontSize: 11 }} />
+                </Space>
+              </div>
             </List.Item>
           )}
         />

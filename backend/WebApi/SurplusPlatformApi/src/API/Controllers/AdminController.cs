@@ -1,5 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
 using System.Security.Claims;
@@ -296,6 +299,43 @@ public class AdminController : ControllerBase
         catch (KeyNotFoundException ex)
         {
             return NotFound(new { message = ex.Message });
+        }
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpGet("delivery-fee-config")]
+    public IActionResult GetDeliveryFeeConfig(
+        [FromServices] IOptions<DeliveryFeeConfig> deliveryFeeOptions)
+    {
+        return Ok(deliveryFeeOptions.Value);
+    }
+
+    [Authorize(Roles = "Admin")]
+    [HttpPut("delivery-fee-config")]
+    [HttpPost("delivery-fee-config")]
+    public IActionResult UpdateDeliveryFeeConfig(
+        [FromBody] DeliveryFeeConfig? request,
+        [FromServices] IOptions<DeliveryFeeConfig> deliveryFeeOptions,
+        [FromServices] IWebHostEnvironment env)
+    {
+        if (request == null)
+        {
+            return BadRequest(new { message = "Delivery fee configuration payload is required." });
+        }
+
+        try
+        {
+            var current = deliveryFeeOptions.Value;
+            current.ValidateAndApplyFrom(request);
+            if (!env.IsEnvironment("Testing"))
+            {
+                current.PersistToDisk(env.ContentRootPath);
+            }
+            return Ok(current);
+        }
+        catch (ArgumentException ex)
+        {
+            return BadRequest(new { message = ex.Message });
         }
     }
 }

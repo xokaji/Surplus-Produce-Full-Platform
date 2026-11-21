@@ -4,6 +4,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary'
 import { AdminLayout } from '../layout/AdminLayout'
 import { CommunityIntelligencePage } from '../pages/CommunityIntelligencePage'
 import { DashboardPage } from '../pages/DashboardPage'
+import { DeliveryTariffPage } from '../pages/DeliveryTariffPage'
 import { DriversPage } from '../pages/DriversPage'
 import { LoginPage } from '../pages/LoginPage'
 import { OrdersPage } from '../pages/OrdersPage'
@@ -63,6 +64,7 @@ export function AppRouter() {
           <Route path="users" element={<UsersPage />} />
           <Route path="sellers" element={<SellersPage />} />
           <Route path="drivers" element={<DriversPage />} />
+          <Route path="delivery-tariff" element={<DeliveryTariffPage />} />
           <Route path="shop-banners" element={<ShopBannersPage />} />
           <Route path="support-tickets" element={<SupportTicketsPage />} />
         </Route>

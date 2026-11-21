@@ -80,11 +80,17 @@ enum DriverApprovalStatus {
   const DriverApprovalStatus(this.label);
   final String label;
 
-  static DriverApprovalStatus fromJson(dynamic value, {bool isApprovedFallback = false}) {
+  static DriverApprovalStatus fromJson(
+    dynamic value, {
+    bool isApprovedFallback = false,
+  }) {
     if (value is String) {
       final normalized = value.trim().toLowerCase();
       for (final s in DriverApprovalStatus.values) {
-        if (s.name.toLowerCase() == normalized || s.label.toLowerCase() == normalized) return s;
+        if (s.name.toLowerCase() == normalized ||
+            s.label.toLowerCase() == normalized) {
+          return s;
+        }
       }
     }
     if (value is num) {
@@ -93,7 +99,9 @@ enum DriverApprovalStatus {
         return DriverApprovalStatus.values[i];
       }
     }
-    return isApprovedFallback ? DriverApprovalStatus.approved : DriverApprovalStatus.pending;
+    return isApprovedFallback
+        ? DriverApprovalStatus.approved
+        : DriverApprovalStatus.pending;
   }
 }
 
@@ -102,6 +110,8 @@ class DriverProfile {
     required this.id,
     required this.userId,
     required this.applicantName,
+    this.applicantEmail = '',
+    this.applicantPhone = '',
     required this.applicantProfileImageUrl,
     required this.vehicleType,
     required this.vehicleYear,
@@ -125,6 +135,8 @@ class DriverProfile {
   final String id;
   final String userId;
   final String applicantName;
+  final String applicantEmail;
+  final String applicantPhone;
   final String? applicantProfileImageUrl;
   final DriverVehicleType vehicleType;
   final int vehicleYear;
@@ -149,14 +161,21 @@ class DriverProfile {
     final rawStatus = _first(json, const ['status']);
     final status = rawStatus != null
         ? DriverApprovalStatus.fromJson(rawStatus, isApprovedFallback: isApproved)
-        : (isApproved ? DriverApprovalStatus.approved : DriverApprovalStatus.pending);
+        : (isApproved
+            ? DriverApprovalStatus.approved
+            : DriverApprovalStatus.pending);
 
     return DriverProfile(
       id: _string(json, const ['id']),
       userId: _string(json, const ['userId']),
       applicantName: _string(json, const ['applicantName']),
-      applicantProfileImageUrl: _nullableString(json, const ['applicantProfileImageUrl']),
-      vehicleType: DriverVehicleType.fromJson(_first(json, const ['vehicleType'])),
+      applicantEmail: _string(json, const ['applicantEmail']),
+      applicantPhone: _string(json, const ['applicantPhone']),
+      applicantProfileImageUrl:
+          _nullableString(json, const ['applicantProfileImageUrl']),
+      vehicleType: DriverVehicleType.fromJson(
+        _first(json, const ['vehicleType']),
+      ),
       vehicleYear: _int(json, const ['vehicleYear']),
       vehicleImageUrl: _string(json, const ['vehicleImageUrl']),
       licenseNumber: _string(json, const ['licenseNumber']),

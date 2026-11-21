@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Domain.Enums;
 using System.Security.Claims;
 
 namespace SurplusPlatformApi.src.API.Controllers
@@ -367,6 +368,58 @@ namespace SurplusPlatformApi.src.API.Controllers
             try
             {
                 return Ok(await _orderService.ConfirmDeliveryReceivedAsync(orderId, firebaseUid));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpGet("{orderId:guid}/qr-token")]
+        public async Task<IActionResult> GetOrderQrToken(
+            Guid orderId,
+            [FromQuery] OrderQrStage stage = OrderQrStage.PickupHandoff)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _orderService.GetOrderQrTokenAsync(orderId, firebaseUid, stage));
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+        }
+
+        [HttpPost("verify-qr")]
+        public async Task<IActionResult> VerifyOrderQr([FromBody] VerifyOrderQrRequestDto request)
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _orderService.VerifyOrderQrAsync(firebaseUid, request));
             }
             catch (UnauthorizedAccessException ex)
             {

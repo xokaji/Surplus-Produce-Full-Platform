@@ -15,6 +15,7 @@ class BackendUploadPurpose {
   static const String driverVehicle = 'driverVehicle';
   static const String driverNicFront = 'driverNicFront';
   static const String driverNicBack = 'driverNicBack';
+  static const String supportAttachment = 'supportAttachment';
 }
 
 class BackendImageUploadService {
@@ -123,6 +124,27 @@ class BackendImageUploadService {
       throw Exception('Upload succeeded but URL is missing.');
     }
     return url;
+  }
+
+  /// Uploads a support ticket evidence screenshot/photo. Uses
+  /// [BackendUploadPurpose.supportAttachment] and gracefully falls back to
+  /// [BackendUploadPurpose.product] if the target server has not yet been
+  /// redeployed with the new purpose key.
+  Future<String> uploadSupportAttachment({required XFile file}) async {
+    try {
+      return await uploadImage(
+        file: file,
+        purpose: BackendUploadPurpose.supportAttachment,
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 400) {
+        return uploadImage(
+          file: file,
+          purpose: BackendUploadPurpose.product,
+        );
+      }
+      rethrow;
+    }
   }
 }
 

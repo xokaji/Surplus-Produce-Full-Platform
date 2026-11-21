@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../../../../../core/ui/app_spacing.dart';
+import '../../../../../core/ui/order_qr_widgets.dart';
 import '../../../../../core/ui/premium_widgets.dart';
 import '../../application/seller_dashboard_store.dart';
 import '../../domain/seller_models.dart';
@@ -24,9 +25,32 @@ class SellerOrdersTab extends StatelessWidget {
             child: ListView(
               padding: pagePadding(context),
               children: [
-                const Text(
-                  'Manage incoming orders with faster action controls',
-                  style: TextStyle(color: Color(0xFF64748B)),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Manage incoming orders with faster action controls',
+                        style: TextStyle(color: Color(0xFF64748B)),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: () async {
+                        final ok = await OrderQrScannerSheet.show(
+                          context,
+                          stage: OrderQrStage.pickupHandoff,
+                        );
+                        if (ok) {
+                          await store.refreshOrders();
+                        }
+                      },
+                      icon: const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        size: 17,
+                      ),
+                      label: const Text('Scan Pickup QR'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (orders.isEmpty)
@@ -71,6 +95,7 @@ class SellerOrdersTab extends StatelessWidget {
                           order.id,
                           SellerOrderStatus.pickedUp,
                         ),
+                        onQrVerified: store.refreshOrders,
                         onView: () => _showOrderDetails(context, order),
                       ),
                     ),
@@ -543,6 +568,7 @@ class _OrderCard extends StatelessWidget {
     required this.onReject,
     this.onReadyForPickup,
     this.onPickedUp,
+    this.onQrVerified,
     required this.onView,
   });
 
@@ -553,6 +579,7 @@ class _OrderCard extends StatelessWidget {
   final VoidCallback onReject;
   final VoidCallback? onReadyForPickup;
   final VoidCallback? onPickedUp;
+  final Future<void> Function()? onQrVerified;
   final VoidCallback onView;
 
   String _shortOrderCode(String id) {
@@ -663,6 +690,11 @@ class _OrderCard extends StatelessWidget {
     final canMarkPickedUp = !isUpdating &&
         order.status == SellerOrderStatus.readyForPickup &&
         order.fulfillmentType == SellerOrderFulfillmentType.pickup;
+
+    final canShowDriverHandoverQr = !isUpdating &&
+        order.fulfillmentType == SellerOrderFulfillmentType.delivery &&
+        order.status == SellerOrderStatus.sellerConfirmed &&
+        order.deliveryStatus == SellerDeliveryStatus.assigned;
 
     return Container(
       decoration: BoxDecoration(
@@ -894,10 +926,61 @@ class _OrderCard extends StatelessWidget {
                       const SizedBox(width: 8),
                     ] else if (canMarkPickedUp) ...[
                       Expanded(
-                        flex: 2,
-                        child: FilledButton(
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F7A4D),
+                          ),
+                          onPressed: isUpdating
+                              ? null
+                              : () async {
+                                  final ok = await OrderQrScannerSheet.show(
+                                    context,
+                                    stage: OrderQrStage.pickupHandoff,
+                                    orderId: order.id,
+                                    orderCodeHint: _shortOrderCode(order.id),
+                                  );
+                                  if (ok && onQrVerified != null) {
+                                    await onQrVerified!();
+                                  }
+                                },
+                          icon: const Icon(
+                            Icons.qr_code_scanner_rounded,
+                            size: 16,
+                          ),
+                          label: const Text('Scan QR'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.tonal(
                           onPressed: isUpdating ? null : onPickedUp,
-                          child: Text(isUpdating ? 'Updating...' : 'Confirm Picked Up'),
+                          child: Text(isUpdating ? 'Updating...' : 'Picked Up'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ] else if (canShowDriverHandoverQr) ...[
+                      Expanded(
+                        flex: 2,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F7A4D),
+                          ),
+                          onPressed: () async {
+                            await OrderQrPassSheet.show(
+                              context,
+                              orderId: order.id,
+                              stage: OrderQrStage.driverPickup,
+                              orderCodeHint: _shortOrderCode(order.id),
+                            );
+                            if (onQrVerified != null) {
+                              await onQrVerified!();
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.qr_code_2_rounded,
+                            size: 18,
+                          ),
+                          label: const Text('Show Handover QR'),
                         ),
                       ),
                       const SizedBox(width: 8),
