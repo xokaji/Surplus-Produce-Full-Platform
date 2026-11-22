@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/config/map_tile_config.dart';
 import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/services/token_service.dart';
 import '../../../core/ui/app_spacing.dart';
@@ -1191,9 +1192,11 @@ class _SellerStoreDetailsPageState extends State<SellerStoreDetailsPage> {
                           ),
                           children: [
                             TileLayer(
-                              urlTemplate:
-                                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName: 'com.suru.user_app',
+                              urlTemplate: MapTileConfig.primaryTileUrl,
+                              fallbackUrl: MapTileConfig.fallbackTileUrl,
+                              userAgentPackageName:
+                                  MapTileConfig.userAgentPackageName,
+                              maxNativeZoom: MapTileConfig.maxNativeZoom,
                             ),
                             MarkerLayer(markers: markers),
                           ],

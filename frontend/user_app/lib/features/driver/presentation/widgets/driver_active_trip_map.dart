@@ -6,14 +6,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/config/map_tile_config.dart';
 import '../../../../core/ui/order_qr_widgets.dart';
 import '../../application/driver_controller.dart';
 import '../../data/driver_route_service.dart';
 import '../../domain/driver_models.dart';
-
-/// Daylight-optimized Carto Voyager tiles (high contrast streets + labels).
-const String _voyagerTileUrl =
-    'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png';
 
 const Color _pickupPrimary = Color(0xFF16A34A);
 const Color _pickupDark = Color(0xFF14532D);
@@ -454,8 +451,10 @@ class _DriverActiveTripMapState extends State<DriverActiveTripMap> {
           children: [
             if (widget.showTileLayer)
               TileLayer(
-                urlTemplate: _voyagerTileUrl,
-                userAgentPackageName: 'com.surplify.surplify',
+                urlTemplate: MapTileConfig.primaryTileUrl,
+                fallbackUrl: MapTileConfig.fallbackTileUrl,
+                userAgentPackageName: MapTileConfig.userAgentPackageName,
+                maxNativeZoom: MapTileConfig.maxNativeZoom,
                 retinaMode: false,
               ),
             // Standby service radius circle

@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:surplify/core/config/map_tile_config.dart';
 import 'package:surplify/core/network/api_error_formatter.dart';
 import 'package:surplify/core/ui/dashboard_mode_switcher.dart';
+import 'package:surplify/core/ui/order_qr_widgets.dart';
 import 'package:surplify/core/utils/currency_formatter.dart';
 import 'package:surplify/features/auth/presentation/login_page.dart';
 import 'package:surplify/features/driver/domain/driver_models.dart';
@@ -613,6 +615,49 @@ void main() {
         await tester.tap(find.text('Fruits'));
         await tester.pumpAndSettle();
         expect(find.text('Selected'), findsNothing);
+      },
+    );
+  });
+
+  group('Map Tile & QR Scanner Regression Tests', () {
+    test('MapTileConfig defaults to free zero-API-key OSM + Esri fallback', () {
+      expect(MapTileConfig.primaryTileUrl, contains('openstreetmap.org'));
+      expect(MapTileConfig.primaryTileUrl, isNot(contains('cartocdn.com')));
+      expect(MapTileConfig.fallbackTileUrl, contains('arcgisonline.com'));
+      expect(MapTileConfig.userAgentPackageName, 'com.surplify.surplify');
+    });
+
+    testWidgets(
+      'OrderQrScannerSheet switches cleanly between QR Scan and 6-Char PIN modes and validates empty PIN',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: OrderQrScannerSheet(
+                stage: OrderQrStage.buyerDelivery,
+                orderCodeHint: '#A1234',
+                enableLiveCamera: false,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Scan QR Pass'), findsOneWidget);
+        expect(find.text('Enter 6-Char PIN'), findsOneWidget);
+        expect(find.text('Scan Copied Pass'), findsOneWidget);
+
+        await tester.tap(find.text('Enter 6-Char PIN'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Enter 6-Character Handoff Code'), findsOneWidget);
+        await tester.tap(find.text('Verify & Complete Handoff'));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Please enter the 6-character verification code.'),
+          findsOneWidget,
+        );
       },
     );
   });

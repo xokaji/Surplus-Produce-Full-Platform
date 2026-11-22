@@ -7,6 +7,7 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/config/map_tile_config.dart';
 import '../../../../core/ui/app_spacing.dart';
 import '../../../../core/ui/premium_widgets.dart';
 import '../../../../core/utils/currency_formatter.dart';
@@ -602,10 +603,11 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                                 ),
                                 children: [
                                   TileLayer(
-                                    urlTemplate:
-                                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                    urlTemplate: MapTileConfig.primaryTileUrl,
+                                    fallbackUrl: MapTileConfig.fallbackTileUrl,
                                     userAgentPackageName:
-                                        'com.surplify.surplify',
+                                        MapTileConfig.userAgentPackageName,
+                                    maxNativeZoom: MapTileConfig.maxNativeZoom,
                                   ),
                                   if (_store.hasUserLocation)
                                     CircleLayer(

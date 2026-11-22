@@ -48,7 +48,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>We use your location to show nearby produce within your selected radius.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>We use your camera so you can capture product and store images.</string>
+	<string>We use your camera so you can scan order handoff QR codes and capture product or store images.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>We use your photo library so you can select product and store images.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

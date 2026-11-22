@@ -1,9 +1,12 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../network/api_error_formatter.dart';
 import '../network/dio_client.dart';
@@ -607,12 +610,14 @@ class OrderQrScannerSheet extends StatefulWidget {
     this.orderId,
     this.orderCodeHint,
     this.expectedCounterparty,
+    this.enableLiveCamera = true,
   });
 
   final OrderQrStage stage;
   final String? orderId;
   final String? orderCodeHint;
   final String? expectedCounterparty;
+  final bool enableLiveCamera;
 
   /// Opens the scanner sheet and returns `true` when the order handoff
   /// has been cryptographically verified and updated on the backend.
@@ -622,6 +627,7 @@ class OrderQrScannerSheet extends StatefulWidget {
     String? orderId,
     String? orderCodeHint,
     String? expectedCounterparty,
+    bool enableLiveCamera = true,
   }) async {
     final verified = await showModalBottomSheet<bool>(
       context: context,
@@ -632,6 +638,7 @@ class OrderQrScannerSheet extends StatefulWidget {
         orderId: orderId,
         orderCodeHint: orderCodeHint,
         expectedCounterparty: expectedCounterparty,
+        enableLiveCamera: enableLiveCamera,
       ),
     );
     return verified == true;
@@ -646,11 +653,43 @@ class _OrderQrScannerSheetState extends State<OrderQrScannerSheet> {
   bool _manualMode = false;
   bool _verifying = false;
   String? _errorMessage;
+  String? _lastScannedRaw;
+  DateTime? _lastScannedAt;
+
+  bool get _useLiveCamera {
+    if (!widget.enableLiveCamera) return false;
+    if (kIsWeb) return true;
+    return defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS ||
+        defaultTargetPlatform == TargetPlatform.macOS;
+  }
 
   @override
   void dispose() {
     _pinController.dispose();
     super.dispose();
+  }
+
+  Future<void> _handleCameraQrDetected(String rawValue) async {
+    final trimmed = rawValue.trim();
+    if (trimmed.isEmpty || _verifying) return;
+
+    final now = DateTime.now();
+    if (_lastScannedRaw == trimmed &&
+        _lastScannedAt != null &&
+        now.difference(_lastScannedAt!) < const Duration(milliseconds: 2500)) {
+      return;
+    }
+    _lastScannedRaw = trimmed;
+    _lastScannedAt = now;
+
+    unawaited(HapticFeedback.mediumImpact());
+    if (trimmed.startsWith('{')) {
+      await _submitVerification(qrPayload: trimmed);
+    } else {
+      _pinController.text = trimmed.toUpperCase();
+      await _submitVerification(pinCode: trimmed);
+    }
   }
 
   Future<void> _submitVerification({
@@ -974,7 +1013,7 @@ class _OrderQrScannerSheetState extends State<OrderQrScannerSheet> {
             if (!_manualMode)
               // QR Scanner Viewfinder Card
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
@@ -982,64 +1021,74 @@ class _OrderQrScannerSheetState extends State<OrderQrScannerSheet> {
                 ),
                 child: Column(
                   children: [
-                    Container(
-                      height: 190,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: const Color(0xFF1F7A4D),
-                          width: 2,
-                        ),
-                      ),
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: 136,
-                            height: 136,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFF4ADE80),
-                                width: 2,
-                              ),
-                            ),
-                            child: const Center(
-                              child: Icon(
-                                Icons.qr_code_2_rounded,
-                                size: 68,
-                                color: Color(0x554ADE80),
-                              ),
-                            ),
+                    if (_useLiveCamera)
+                      _LiveQrCameraView(
+                        isVerifying: _verifying,
+                        onCodeDetected: _handleCameraQrDetected,
+                        onSwitchToPin: () => setState(() {
+                          _manualMode = true;
+                          _errorMessage = null;
+                        }),
+                      )
+                    else
+                      Container(
+                        height: 190,
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F172A),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: const Color(0xFF1F7A4D),
+                            width: 2,
                           ),
-                          Positioned(
-                            bottom: 12,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
+                        ),
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Container(
+                              width: 136,
+                              height: 136,
                               decoration: BoxDecoration(
-                                color: const Color(0xCC1E293B),
-                                borderRadius: BorderRadius.circular(999),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: const Color(0xFF4ADE80),
+                                  width: 2,
+                                ),
                               ),
-                              child: Text(
-                                hasMatchingCachedPass
-                                    ? 'Active Pass Detected (${cached.shortOrderCode})'
-                                    : 'Align Counterparty QR Pass in Frame',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
+                              child: const Center(
+                                child: Icon(
+                                  Icons.qr_code_2_rounded,
+                                  size: 68,
+                                  color: Color(0x554ADE80),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            Positioned(
+                              bottom: 12,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xCC1E293B),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  hasMatchingCachedPass
+                                      ? 'Active Pass Detected (${cached.shortOrderCode})'
+                                      : 'Camera Unavailable Here • Use PIN or Clipboard',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 14),
                     if (hasMatchingCachedPass) ...[
                       SizedBox(
@@ -1214,6 +1263,462 @@ class _OrderQrScannerSheetState extends State<OrderQrScannerSheet> {
         ),
       ),
     );
+  }
+}
+
+class _LiveQrCameraView extends StatefulWidget {
+  const _LiveQrCameraView({
+    required this.isVerifying,
+    required this.onCodeDetected,
+    required this.onSwitchToPin,
+  });
+
+  final bool isVerifying;
+  final Future<void> Function(String rawValue) onCodeDetected;
+  final VoidCallback onSwitchToPin;
+
+  @override
+  State<_LiveQrCameraView> createState() => _LiveQrCameraViewState();
+}
+
+class _LiveQrCameraViewState extends State<_LiveQrCameraView>
+    with WidgetsBindingObserver {
+  late final MobileScannerController _controller = MobileScannerController(
+    autoStart: true,
+    facing: CameraFacing.back,
+    formats: const [BarcodeFormat.qrCode],
+    detectionSpeed: DetectionSpeed.normal,
+    detectionTimeoutMs: 500,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!mounted) return;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        if (!_controller.value.isRunning && !_controller.value.isStarting) {
+          unawaited(_controller.start().catchError((Object _) {}));
+        }
+        break;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.detached:
+        if (_controller.value.isRunning) {
+          unawaited(_controller.stop().catchError((Object _) {}));
+        }
+        break;
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(_controller.dispose());
+    super.dispose();
+  }
+
+  Future<void> _restartCamera() async {
+    try {
+      await _controller.stop();
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      await _controller.start();
+    } catch (_) {}
+  }
+
+  Future<void> _toggleTorch() async {
+    try {
+      await _controller.toggleTorch();
+    } catch (_) {}
+  }
+
+  Future<void> _switchCamera() async {
+    try {
+      await _controller.switchCamera();
+    } catch (_) {}
+  }
+
+  void _onBarcodeDetect(BarcodeCapture capture) {
+    if (widget.isVerifying) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue?.trim() ?? '';
+      if (raw.isNotEmpty) {
+        unawaited(widget.onCodeDetected(raw));
+        return;
+      }
+    }
+  }
+
+  String _cameraErrorMessage(MobileScannerException error) {
+    switch (error.errorCode) {
+      case MobileScannerErrorCode.permissionDenied:
+        return 'Camera permission denied. Allow Camera access for Surplify in device Settings, then tap Retry Camera.';
+      case MobileScannerErrorCode.unsupported:
+        return 'Live camera scanning is not supported on this device. Switch to the 6-Char PIN tab below.';
+      default:
+        final details = error.errorDetails?.message?.trim();
+        if (details != null && details.isNotEmpty) {
+          return details;
+        }
+        return 'Unable to start camera preview. Tap Retry Camera or use the 6-Char PIN tab.';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        height: 250,
+        width: double.infinity,
+        decoration: BoxDecoration(
+          color: const Color(0xFF0F172A),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: const Color(0xFF1F7A4D),
+            width: 2,
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            MobileScanner(
+              controller: _controller,
+              fit: BoxFit.cover,
+              tapToFocus: true,
+              onDetect: _onBarcodeDetect,
+              placeholderBuilder: (context) => const ColoredBox(
+                color: Color(0xFF0F172A),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 28,
+                        height: 28,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Color(0xFF4ADE80),
+                        ),
+                      ),
+                      SizedBox(height: 10),
+                      Text(
+                        'Opening camera...',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              errorBuilder: (context, error) => Container(
+                color: const Color(0xFF0F172A),
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.videocam_off_rounded,
+                      color: Color(0xFFFCA5A5),
+                      size: 32,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _cameraErrorMessage(error),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton.icon(
+                          onPressed: _restartCamera,
+                          icon: const Icon(Icons.refresh_rounded, size: 16),
+                          label: const Text('Retry Camera'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF1F7A4D),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: widget.onSwitchToPin,
+                          icon: const Icon(Icons.pin_outlined, size: 16),
+                          label: const Text('Use 6-Char PIN'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Color(0xFF64748B)),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Scan reticle, live controls, and status pill when camera has no error
+            ValueListenableBuilder<MobileScannerState>(
+              valueListenable: _controller,
+              builder: (context, scannerState, _) {
+                if (scannerState.error != null) {
+                  return const SizedBox.shrink();
+                }
+
+                final torchOn = scannerState.torchState == TorchState.on;
+                final torchAvailable =
+                    scannerState.torchState != TorchState.unavailable;
+                final canSwitchCamera = scannerState.availableCameras == null ||
+                    scannerState.availableCameras! >= 2;
+
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Corner scan bracket overlay
+                    IgnorePointer(
+                      child: Center(
+                        child: SizedBox(
+                          width: 158,
+                          height: 158,
+                          child: CustomPaint(
+                            painter: _QrScanFramePainter(
+                              color: widget.isVerifying
+                                  ? const Color(0xFFFACC15)
+                                  : const Color(0xFF4ADE80),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    // Top-right flashlight & camera-switch controls
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (torchAvailable && scannerState.isRunning)
+                            _CameraOverlayIconButton(
+                              tooltip: torchOn
+                                  ? 'Turn off flashlight'
+                                  : 'Turn on flashlight',
+                              icon: torchOn
+                                  ? Icons.flash_on_rounded
+                                  : Icons.flash_off_rounded,
+                              iconColor: torchOn
+                                  ? const Color(0xFFFDE047)
+                                  : Colors.white,
+                              onPressed: _toggleTorch,
+                            ),
+                          if (canSwitchCamera && scannerState.isRunning) ...[
+                            const SizedBox(width: 6),
+                            _CameraOverlayIconButton(
+                              tooltip: 'Switch camera',
+                              icon: Icons.cameraswitch_rounded,
+                              iconColor: Colors.white,
+                              onPressed: _switchCamera,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    // Bottom live status indicator pill
+                    Positioned(
+                      bottom: 10,
+                      left: 12,
+                      right: 12,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xCC0F172A),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: const Color(0x44FFFFFF),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (widget.isVerifying) ...[
+                                const SizedBox(
+                                  width: 12,
+                                  height: 12,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF4ADE80),
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                const Text(
+                                  'Verifying QR pass...',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ] else ...[
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: BoxDecoration(
+                                    color: scannerState.isRunning
+                                        ? const Color(0xFF4ADE80)
+                                        : const Color(0xFFFBBF24),
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  scannerState.isRunning
+                                      ? 'Camera Ready • Point at QR Pass'
+                                      : 'Starting camera...',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CameraOverlayIconButton extends StatelessWidget {
+  const _CameraOverlayIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.iconColor,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final Color iconColor;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xAA0F172A),
+      shape: const CircleBorder(),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 18, color: iconColor),
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        padding: EdgeInsets.zero,
+      ),
+    );
+  }
+}
+
+class _QrScanFramePainter extends CustomPainter {
+  const _QrScanFramePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 3.5
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    const corner = 26.0;
+    const radius = 12.0;
+
+    // Top-left bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, corner)
+        ..lineTo(0, radius)
+        ..quadraticBezierTo(0, 0, radius, 0)
+        ..lineTo(corner, 0),
+      paint,
+    );
+
+    // Top-right bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - corner, 0)
+        ..lineTo(size.width - radius, 0)
+        ..quadraticBezierTo(size.width, 0, size.width, radius)
+        ..lineTo(size.width, corner),
+      paint,
+    );
+
+    // Bottom-left bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(0, size.height - corner)
+        ..lineTo(0, size.height - radius)
+        ..quadraticBezierTo(0, size.height, radius, size.height)
+        ..lineTo(corner, size.height),
+      paint,
+    );
+
+    // Bottom-right bracket
+    canvas.drawPath(
+      Path()
+        ..moveTo(size.width - corner, size.height)
+        ..lineTo(size.width - radius, size.height)
+        ..quadraticBezierTo(
+          size.width,
+          size.height,
+          size.width,
+          size.height - radius,
+        )
+        ..lineTo(size.width, size.height - corner),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _QrScanFramePainter oldDelegate) {
+    return oldDelegate.color != color;
   }
 }
 
@@ -1476,23 +1981,28 @@ class _IsoQrEncoder {
     }
 
     // 5. Format information for ECC Level L (01) + Mask 0 (000) -> 0x77C4
+    //    Per ISO/IEC 18004 Section 7.9, MSB (bit 14) is placed first in both
+    //    the top-left copy and the split bottom-left/top-right copy.
     const formatBits = 0x77C4;
     bool fmtBit(int i) => ((formatBits >> i) & 1) != 0;
 
+    // Copy 1: around top-left finder pattern
     for (var i = 0; i <= 5; i++) {
-      modules[8][i] = fmtBit(i);
+      modules[8][i] = fmtBit(14 - i);
     }
-    modules[8][7] = fmtBit(6);
+    modules[8][7] = fmtBit(8);
     modules[8][8] = fmtBit(7);
-    modules[7][8] = fmtBit(8);
-    for (var i = 9; i < 15; i++) {
-      modules[14 - i][8] = fmtBit(i);
+    modules[7][8] = fmtBit(6);
+    for (var i = 0; i <= 5; i++) {
+      modules[5 - i][8] = fmtBit(5 - i);
+    }
+
+    // Copy 2: bottom-left vertical (bits 14..8) & top-right horizontal (bits 7..0)
+    for (var i = 0; i < 7; i++) {
+      modules[n - 1 - i][8] = fmtBit(14 - i);
     }
     for (var i = 0; i < 8; i++) {
-      modules[8][n - 1 - i] = fmtBit(i);
-    }
-    for (var i = 8; i < 15; i++) {
-      modules[n - 15 + i][8] = fmtBit(i);
+      modules[8][n - 8 + i] = fmtBit(7 - i);
     }
 
     return modules;
