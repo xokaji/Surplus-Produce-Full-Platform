@@ -29,6 +29,7 @@ dependencies:
   image_picker: ^1.2.0
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
+  url_launcher: ^6.3.1
   shared_preferences: ^2.2.3
   google_mlkit_image_labeling: ^0.15.0
   audioplayers: ^6.7.1
@@ -50,3 +51,4 @@ flutter:
     - assets/icons/
     - assets/logos/
     - assets/sounds/
+    - assets/categories/

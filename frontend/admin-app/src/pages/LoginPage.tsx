@@ -1,6 +1,7 @@
-import { Alert, Button, Checkbox, Form, Input, Space, Typography } from 'antd'
-import type { KeyboardEvent } from 'react'
-import { useEffect, useState } from 'react'
+import { App as AntdApp, Button, Checkbox, Form, Input, Typography } from 'antd'
+import type { ValidateErrorEntity } from 'rc-field-form/lib/interface'
+import type { KeyboardEvent, ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import {
   ArrowRightOutlined,
@@ -15,10 +16,22 @@ import surplifyLogo from '../assets/logo.png'
 import organicProduceHero from '../assets/organic_produce_login.png'
 
 const REMEMBER_EMAIL_KEY = 'surplify.admin.remembered_email'
+const LOGIN_TOAST_KEY = 'admin-login-toast'
+const STRICT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 interface FormattedAuthError {
   title: string
   description: string
+}
+
+function looksLikeHtml(value: string): boolean {
+  const lower = value.trim().toLowerCase()
+  return (
+    lower.startsWith('<!doctype') ||
+    lower.startsWith('<html') ||
+    lower.includes('<head>') ||
+    lower.includes('cloudflare')
+  )
 }
 
 function formatAdminLoginError(error: unknown): FormattedAuthError {
@@ -42,12 +55,20 @@ function formatAdminLoginError(error: unknown): FormattedAuthError {
   if (
     code.includes('invalid-credential') ||
     lowerMsg.includes('invalid-credential') ||
+    code.includes('invalid-login-credentials') ||
+    lowerMsg.includes('invalid-login-credentials') ||
     code.includes('wrong-password') ||
     lowerMsg.includes('wrong-password')
   ) {
     return {
       title: 'Incorrect Email or Password',
       description: 'Verify your credentials and try again.',
+    }
+  }
+  if (code.includes('missing-password') || lowerMsg.includes('missing-password')) {
+    return {
+      title: 'Password Required',
+      description: 'Enter your administrator password to continue.',
     }
   }
   if (code.includes('user-not-found') || lowerMsg.includes('user-not-found')) {
@@ -84,6 +105,21 @@ function formatAdminLoginError(error: unknown): FormattedAuthError {
     return {
       title: 'Network Error',
       description: 'Check your internet connection and try again.',
+    }
+  }
+  if (
+    code.includes('operation-not-allowed') ||
+    lowerMsg.includes('operation-not-allowed')
+  ) {
+    return {
+      title: 'Sign-In Disabled',
+      description: 'Email/password authentication is currently disabled.',
+    }
+  }
+  if (code.includes('internal-error') || lowerMsg.includes('internal-error')) {
+    return {
+      title: 'Authentication Service Error',
+      description: 'Unable to complete sign-in right now. Try again shortly.',
     }
   }
 
@@ -134,6 +170,7 @@ function formatAdminLoginError(error: unknown): FormattedAuthError {
     rawMsg &&
     !rawMsg.includes('Firebase:') &&
     !rawMsg.includes('AxiosError') &&
+    !looksLikeHtml(rawMsg) &&
     rawMsg.length <= 140
   ) {
     return {
@@ -158,12 +195,71 @@ function getRememberedEmail(): string {
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const { notification } = AntdApp.useApp()
   const [form] = Form.useForm<{ email: string; password: string }>()
   const { user, isAdmin, role, signIn, signOut, loading } = useAuth()
-  const [error, setError] = useState<FormattedAuthError | null>(null)
-  const [nonAdminAlert, setNonAdminAlert] = useState<boolean>(false)
   const [capsLockOn, setCapsLockOn] = useState<boolean>(false)
   const [rememberEmail, setRememberEmail] = useState<boolean>(true)
+
+  const showToast = useCallback(
+    (
+      type: 'error' | 'warning' | 'success',
+      title: string,
+      description: string,
+      btn?: ReactNode,
+    ) => {
+      const accentColor =
+        type === 'error'
+          ? '#dc2626'
+          : type === 'warning'
+            ? '#d97706'
+            : '#16a34a'
+
+      notification[type]({
+        key: LOGIN_TOAST_KEY,
+        message: title,
+        description,
+        placement: 'bottomRight',
+        duration: type === 'success' ? 2.4 : 4.5,
+        btn,
+        style: {
+          borderRadius: 12,
+          borderLeft: `4px solid ${accentColor}`,
+          boxShadow: '0 14px 32px rgba(15, 23, 42, 0.16)',
+        },
+      })
+    },
+    [notification],
+  )
+
+  const handleSwitchAccount = useCallback(async () => {
+    notification.destroy(LOGIN_TOAST_KEY)
+    await signOut()
+    showToast(
+      'success',
+      'Signed Out',
+      'Sign in with an authorized administrator account.',
+    )
+  }, [notification, showToast, signOut])
+
+  const showNonAdminToast = useCallback(
+    (accountEmail?: string | null) => {
+      showToast(
+        'error',
+        'Admin Access Required',
+        `${accountEmail ?? 'This account'} does not have administrator privileges.`,
+        <Button
+          size="small"
+          danger
+          icon={<LogoutOutlined />}
+          onClick={() => void handleSwitchAccount()}
+        >
+          Switch Account
+        </Button>,
+      )
+    },
+    [handleSwitchAccount, showToast],
+  )
 
   useEffect(() => {
     const saved = getRememberedEmail()
@@ -172,11 +268,17 @@ export function LoginPage() {
     }
   }, [form])
 
+  const isSignedInNonAdmin = Boolean(!loading && user && role !== 'Admin')
+
+  useEffect(() => {
+    if (isSignedInNonAdmin) {
+      showNonAdminToast(user?.email)
+    }
+  }, [isSignedInNonAdmin, showNonAdminToast, user?.email])
+
   if (!loading && user && isAdmin) {
     return <Navigate to="/" replace />
   }
-
-  const isSignedInNonAdmin = Boolean(!loading && user && role !== 'Admin')
 
   const handlePasswordKeyEvent = (e: KeyboardEvent<HTMLInputElement>) => {
     if (typeof e.getModifierState === 'function') {
@@ -184,15 +286,51 @@ export function LoginPage() {
     }
   }
 
+  const onFinishFailed = (
+    errorInfo: ValidateErrorEntity<{ email: string; password: string }>,
+  ) => {
+    const firstError =
+      errorInfo.errorFields?.[0]?.errors?.[0] ??
+      'Please enter a valid email and password.'
+    showToast('warning', 'Check Your Credentials', firstError)
+  }
+
   const onFinish = async (values: { email: string; password: string }) => {
-    setError(null)
-    setNonAdminAlert(false)
+    const email = values.email.trim()
+    const password = values.password
+
+    if (!STRICT_EMAIL_REGEX.test(email)) {
+      showToast(
+        'warning',
+        'Invalid Email Format',
+        'Enter a valid email address (e.g. admin@surplify.com).',
+      )
+      return
+    }
+
+    if (password.trim().length === 0) {
+      showToast(
+        'warning',
+        'Invalid Password',
+        'Password cannot consist only of blank spaces.',
+      )
+      return
+    }
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      showToast(
+        'error',
+        'Connection Offline',
+        'You appear to be offline. Reconnect and try again.',
+      )
+      return
+    }
+
+    notification.destroy(LOGIN_TOAST_KEY)
+
     try {
-      if (rememberEmail && values.email?.trim()) {
-        globalThis.localStorage?.setItem(
-          REMEMBER_EMAIL_KEY,
-          values.email.trim(),
-        )
+      if (rememberEmail && email) {
+        globalThis.localStorage?.setItem(REMEMBER_EMAIL_KEY, email)
       } else {
         globalThis.localStorage?.removeItem(REMEMBER_EMAIL_KEY)
       }
@@ -201,21 +339,21 @@ export function LoginPage() {
     }
 
     try {
-      await signIn(values.email, values.password)
+      await signIn(email, password)
+      showToast(
+        'success',
+        'Welcome Back',
+        'Signed in to Surplify Admin Console.',
+      )
       navigate('/', { replace: true })
     } catch (e: unknown) {
       if (e instanceof AdminAccessRequiredError) {
-        setNonAdminAlert(true)
+        showNonAdminToast(email)
         return
       }
-      setError(formatAdminLoginError(e))
+      const formatted = formatAdminLoginError(e)
+      showToast('error', formatted.title, formatted.description)
     }
-  }
-
-  const handleSwitchAccount = async () => {
-    setError(null)
-    setNonAdminAlert(false)
-    await signOut()
   }
 
   return (
@@ -559,53 +697,13 @@ export function LoginPage() {
               Sign in to your admin workspace.
             </Typography.Text>
 
-            {(isSignedInNonAdmin || nonAdminAlert) && (
-              <Alert
-                type="error"
-                showIcon
-                message="Admin Access Required"
-                description={
-                  <Space
-                    direction="vertical"
-                    size={10}
-                    style={{ width: '100%' }}
-                  >
-                    <span>
-                      {user?.email ?? 'This account'} does not have admin
-                      access.
-                    </span>
-                    <Button
-                      size="small"
-                      danger
-                      icon={<LogoutOutlined />}
-                      onClick={handleSwitchAccount}
-                    >
-                      Switch Account
-                    </Button>
-                  </Space>
-                }
-                style={{ marginBottom: 18, borderRadius: 11 }}
-              />
-            )}
-
-            {error && !nonAdminAlert && (
-              <Alert
-                type="error"
-                message={error.title}
-                description={error.description}
-                showIcon
-                closable
-                onClose={() => setError(null)}
-                style={{ marginBottom: 18, borderRadius: 11 }}
-              />
-            )}
-
             <Form
               form={form}
               layout="vertical"
               onFinish={onFinish}
+              onFinishFailed={onFinishFailed}
               onValuesChange={() => {
-                if (error) setError(null)
+                notification.destroy(LOGIN_TOAST_KEY)
               }}
               size="large"
             >
@@ -619,8 +717,24 @@ export function LoginPage() {
                 }
                 name="email"
                 rules={[
-                  { required: true, message: 'Enter your email address' },
-                  { type: 'email', message: 'Enter a valid email address' },
+                  {
+                    validator: (_, value: string | undefined) => {
+                      const trimmed = (value ?? '').trim()
+                      if (!trimmed) {
+                        return Promise.reject(
+                          new Error('Enter your email address'),
+                        )
+                      }
+                      if (!STRICT_EMAIL_REGEX.test(trimmed)) {
+                        return Promise.reject(
+                          new Error(
+                            'Enter a valid email address (e.g. admin@surplify.com)',
+                          ),
+                        )
+                      }
+                      return Promise.resolve()
+                    },
+                  },
                 ]}
                 style={{ marginBottom: 16 }}
                 className="field-input"
@@ -654,8 +768,25 @@ export function LoginPage() {
                 }
                 name="password"
                 rules={[
-                  { required: true, message: 'Enter your password' },
-                  { min: 6, message: 'At least 6 characters required' },
+                  {
+                    validator: (_, value: string | undefined) => {
+                      const raw = value ?? ''
+                      if (!raw) {
+                        return Promise.reject(new Error('Enter your password'))
+                      }
+                      if (raw.trim().length === 0) {
+                        return Promise.reject(
+                          new Error('Password cannot be only spaces'),
+                        )
+                      }
+                      if (raw.length < 6) {
+                        return Promise.reject(
+                          new Error('Password must be at least 6 characters'),
+                        )
+                      }
+                      return Promise.resolve()
+                    },
+                  },
                 ]}
                 style={{ marginBottom: 12 }}
                 className="field-input"
@@ -694,6 +825,20 @@ export function LoginPage() {
               >
                 Sign In
               </Button>
+
+              {isSignedInNonAdmin && (
+                <div style={{ marginTop: 12, textAlign: 'center' }}>
+                  <Button
+                    type="link"
+                    danger
+                    size="small"
+                    icon={<LogoutOutlined />}
+                    onClick={() => void handleSwitchAccount()}
+                  >
+                    Sign out {user?.email ?? 'current account'}
+                  </Button>
+                </div>
+              )}
             </Form>
           </div>
 

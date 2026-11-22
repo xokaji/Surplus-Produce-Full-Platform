@@ -1,4 +1,4 @@
-import { ConfigProvider, theme as antdTheme } from 'antd'
+import { App as AntdApp, ConfigProvider, theme as antdTheme } from 'antd'
 import { AppRouter } from './app/router'
 import { useThemeMode } from './app/theme'
 
@@ -104,7 +104,15 @@ export function App() {
         },
       }}
     >
-      <AppRouter />
+      <AntdApp
+        notification={{
+          placement: 'bottomRight',
+          bottom: 24,
+          maxCount: 2,
+        }}
+      >
+        <AppRouter />
+      </AntdApp>
     </ConfigProvider>
   )
 }

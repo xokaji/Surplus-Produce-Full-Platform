@@ -816,12 +816,29 @@ class _OrdersTabState extends State<OrdersTab> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonal(
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                      child: const Text('Close'),
-                    ),
+                  child: Row(
+                    children: [
+                      if (order.items.isNotEmpty) ...[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _busyOrderId == order.id
+                                ? null
+                                : () {
+                                    Navigator.of(dialogContext).pop();
+                                    _reorder(order);
+                                  },
+                            child: const Text('Reorder'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
+                      Expanded(
+                        child: FilledButton.tonal(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          child: const Text('Close'),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -1000,6 +1017,274 @@ class _OrdersTabState extends State<OrdersTab> {
       _statusIconForOrder(order),
       color: _statusColorForOrder(order),
       size: 18,
+    );
+  }
+
+  Widget _buildCompactActionRow({
+    required MarketplaceOrder order,
+    required bool completed,
+    required bool isBusy,
+    required bool driverUnavailable,
+    required bool canConfirmDelivered,
+    required bool canShowPickupQr,
+    required bool canShowDeliveryQr,
+  }) {
+    final compactShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(11),
+    );
+    const compactPadding = EdgeInsets.symmetric(horizontal: 10, vertical: 8);
+    const compactLabelStyle = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w700,
+    );
+
+    Widget buildDetailsButton({String label = 'Order Details'}) {
+      return OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          padding: compactPadding,
+          shape: compactShape,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: () => _showOrderDetails(order),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: compactLabelStyle,
+        ),
+      );
+    }
+
+    Widget buildReorderButton() {
+      return FilledButton.tonal(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          padding: compactPadding,
+          shape: compactShape,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: isBusy ? null : () => _reorder(order),
+        child: Text(
+          isBusy ? 'Working...' : 'Reorder',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: compactLabelStyle,
+        ),
+      );
+    }
+
+    Widget buildCancelButton() {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 40),
+          padding: compactPadding,
+          shape: compactShape,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: const Color(0xFFB91C1C),
+          side: const BorderSide(color: Color(0xFFFCA5A5)),
+        ),
+        onPressed: isBusy ? null : () => _cancelOrder(order),
+        icon: const Icon(Icons.cancel_outlined, size: 15),
+        label: const Text(
+          'Cancel Order',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: compactLabelStyle,
+        ),
+      );
+    }
+
+    final rows = <Widget>[];
+
+    // 1. Driver-unavailable recovery actions on one aligned horizontal line
+    if (driverUnavailable) {
+      rows.add(
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: compactPadding,
+                  shape: compactShape,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: isBusy ? null : () => _retryDriverSearch(order),
+                icon: const Icon(Icons.radar_outlined, size: 15),
+                label: const Text(
+                  'Retry Driver',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactLabelStyle,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: compactPadding,
+                  shape: compactShape,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: isBusy ? null : () => _switchToPickup(order),
+                icon: const Icon(Icons.storefront_outlined, size: 15),
+                label: const Text(
+                  'Switch Pickup',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactLabelStyle,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 2. Primary action row aligned horizontally with Order Details
+    if (canShowPickupQr || canShowDeliveryQr) {
+      rows.add(
+        Row(
+          children: [
+            Expanded(
+              flex: 11,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: compactPadding,
+                  shape: compactShape,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  backgroundColor: const Color(0xFF1F7A4D),
+                ),
+                onPressed: () async {
+                  await OrderQrPassSheet.show(
+                    context,
+                    orderId: order.id,
+                    stage: canShowPickupQr
+                        ? OrderQrStage.pickupHandoff
+                        : OrderQrStage.buyerDelivery,
+                    orderCodeHint: _shortOrderCode(order.id),
+                  );
+                  if (mounted) {
+                    await _refresh(silent: true);
+                  }
+                },
+                icon: const Icon(Icons.qr_code_2_rounded, size: 16),
+                label: Text(
+                  canShowPickupQr ? 'Pickup QR Pass' : 'Delivery QR Pass',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactLabelStyle,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 9,
+              child: buildDetailsButton(),
+            ),
+          ],
+        ),
+      );
+    } else if (canConfirmDelivered) {
+      rows.add(
+        Row(
+          children: [
+            Expanded(
+              flex: 11,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: compactPadding,
+                  shape: compactShape,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: isBusy ? null : () => _confirmDeliveryReceived(order),
+                icon: const Icon(Icons.check_circle_outline, size: 16),
+                label: const Text(
+                  'Confirm Received',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactLabelStyle,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 9,
+              child: buildDetailsButton(),
+            ),
+          ],
+        ),
+      );
+    } else if (order.canCancel) {
+      rows.add(
+        Row(
+          children: [
+            Expanded(child: buildCancelButton()),
+            const SizedBox(width: 8),
+            Expanded(child: buildDetailsButton()),
+          ],
+        ),
+      );
+    } else if (completed && order.items.isNotEmpty) {
+      // Post-order compact 3-column horizontal row: Reorder | Details | Reviews
+      rows.add(
+        Row(
+          children: [
+            Expanded(child: buildReorderButton()),
+            const SizedBox(width: 6),
+            Expanded(child: buildDetailsButton(label: 'Details')),
+            const SizedBox(width: 6),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 8,
+                  ),
+                  shape: compactShape,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: isBusy ? null : () => _openWriteReviewSheet(order),
+                icon: const Icon(Icons.star_outline_rounded, size: 15),
+                label: const Text(
+                  'Reviews',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactLabelStyle,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      // Cancelled / rejected / other post-order compact horizontal row
+      rows.add(
+        Row(
+          children: [
+            Expanded(child: buildReorderButton()),
+            const SizedBox(width: 8),
+            Expanded(child: buildDetailsButton()),
+          ],
+        ),
+      );
+    }
+
+    if (rows.length == 1) return rows.first;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          rows[i],
+        ],
+      ],
     );
   }
 
@@ -1302,144 +1587,17 @@ class _OrdersTabState extends State<OrdersTab> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: AppSpacing.sm),
+                              const SizedBox(height: 10),
 
-                              // Primary workflow action buttons
-                              if (driverUnavailable) ...[
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: FilledButton.icon(
-                                        onPressed: isBusy
-                                            ? null
-                                            : () => _retryDriverSearch(order),
-                                        icon: const Icon(
-                                          Icons.radar_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const Text('Retry Driver'),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: isBusy
-                                            ? null
-                                            : () => _switchToPickup(order),
-                                        icon: const Icon(
-                                          Icons.storefront_outlined,
-                                          size: 16,
-                                        ),
-                                        label: const Text('Switch Pickup'),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-
-                              if (canShowPickupQr || canShowDeliveryQr) ...[
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: const Color(0xFF1F7A4D),
-                                    ),
-                                    onPressed: () async {
-                                      await OrderQrPassSheet.show(
-                                        context,
-                                        orderId: order.id,
-                                        stage: canShowPickupQr
-                                            ? OrderQrStage.pickupHandoff
-                                            : OrderQrStage.buyerDelivery,
-                                        orderCodeHint: _shortOrderCode(
-                                          order.id,
-                                        ),
-                                      );
-                                      if (mounted) {
-                                        await _refresh(silent: true);
-                                      }
-                                    },
-                                    icon: const Icon(
-                                      Icons.qr_code_2_rounded,
-                                      size: 19,
-                                    ),
-                                    label: Text(
-                                      canShowPickupQr
-                                          ? 'Show Pickup QR Pass'
-                                          : 'Show Delivery QR Pass',
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-
-                              if (canConfirmDelivered) ...[
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed: isBusy
-                                        ? null
-                                        : () => _confirmDeliveryReceived(order),
-                                    icon: const Icon(
-                                      Icons.check_circle_outline,
-                                      size: 18,
-                                    ),
-                                    label: const Text(
-                                      'Confirm Delivery Received',
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                              ],
-
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  if (order.canCancel)
-                                    OutlinedButton.icon(
-                                      style: OutlinedButton.styleFrom(
-                                        foregroundColor: const Color(
-                                          0xFFB91C1C,
-                                        ),
-                                        side: const BorderSide(
-                                          color: Color(0xFFFCA5A5),
-                                        ),
-                                      ),
-                                      onPressed: isBusy
-                                          ? null
-                                          : () => _cancelOrder(order),
-                                      icon: const Icon(
-                                        Icons.cancel_outlined,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Cancel Order'),
-                                    ),
-                                  if (completed && order.items.isNotEmpty)
-                                    FilledButton.tonalIcon(
-                                      onPressed: isBusy
-                                          ? null
-                                          : () => _openWriteReviewSheet(order),
-                                      icon: const Icon(
-                                        Icons.star_outline_rounded,
-                                        size: 16,
-                                      ),
-                                      label: const Text('Write Review'),
-                                    ),
-                                  FilledButton.tonal(
-                                    onPressed: isBusy
-                                        ? null
-                                        : () => _reorder(order),
-                                    child: Text(
-                                      isBusy ? 'Working...' : 'Reorder',
-                                    ),
-                                  ),
-                                  OutlinedButton(
-                                    onPressed: () => _showOrderDetails(order),
-                                    child: const Text('Details'),
-                                  ),
-                                ],
+                              // Compact horizontally aligned action row(s)
+                              _buildCompactActionRow(
+                                order: order,
+                                completed: completed,
+                                isBusy: isBusy,
+                                driverUnavailable: driverUnavailable,
+                                canConfirmDelivered: canConfirmDelivered,
+                                canShowPickupQr: canShowPickupQr,
+                                canShowDeliveryQr: canShowDeliveryQr,
                               ),
                             ],
                           ),

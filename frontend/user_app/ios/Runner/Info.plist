@@ -53,5 +53,12 @@
 	<string>We use your photo library so you can select product and store images.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>We may save captured photos to your library when you take product pictures.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>comgooglemaps</string>
+		<string>maps</string>
+		<string>https</string>
+		<string>tel</string>
+	</array>
 </dict>
 </plist>

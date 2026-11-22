@@ -505,6 +505,8 @@ class SellerOrdersTab extends StatelessWidget {
         return const Color(0xFF16A34A);
       case SellerOrderStatus.rejected:
         return const Color(0xFFDC2626);
+      case SellerOrderStatus.cancelled:
+        return const Color(0xFF64748B);
     }
   }
 
@@ -514,6 +516,7 @@ class SellerOrdersTab extends StatelessWidget {
       case SellerOrderStatus.pendingSellerConfirmation:
         return Icons.schedule_rounded;
       case SellerOrderStatus.rejected:
+      case SellerOrderStatus.cancelled:
         return Icons.cancel_outlined;
       case SellerOrderStatus.accepted:
       case SellerOrderStatus.sellerConfirmed:
@@ -613,6 +616,8 @@ class _OrderCard extends StatelessWidget {
         return const Color(0xFF16A34A);
       case SellerOrderStatus.rejected:
         return const Color(0xFFDC2626);
+      case SellerOrderStatus.cancelled:
+        return const Color(0xFF64748B);
     }
   }
 
@@ -622,6 +627,7 @@ class _OrderCard extends StatelessWidget {
       case SellerOrderStatus.pendingSellerConfirmation:
         return Icons.schedule_rounded;
       case SellerOrderStatus.rejected:
+      case SellerOrderStatus.cancelled:
         return Icons.cancel_outlined;
       case SellerOrderStatus.accepted:
       case SellerOrderStatus.sellerConfirmed:

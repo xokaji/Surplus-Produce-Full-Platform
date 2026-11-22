@@ -414,7 +414,8 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
-            if (order.Status != OrderStatus.PendingSellerConfirmation)
+            if (order.Status != OrderStatus.PendingSellerConfirmation &&
+                order.Status != OrderStatus.Pending)
                 throw new InvalidOperationException("Only pending seller confirmation orders can be accepted.");
 
             order.Status = OrderStatus.SellerConfirmed;
@@ -435,7 +436,8 @@ namespace SurplusPlatformApi.src.Application.Services
         {
             var (order, _) = await GetOrderForMyStoreAsync(orderId, firebaseUid);
 
-            if (order.Status != OrderStatus.PendingSellerConfirmation &&
+            if (order.Status != OrderStatus.Pending &&
+                order.Status != OrderStatus.PendingSellerConfirmation &&
                 order.Status != OrderStatus.SellerConfirmed)
                 throw new InvalidOperationException("Only pending or seller-confirmed orders can be rejected.");
 
@@ -602,6 +604,13 @@ namespace SurplusPlatformApi.src.Application.Services
 
             if (order.AssignedDriverId != null)
                 throw new InvalidOperationException("Order already has an assigned driver.");
+
+            if (order.PickupLat == 0 && order.PickupLng == 0 &&
+                GeoUtils.TryParseLatLng(order.SellerStore?.GoogleMapsPin, out var resolvedPickupLat, out var resolvedPickupLng))
+            {
+                order.PickupLat = resolvedPickupLat;
+                order.PickupLng = resolvedPickupLng;
+            }
 
             var now = DateTime.UtcNow;
             await _deliveryRequestRepository.ExpirePendingForOrderAsync(order.Id);
@@ -1068,8 +1077,23 @@ namespace SurplusPlatformApi.src.Application.Services
             return (order, store);
         }
 
+        public static (double PickupLat, double PickupLng) ResolvePickupCoordinates(Order order)
+        {
+            if (order.PickupLat != 0d || order.PickupLng != 0d)
+                return (order.PickupLat, order.PickupLng);
+
+            if (GeoUtils.TryParseLatLng(order.SellerStore?.GoogleMapsPin, out var parsedLat, out var parsedLng))
+                return (parsedLat, parsedLng);
+
+            return (0d, 0d);
+        }
+
         public static OrderResponseDto MapToDto(Order order)
         {
+            var (pickupLat, pickupLng) = ResolvePickupCoordinates(order);
+            var hasDriverCoords = order.AssignedDriver != null &&
+                (order.AssignedDriver.CurrentLatitude != 0d || order.AssignedDriver.CurrentLongitude != 0d);
+
             return new OrderResponseDto
             {
                 Id = order.Id,
@@ -1091,8 +1115,8 @@ namespace SurplusPlatformApi.src.Application.Services
                 DeliveryStreet = order.DeliveryStreet,
                 DeliveryCity = order.DeliveryCity,
                 DeliveryDistrict = order.DeliveryDistrict,
-                PickupLat = order.PickupLat,
-                PickupLng = order.PickupLng,
+                PickupLat = pickupLat,
+                PickupLng = pickupLng,
                 DeliveryLat = order.DeliveryLat,
                 DeliveryLng = order.DeliveryLng,
                 DeliveryDistanceKm = order.DeliveryDistanceKm,
@@ -1101,6 +1125,9 @@ namespace SurplusPlatformApi.src.Application.Services
                 AssignedDriverId = order.AssignedDriverId,
                 AssignedDriverName = order.AssignedDriver?.User?.Name,
                 AssignedDriverPhone = order.AssignedDriver?.User?.Phone,
+                AssignedDriverLat = hasDriverCoords ? order.AssignedDriver!.CurrentLatitude : null,
+                AssignedDriverLng = hasDriverCoords ? order.AssignedDriver!.CurrentLongitude : null,
+                AssignedDriverLocationUpdatedAt = hasDriverCoords ? order.AssignedDriver!.UpdatedAt : null,
                 DeliveryFee = order.DeliveryFee,
                 RequiresAdminReview = order.RequiresAdminReview,
                 AdminReviewReason = order.AdminReviewReason,

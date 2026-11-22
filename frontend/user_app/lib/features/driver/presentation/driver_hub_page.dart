@@ -4,12 +4,10 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:latlong2/latlong.dart';
 import '../../../core/services/auth_session_service.dart';
 import '../../../core/services/backend_image_upload_service.dart';
 import '../../../core/ui/app_spacing.dart';
@@ -17,7 +15,9 @@ import '../../../core/ui/dashboard_mode_switcher.dart';
 import '../../../core/ui/order_qr_widgets.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../application/driver_controller.dart';
+import '../data/driver_route_service.dart';
 import '../domain/driver_models.dart';
+import 'widgets/driver_active_trip_map.dart';
 
 class DriverHubPage extends ConsumerStatefulWidget {
   const DriverHubPage({super.key, this.initialTabIndex = 0});
@@ -39,7 +39,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   final _imageUploadService = BackendImageUploadService();
   Timer? _pollTimer;
   StreamSubscription<Position>? _positionStreamSub;
-  final MapController _driverMapController = MapController();
+  DateTime? _lastBackendLocationSyncAt;
 
   double? _currentLat;
   double? _currentLng;
@@ -51,7 +51,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   bool _uploadingNicBack = false;
   bool _isResubmittingMode = false;
   int _driverTabIndex = 0;
-  static const double _driverMapZoom = 15;
   static const List<DriverVehicleType> _vehicleTypeOptions =
       DriverVehicleType.values;
 
@@ -96,7 +95,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         Geolocator.getPositionStream(
           locationSettings: const LocationSettings(
             accuracy: LocationAccuracy.bestForNavigation,
-            distanceFilter: 5,
+            distanceFilter: 10,
           ),
         ).listen((position) {
           if (!mounted) return;
@@ -104,15 +103,54 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             _currentLat = position.latitude;
             _currentLng = position.longitude;
           });
-          double zoom = _driverMapZoom;
-          try {
-            zoom = _driverMapController.camera.zoom;
-          } catch (_) {}
-          _driverMapController.move(
-            LatLng(position.latitude, position.longitude),
-            zoom,
-          );
+
+          // Silently sync live GPS to backend at most once every 20 seconds so
+          // active-delivery distance/ETA and buyer tracking remain fresh.
+          final now = DateTime.now();
+          final shouldSync = _lastBackendLocationSyncAt == null ||
+              now.difference(_lastBackendLocationSyncAt!) >=
+                  const Duration(seconds: 20);
+          if (shouldSync) {
+            _lastBackendLocationSyncAt = now;
+            unawaited(
+              ref
+                  .read(driverControllerProvider.notifier)
+                  .syncLiveLocationSilently(
+                    latitude: position.latitude,
+                    longitude: position.longitude,
+                  ),
+            );
+          }
         });
+  }
+
+  Future<void> _openFullScreenTripMap() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => DriverFullScreenTripMapPage(
+          liveLat: _currentLat,
+          liveLng: _currentLng,
+          onRefreshGps: _refreshLocation,
+          onConfirmStatusChange: _setOrderStatus,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _launchNavigationForOrder(DriverOrder order) async {
+    if (!order.hasActiveTargetCoords) {
+      _showSnack('Coordinates are not available for this location.');
+      return;
+    }
+    final ok = await DriverRouteService.openExternalNavigation(
+      lat: order.activeTargetLat,
+      lng: order.activeTargetLng,
+      label: order.activeTargetName,
+    );
+    if (!ok && mounted) {
+      _showSnack('Could not open Google Maps on this device.');
+    }
   }
 
   Future<void> _captureCurrentLocation() async {
@@ -146,21 +184,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     }
 
     return true;
-  }
-
-  /// Computes the optimal map zoom level so the delivery radius circle
-  /// fits fully within the 220 px tall map container.
-  double _computeMapZoom(double radiusKm, double lat) {
-    const double mapHeightPx = 220.0;
-    const double metersPerPixelAtZoom0 = 156543.03392;
-    final double radiusMeters = radiusKm * 1000;
-    // Show the full diameter with 20 % padding on each side.
-    final double visibleDiameterMeters = radiusMeters * 2 / 0.75;
-    final double metersPerPixel = visibleDiameterMeters / mapHeightPx;
-    final double zoom =
-        log(metersPerPixelAtZoom0 * cos(lat * pi / 180) / metersPerPixel) /
-        log(2);
-    return zoom.clamp(10.0, 17.0);
   }
 
   void _openResubmitForm(DriverProfile profile) {
@@ -388,7 +411,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       await ref
           .read(driverControllerProvider.notifier)
           .updateOrderStatus(orderId: orderId, statusValue: status);
-      _showSnack('Order status updated to $label.');
+      if (status == DriverDeliveryStatus.pickedUp) {
+        _showSnack('Order picked up — map switched to Buyer Drop-off!');
+      } else if (status == DriverDeliveryStatus.delivered) {
+        _showSnack('Delivery completed successfully!');
+      } else {
+        _showSnack('Order status updated to $label.');
+      }
     } catch (e) {
       _showSnack(_errorMessage(e));
     }
@@ -419,7 +448,10 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
       await ref
           .read(driverControllerProvider.notifier)
           .acceptRequest(requestId);
-      _showSnack('Delivery request accepted.');
+      if (mounted && _driverTabIndex != 0) {
+        setState(() => _driverTabIndex = 0);
+      }
+      _showSnack('Delivery accepted — follow the live map to Seller Pickup.');
     } catch (e) {
       _showSnack(_errorMessage(e));
     }
@@ -957,8 +989,16 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
         _buildDriverIdentityBar(profile),
         const SizedBox(height: AppSpacing.md),
 
-        // 2. LIVE COVERAGE & ROUTE MAP
-        _buildLiveCoverageMap(profile),
+        // 2. LIVE COVERAGE & ACTIVE TRIP ROUTE MAP (Seller Pickup -> Buyer Drop-off)
+        DriverActiveTripMap(
+          profile: profile,
+          activeOrder: data.activeOrder,
+          driverLat: _currentLat,
+          driverLng: _currentLng,
+          onRefreshGps: _refreshLocation,
+          onExpandFullScreen: _openFullScreenTripMap,
+          onNavigationFailed: _showSnack,
+        ),
         const SizedBox(height: AppSpacing.md),
 
         // 3. SHIFT GLANCE STRIP
@@ -1145,228 +1185,6 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
     );
   }
 
-  Widget _buildLiveCoverageMap(DriverProfile profile) {
-    final lat = _currentLat ?? profile.currentLatitude;
-    final lng = _currentLng ?? profile.currentLongitude;
-    final center = LatLng(lat, lng);
-    final radiusMeters = profile.maxDeliveryRadiusKm * 1000;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x0A000000),
-            blurRadius: 10,
-            offset: Offset(0, 3),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
-        child: SizedBox(
-          height: 240,
-          child: Stack(
-            children: [
-              FlutterMap(
-                mapController: _driverMapController,
-                options: MapOptions(
-                  initialCenter: center,
-                  initialZoom: _computeMapZoom(
-                    profile.maxDeliveryRadiusKm,
-                    lat,
-                  ),
-                ),
-                children: [
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.surplify.surplify',
-                  ),
-                  CircleLayer(
-                    circles: [
-                      CircleMarker(
-                        point: center,
-                        radius: radiusMeters,
-                        useRadiusInMeter: true,
-                        color: const Color(0xFF1F7A4D).withValues(alpha: 0.14),
-                        borderColor: const Color(0xFF1F7A4D),
-                        borderStrokeWidth: 2,
-                      ),
-                    ],
-                  ),
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        point: center,
-                        width: 44,
-                        height: 44,
-                        child: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF0284C7),
-                            shape: BoxShape.circle,
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(0xFF0284C7).withValues(alpha: 0.35),
-                                blurRadius: 10,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.navigation_rounded,
-                            color: Colors.white,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              Positioned(
-                top: 12,
-                left: 12,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.95),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x1A000000),
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: profile.isAvailable
-                              ? const Color(0xFF16A34A)
-                              : const Color(0xFF94A3B8),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        profile.isAvailable ? 'Online • Ready' : 'Offline • Standby',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: profile.isAvailable
-                              ? const Color(0xFF166534)
-                              : const Color(0xFF475569),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 12,
-                right: 12,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.95),
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x1A000000),
-                        blurRadius: 8,
-                        offset: Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.radar_rounded,
-                        size: 14,
-                        color: Color(0xFF1E5E3A),
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${profile.maxDeliveryRadiusKm.toStringAsFixed(1)} km Radius',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF1E5E3A),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 12,
-                left: 12,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0F172A).withValues(alpha: 0.88),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.gps_fixed_rounded,
-                        size: 12,
-                        color: Color(0xFF38BDF8),
-                      ),
-                      SizedBox(width: 5),
-                      Text(
-                        'GPS Active • High Accuracy',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 12,
-                right: 12,
-                child: Material(
-                  color: Colors.white,
-                  shape: const CircleBorder(),
-                  elevation: 4,
-                  shadowColor: const Color(0x33000000),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: _refreshLocation,
-                    child: const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: Icon(
-                        Icons.my_location_rounded,
-                        size: 20,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildShiftGlanceStrip({
     required int completedCount,
     required int activeCount,
@@ -1465,25 +1283,28 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   }
 
   Widget _buildActiveDeliveryCard(DriverOrder order) {
-    final destination = [
-      order.deliveryStreet,
-      order.deliveryCity,
-      order.deliveryDistrict,
-    ].where((e) => (e ?? '').trim().isNotEmpty).join(', ');
-
     final isAssigned = order.deliveryStatus == DriverDeliveryStatus.assigned;
+    final phaseColor = isAssigned
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFEA580C);
+    final phaseSoft = isAssigned
+        ? const Color(0xFFDCFCE7)
+        : const Color(0xFFFFEDD5);
+    final phaseDark = isAssigned
+        ? const Color(0xFF166534)
+        : const Color(0xFF9A3412);
 
     return Container(
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFF86EFAC)),
-        boxShadow: const [
+        border: Border.all(color: phaseColor.withValues(alpha: 0.45)),
+        boxShadow: [
           BoxShadow(
-            color: Color(0x1016A34A),
+            color: phaseColor.withValues(alpha: 0.08),
             blurRadius: 10,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -1495,141 +1316,193 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: isAssigned
-                      ? const Color(0xFF0284C7)
-                      : const Color(0xFF16A34A),
+                  color: phaseColor,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
-                  Icons.local_shipping_outlined,
+                child: Icon(
+                  isAssigned
+                      ? Icons.storefront_rounded
+                      : Icons.local_shipping_rounded,
                   color: Colors.white,
                   size: 18,
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              const Expanded(
-                child: Text(
-                  'Active Delivery in Progress',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    color: Color(0xFF0F172A),
-                  ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Active Delivery • ${_shortOrderCode(order.id)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        color: Color(0xFF0F172A),
+                      ),
+                    ),
+                    Text(
+                      'LKR ${order.totalAmount.toStringAsFixed(0)} (${order.paymentMethod == 'CashOnDelivery' ? 'COD' : 'Paid'})',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF64748B),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: isAssigned
-                      ? const Color(0xFFE0F2FE)
-                      : const Color(0xFFDCFCE7),
+                  color: phaseSoft,
                   borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
-                  isAssigned ? 'Pickup Stage' : 'Delivery Stage',
+                  isAssigned ? 'Step 1 • Pickup' : 'Step 2 • Drop-off',
                   style: TextStyle(
-                    color: isAssigned
-                        ? const Color(0xFF0369A1)
-                        : const Color(0xFF166534),
-                    fontWeight: FontWeight.w700,
+                    color: phaseDark,
+                    fontWeight: FontWeight.w800,
                     fontSize: 11,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+          // Seller Pickup Stop
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8FAFC),
+              color: isAssigned
+                  ? const Color(0xFFF0FDF4)
+                  : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE2E8F0)),
+              border: Border.all(
+                color: isAssigned
+                    ? const Color(0xFF86EFAC)
+                    : const Color(0xFFE2E8F0),
+              ),
             ),
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.storefront_rounded,
-                      size: 18,
-                      color: Color(0xFF0284C7),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                Icon(
+                  isAssigned
+                      ? Icons.storefront_rounded
+                      : Icons.check_circle_rounded,
+                  size: 18,
+                  color: const Color(0xFF16A34A),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
-                          const Text(
-                            'STORE PICKUP',
+                          Text(
+                            isAssigned
+                                ? 'STEP 1 • SELLER PICKUP (ACTIVE)'
+                                : 'STEP 1 • PICKED UP FROM SELLER',
                             style: TextStyle(
                               fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF64748B),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            order.sellerStoreName.isNotEmpty
-                                ? order.sellerStoreName
-                                : 'Partner Store',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                              color: Color(0xFF0F172A),
+                              fontWeight: FontWeight.w800,
+                              color: isAssigned
+                                  ? const Color(0xFF15803D)
+                                  : const Color(0xFF64748B),
+                              letterSpacing: 0.4,
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  ],
-                ),
-                Container(
-                  margin: const EdgeInsets.only(left: 8),
-                  height: 14,
-                  width: 2,
-                  color: const Color(0xFFCBD5E1),
-                ),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      Icons.location_on_rounded,
-                      size: 18,
-                      color: Color(0xFF16A34A),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'DELIVERY DESTINATION',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF64748B),
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            destination.isNotEmpty
-                                ? destination
-                                : 'Customer Address',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13,
-                              color: Color(0xFF334155),
-                            ),
-                          ),
-                        ],
+                      const SizedBox(height: 2),
+                      Text(
+                        order.sellerStoreName.isNotEmpty
+                            ? order.sellerStoreName
+                            : 'Partner Store',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 2),
+                      Text(
+                        order.formattedSellerAddress,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          // Buyer Drop-off Stop
+          Container(
+            padding: const EdgeInsets.all(11),
+            decoration: BoxDecoration(
+              color: !isAssigned
+                  ? const Color(0xFFFFF7ED)
+                  : const Color(0xFFF8FAFC),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: !isAssigned
+                    ? const Color(0xFFFDBA74)
+                    : const Color(0xFFE2E8F0),
+              ),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.home_rounded,
+                  size: 18,
+                  color: !isAssigned
+                      ? const Color(0xFFEA580C)
+                      : const Color(0xFF94A3B8),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        !isAssigned
+                            ? 'STEP 2 • BUYER DROP-OFF (ACTIVE)'
+                            : 'STEP 2 • NEXT: BUYER DROP-OFF',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          color: !isAssigned
+                              ? const Color(0xFFC2410C)
+                              : const Color(0xFF64748B),
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      if ((order.buyerName ?? '').trim().isNotEmpty)
+                        Text(
+                          order.buyerName!.trim(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13.5,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                      Text(
+                        order.formattedDeliveryAddress,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                          color: Color(0xFF475569),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -1639,7 +1512,7 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             width: double.infinity,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF1F7A4D),
+                backgroundColor: phaseColor,
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -1668,6 +1541,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                   await ref
                       .read(driverControllerProvider.notifier)
                       .refreshOrders();
+                  if (isAssigned) {
+                    _showSnack(
+                      'Order picked up — live map switched to Buyer Drop-off!',
+                    );
+                  } else {
+                    _showSnack('Delivery verified & completed!');
+                  }
                 }
               },
             ),
@@ -1677,14 +1557,8 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
             width: double.infinity,
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
-                foregroundColor: isAssigned
-                    ? const Color(0xFF0284C7)
-                    : const Color(0xFF16A34A),
-                side: BorderSide(
-                  color: isAssigned
-                      ? const Color(0xFF7DD3FC)
-                      : const Color(0xFF86EFAC),
-                ),
+                foregroundColor: phaseColor,
+                side: BorderSide(color: phaseColor.withValues(alpha: 0.45)),
                 padding: const EdgeInsets.symmetric(vertical: 11),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -2392,20 +2266,64 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                     child: Wrap(
                                       spacing: 6,
                                       runSpacing: 6,
-                                      children: const [
-                                        _ItemPill(label: 'Item x1'),
-                                      ],
+                                      children: order.items.isEmpty
+                                          ? const [_ItemPill(label: 'Produce order')]
+                                          : order.items
+                                                .map(
+                                                  (item) => _ItemPill(
+                                                    label:
+                                                        '${item.title.isNotEmpty ? item.title : "Item"} x${item.quantityLabel}',
+                                                  ),
+                                                )
+                                                .toList(),
                                     ),
                                   ),
                                 ],
                               ),
                               const SizedBox(height: AppSpacing.sm),
                               if (canPickUp || canDeliver) ...[
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: canPickUp
+                                              ? const Color(0xFF16A34A)
+                                              : const Color(0xFFEA580C),
+                                        ),
+                                        onPressed: order.hasActiveTargetCoords
+                                            ? () => _launchNavigationForOrder(
+                                                  order,
+                                                )
+                                            : null,
+                                        icon: const Icon(
+                                          Icons.directions_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          canPickUp
+                                              ? 'Navigate Seller'
+                                              : 'Navigate Buyer',
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    OutlinedButton.icon(
+                                      onPressed: _openFullScreenTripMap,
+                                      icon: const Icon(
+                                        Icons.map_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text('Live Map'),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
                                 SizedBox(
                                   width: double.infinity,
                                   child: FilledButton.icon(
                                     style: FilledButton.styleFrom(
-                                      backgroundColor: const Color(0xFF1F7A4D),
+                                      backgroundColor: const Color(0xFF0F172A),
                                     ),
                                     onPressed: () async {
                                       final ok = await OrderQrScannerSheet.show(
@@ -2424,6 +2342,15 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                                               driverControllerProvider.notifier,
                                             )
                                             .refreshOrders();
+                                        if (canPickUp) {
+                                          _showSnack(
+                                            'Order picked up — live map switched to Buyer Drop-off!',
+                                          );
+                                        } else {
+                                          _showSnack(
+                                            'Delivery verified & completed!',
+                                          );
+                                        }
                                       }
                                     },
                                     icon: const Icon(
@@ -2901,28 +2828,54 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       children: [
                         _DetailRow(
                           icon: Icons.storefront_outlined,
-                          label: 'Store',
+                          label: 'Seller Store',
                           value: order.sellerStoreName,
                         ),
                         _DetailRow(
+                          icon: Icons.location_city_outlined,
+                          label: 'Pickup Address',
+                          value: order.formattedSellerAddress,
+                        ),
+                        if ((order.sellerPhone ?? '').trim().isNotEmpty)
+                          _DetailRow(
+                            icon: Icons.call_outlined,
+                            label: 'Seller Phone',
+                            value: order.sellerPhone!.trim(),
+                          ),
+                        if ((order.buyerName ?? '').trim().isNotEmpty)
+                          _DetailRow(
+                            icon: Icons.person_outline,
+                            label: 'Buyer',
+                            value: order.buyerName!.trim(),
+                          ),
+                        _DetailRow(
                           icon: Icons.phone_outlined,
-                          label: 'Phone',
-                          value:
-                              (order.contactPhone == null ||
-                                  order.contactPhone!.trim().isEmpty)
-                              ? '-'
-                              : order.contactPhone!,
+                          label: 'Buyer Phone',
+                          value: order.buyerDisplayPhone ?? '-',
                         ),
                         _DetailRow(
                           icon: Icons.location_on_outlined,
-                          label: 'Address',
+                          label: 'Drop-off Address',
                           value: address.isEmpty ? '-' : address,
                         ),
                         _DetailRow(
                           icon: Icons.shopping_cart_outlined,
                           label: 'Items',
-                          value: '1',
+                          value: order.items.isEmpty
+                              ? 'Produce order'
+                              : order.items
+                                    .map(
+                                      (i) =>
+                                          '${i.title.isNotEmpty ? i.title : "Item"} x${i.quantityLabel}',
+                                    )
+                                    .join(', '),
                         ),
+                        if (order.deliveryFee > 0)
+                          _DetailRow(
+                            icon: Icons.local_shipping_outlined,
+                            label: 'Delivery Fee',
+                            value: 'LKR ${order.deliveryFee.toStringAsFixed(0)}',
+                          ),
                         const SizedBox(height: 12),
                         Container(
                           width: double.infinity,
@@ -2981,15 +2934,18 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   Color _statusColor(DriverDeliveryStatus status) {
     switch (status) {
       case DriverDeliveryStatus.assigned:
-        return const Color(0xFF0EA5E9);
+        return const Color(0xFF16A34A);
       case DriverDeliveryStatus.pickedUp:
         return const Color(0xFFEA580C);
       case DriverDeliveryStatus.delivered:
-        return const Color(0xFF16A34A);
+        return const Color(0xFF15803D);
       case DriverDeliveryStatus.cancelled:
         return const Color(0xFFDC2626);
       case DriverDeliveryStatus.pendingAssignment:
+      case DriverDeliveryStatus.searchingDriver:
         return const Color(0xFFF59E0B);
+      case DriverDeliveryStatus.driverNotAvailable:
+        return const Color(0xFF64748B);
       case DriverDeliveryStatus.none:
         return const Color(0xFF475569);
     }
@@ -2998,13 +2954,16 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
   IconData _statusIconForDriver(DriverDeliveryStatus status) {
     switch (status) {
       case DriverDeliveryStatus.assigned:
+        return Icons.storefront_rounded;
       case DriverDeliveryStatus.pendingAssignment:
+      case DriverDeliveryStatus.searchingDriver:
         return Icons.schedule_rounded;
       case DriverDeliveryStatus.pickedUp:
         return Icons.local_shipping_outlined;
       case DriverDeliveryStatus.delivered:
         return Icons.verified_rounded;
       case DriverDeliveryStatus.cancelled:
+      case DriverDeliveryStatus.driverNotAvailable:
         return Icons.cancel_outlined;
       case DriverDeliveryStatus.none:
         return Icons.help_outline;

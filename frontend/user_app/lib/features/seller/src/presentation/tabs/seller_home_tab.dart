@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../../../../core/ui/app_spacing.dart';
-import '../../../../seller/data/seller_repository.dart';
 import '../../application/seller_dashboard_store.dart';
 import '../../domain/seller_models.dart';
 
@@ -18,25 +17,6 @@ class SellerHomeTab extends StatefulWidget {
 }
 
 class _SellerHomeTabState extends State<SellerHomeTab> {
-  final _sellerRepository = SellerRepository();
-  String _storeName = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _loadStoreProfile();
-  }
-
-  Future<void> _loadStoreProfile() async {
-    try {
-      final store = await _sellerRepository.getMyStore();
-      if (!mounted) return;
-      final name =
-          (store['storeName'] ?? store['name'] ?? '').toString().trim();
-      setState(() => _storeName = name);
-    } catch (_) {}
-  }
-
   String _shortOrderCode(String id) {
     final clean = id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
     final tail =
@@ -188,7 +168,7 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFFDC2626),
                   ),
-                  onPressed: () {
+                  onPressed: () async {
                     final customText = textController.text.trim();
                     final reason = isOther
                         ? (customText.isNotEmpty
@@ -196,11 +176,21 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
                             : 'Order rejected by seller')
                         : (customText.isNotEmpty ? customText : selectedReason);
                     Navigator.of(dialogCtx).pop();
-                    widget.store.updateOrderStatus(
+                    final ok = await widget.store.updateOrderStatus(
                       order.id,
                       SellerOrderStatus.rejected,
                       reason: reason,
                     );
+                    if (ok && mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'Order ${_shortOrderCode(order.id)} declined',
+                          ),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    }
                   },
                   child: const Text('Confirm Rejection'),
                 ),
@@ -236,7 +226,7 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
                     o.status != SellerOrderStatus.pending &&
                     o.status != SellerOrderStatus.pendingSellerConfirmation,
               )
-              .take(3)
+              .take(2)
               .toList();
 
           final spoilageSuggestions = store.mlSuggestions
@@ -271,10 +261,7 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
               );
 
           return RefreshIndicator(
-            onRefresh: () async {
-              await store.load();
-              await _loadStoreProfile();
-            },
+            onRefresh: store.load,
             child: ListView(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               children: [
@@ -305,14 +292,24 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
                             ),
                           ),
                         ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          icon: const Icon(
+                            Icons.close,
+                            size: 16,
+                            color: Color(0xFF991B1B),
+                          ),
+                          onPressed: store.clearError,
+                        ),
                       ],
                     ),
                   ),
                 ],
 
-                // 1. Merchant Header & Store Status
+                // 1. Date & Store Status Header
                 _SellerHeader(
-                  storeName: _storeName,
                   statusLabel: stats.storeStatusLabel,
                 ),
                 const SizedBox(height: 12),
@@ -363,11 +360,9 @@ class _SellerHomeTabState extends State<SellerHomeTab> {
 
 class _SellerHeader extends StatelessWidget {
   const _SellerHeader({
-    required this.storeName,
     required this.statusLabel,
   });
 
-  final String storeName;
   final String statusLabel;
 
   String _formattedDate() {
@@ -405,30 +400,13 @@ class _SellerHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                storeName.isNotEmpty ? storeName : 'My Farm Store',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.inter(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                  color: const Color(0xFF0F172A),
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                _formattedDate(),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
+          child: Text(
+            _formattedDate(),
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: Color(0xFF475569),
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
         Container(
@@ -774,7 +752,7 @@ class _UrgentIncomingOrdersCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          ...orders.take(3).map((order) {
+          ...orders.take(2).map((order) {
             final isUpdating = store.isUpdatingOrder(order.id);
             final itemsDesc = order.items.isEmpty
                 ? '${order.itemCount} item(s)'
@@ -850,10 +828,24 @@ class _UrgentIncomingOrdersCard extends StatelessWidget {
                           ),
                           onPressed: isUpdating
                               ? null
-                              : () => store.updateOrderStatus(
+                              : () async {
+                                  final messenger =
+                                      ScaffoldMessenger.of(context);
+                                  final ok = await store.updateOrderStatus(
                                     order.id,
                                     SellerOrderStatus.sellerConfirmed,
-                                  ),
+                                  );
+                                  if (ok) {
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Order ${_shortOrderCode(order.id)} confirmed',
+                                        ),
+                                        behavior: SnackBarBehavior.floating,
+                                      ),
+                                    );
+                                  }
+                                },
                           icon: isUpdating
                               ? const SizedBox(
                                   width: 14,
@@ -904,6 +896,18 @@ class _UrgentIncomingOrdersCard extends StatelessWidget {
               ),
             );
           }),
+          if (orders.length > 2)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                '+${orders.length - 2} more pending in Orders tab',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF92400E),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -1323,6 +1327,10 @@ class _RecentActivitySection extends StatelessWidget {
         bg = const Color(0xFFFEE2E2);
         fg = const Color(0xFFB91C1C);
         break;
+      case SellerOrderStatus.cancelled:
+        bg = const Color(0xFFF1F5F9);
+        fg = const Color(0xFF475569);
+        break;
       case SellerOrderStatus.pending:
       case SellerOrderStatus.pendingSellerConfirmation:
         bg = const Color(0xFFFFFBEB);
@@ -1348,7 +1356,7 @@ class _RecentActivitySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final topOrders = orders.take(3).toList();
+    final topOrders = orders.take(2).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

@@ -60,7 +60,8 @@ enum SellerOrderStatus {
   readyForPickup('Ready for pickup'),
   pickedUp('Picked up'),
   pendingSellerConfirmation('Pending seller confirmation'),
-  sellerConfirmed('Seller confirmed');
+  sellerConfirmed('Seller confirmed'),
+  cancelled('Cancelled');
 
   const SellerOrderStatus(this.label);
   final String label;

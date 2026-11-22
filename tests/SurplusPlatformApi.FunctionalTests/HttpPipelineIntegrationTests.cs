@@ -1068,5 +1068,199 @@ namespace SurplusPlatformApi.FunctionalTests
             Assert.Equal(1, kandyPriority.DeliveryProblemCount);
             Assert.NotEqual("Normal", kandyPriority.Priority);
         }
+
+        // FT-047: Driver delivery navigation lifecycle resolves Seller pickup -> switches to Buyer drop-off after pickup -> Standby after delivery
+        [Fact]
+        public async Task FT_047_DriverActiveDeliveryLifecycle_SwitchesTargetFromSellerPickupToBuyerDropoff()
+        {
+            var buyerUser = BuildUser("uid-nav-buyer-47", "Kasun Buyer", "nav.buyer47@surplify.lk");
+            buyerUser.Phone = "+94771112233";
+            var sellerUser = BuildUser("uid-nav-seller-47", "Nimali Seller", "nav.seller47@surplify.lk");
+            var driverUser = BuildUser("uid-nav-driver-47", "Saman Driver", "nav.driver47@surplify.lk");
+
+            var store = BuildApprovedStore(sellerUser.Id, "Lotus Organic Farm", "BR-NAV-47");
+            store.StreetAddress = "42 Galle Road";
+            store.City = "Colombo 03";
+            store.PhoneNumber = "+94779998877";
+            store.GoogleMapsPin = "6.9271, 79.8612";
+
+            var driverProfile = new DriverProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = driverUser.Id,
+                NicFrontImageUrl = "/uploads/driver/nic_front/uid-nav-driver-47/front.webp",
+                NicBackImageUrl = "/uploads/driver/nic_back/uid-nav-driver-47/back.webp",
+                VehicleType = VehicleType.Bike,
+                VehicleYear = 2022,
+                VehicleImageUrl = "/uploads/driver/vehicle/uid-nav-driver-47/veh.webp",
+                LicenseNumber = "B4747474",
+                VehicleRegistrationNumber = "WP-NAV-4747",
+                IsApproved = true,
+                Status = DriverApprovalStatus.Approved,
+                IsAvailable = true,
+                CurrentLatitude = 6.9310,
+                CurrentLongitude = 79.8550,
+                MaxDeliveryRadiusKm = 5.0,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            // Intentionally leave PickupLat/PickupLng at 0 to verify SellerStore.GoogleMapsPin fallback resolution & backfill
+            var deliveryOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                BuyerUserId = buyerUser.Id,
+                SellerStoreId = store.Id,
+                FulfillmentType = OrderFulfillmentType.Delivery,
+                PaymentMethod = PaymentMethod.CashOnDelivery,
+                Status = OrderStatus.SellerConfirmed,
+                DeliveryStatus = DeliveryStatus.SearchingDriver,
+                ContactPhone = "+94771112233",
+                DeliveryStreet = "18 Horton Place",
+                DeliveryCity = "Colombo 07",
+                DeliveryDistrict = "Colombo",
+                PickupLat = 0d,
+                PickupLng = 0d,
+                DeliveryLat = 6.9147,
+                DeliveryLng = 79.8778,
+                DeliveryDistanceKm = 2.3,
+                DeliveryFee = 180m,
+                TotalAmount = 1480m,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var pendingRequest = new DeliveryRequest
+            {
+                Id = Guid.NewGuid(),
+                OrderId = deliveryOrder.Id,
+                DriverId = driverProfile.Id,
+                Status = DeliveryRequestStatus.Pending,
+                CreatedAt = DateTime.UtcNow,
+                ExpiresAt = DateTime.UtcNow.AddMinutes(5)
+            };
+
+            using (var db = new AppDbContext(_dbFixture.DbOptions))
+            {
+                db.Users.AddRange(buyerUser, sellerUser, driverUser);
+                db.SellerStores.Add(store);
+                db.DriverProfiles.Add(driverProfile);
+                db.Orders.Add(deliveryOrder);
+                db.DeliveryRequests.Add(pendingRequest);
+                await db.SaveChangesAsync();
+            }
+
+            using var buyerClient = CreateAuthenticatedClient(TokenFor(buyerUser));
+            using var sellerClient = CreateAuthenticatedClient(TokenFor(sellerUser));
+            using var driverClient = CreateAuthenticatedClient(TokenFor(driverUser));
+
+            // 1. Before accept: standby mode and pending request resolves fallback seller coordinates
+            var standby = await driverClient.GetFromJsonAsync<DriverActiveDeliveryResponseDto>(
+                "/api/driver/active-delivery", JsonOptions);
+            Assert.NotNull(standby);
+            Assert.False(standby!.HasActiveDelivery);
+            Assert.Equal("Standby", standby.Phase);
+
+            var pendingList = await driverClient.GetFromJsonAsync<List<DeliveryRequestResponseDto>>(
+                "/api/driver/requests/pending", JsonOptions);
+            Assert.NotNull(pendingList);
+            var reqDto = Assert.Single(pendingList!);
+            Assert.Equal(6.9271, reqDto.PickupLat, 4);
+            Assert.Equal(79.8612, reqDto.PickupLng, 4);
+            Assert.Equal(6.9147, reqDto.DeliveryLat, 4);
+            Assert.Equal(79.8778, reqDto.DeliveryLng, 4);
+            Assert.Equal("Kasun Buyer", reqDto.BuyerName);
+
+            // 2. Driver accepts request -> Assigned phase returns complete Seller + Buyer + Driver coordinates
+            var acceptRes = await driverClient.PutAsync($"/api/driver/requests/{pendingRequest.Id}/accept", null);
+            Assert.Equal(HttpStatusCode.OK, acceptRes.StatusCode);
+            var acceptedOrder = await acceptRes.Content.ReadFromJsonAsync<OrderResponseDto>(JsonOptions);
+            Assert.NotNull(acceptedOrder);
+            Assert.Equal(DeliveryStatus.Assigned, acceptedOrder!.DeliveryStatus);
+            Assert.Equal("Lotus Organic Farm", acceptedOrder.SellerStoreName);
+            Assert.Equal("Kasun Buyer", acceptedOrder.BuyerName);
+            Assert.Equal(6.9271, acceptedOrder.PickupLat, 4);
+            Assert.Equal(79.8612, acceptedOrder.PickupLng, 4);
+            Assert.Equal(6.9147, acceptedOrder.DeliveryLat, 4);
+            Assert.Equal(79.8778, acceptedOrder.DeliveryLng, 4);
+            Assert.Equal(6.9310, acceptedOrder.AssignedDriverLat!.Value, 4);
+            Assert.Equal(79.8550, acceptedOrder.AssignedDriverLng!.Value, 4);
+
+            // 3. Active delivery endpoint immediately targets Seller Pickup (Step 1 of 2) with Buyer preview
+            var phase1 = await driverClient.GetFromJsonAsync<DriverActiveDeliveryResponseDto>(
+                "/api/driver/active-delivery", JsonOptions);
+            Assert.NotNull(phase1);
+            Assert.True(phase1!.HasActiveDelivery);
+            Assert.Equal("PickupFromSeller", phase1.Phase);
+            Assert.Equal(1, phase1.CurrentStep);
+            Assert.NotNull(phase1.ActiveTarget);
+            Assert.Equal("SellerPickup", phase1.ActiveTarget!.Kind);
+            Assert.Equal("Lotus Organic Farm", phase1.ActiveTarget.Name);
+            Assert.Equal(6.9271, phase1.ActiveTarget.Latitude, 4);
+            Assert.Equal(79.8612, phase1.ActiveTarget.Longitude, 4);
+            Assert.True(phase1.ActiveTarget.DistanceFromDriverKm > 0);
+            Assert.NotNull(phase1.NextTarget);
+            Assert.Equal("BuyerDropoff", phase1.NextTarget!.Kind);
+            Assert.Equal(6.9147, phase1.NextTarget.Latitude, 4);
+
+            // 4. Live GPS update moves driver closer to seller
+            var locRes = await driverClient.PutAsJsonAsync(
+                "/api/driver/location",
+                new UpdateDriverLocationRequestDto { Latitude = 6.9275, Longitude = 79.8610 });
+            Assert.Equal(HttpStatusCode.OK, locRes.StatusCode);
+
+            var phase1Moved = await driverClient.GetFromJsonAsync<DriverActiveDeliveryResponseDto>(
+                "/api/driver/active-delivery", JsonOptions);
+            Assert.Equal(6.9275, phase1Moved!.DriverLat, 4);
+            Assert.Equal(79.8610, phase1Moved.DriverLng, 4);
+            Assert.True(phase1Moved.ActiveTarget!.DistanceFromDriverKm < phase1.ActiveTarget.DistanceFromDriverKm);
+
+            // 5. Driver scans Seller Handover QR -> immediately transitions to Phase 2: DeliverToBuyer!
+            var pickupQrRes = await sellerClient.GetAsync($"/api/orders/{deliveryOrder.Id}/qr-token?stage=DriverPickup");
+            Assert.Equal(HttpStatusCode.OK, pickupQrRes.StatusCode);
+            var pickupToken = await pickupQrRes.Content.ReadFromJsonAsync<OrderQrTokenResponseDto>(JsonOptions);
+
+            var pickupVerify = await driverClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto { Stage = OrderQrStage.DriverPickup, QrPayload = pickupToken!.QrPayload });
+            Assert.Equal(HttpStatusCode.OK, pickupVerify.StatusCode);
+
+            var phase2 = await driverClient.GetFromJsonAsync<DriverActiveDeliveryResponseDto>(
+                "/api/driver/active-delivery", JsonOptions);
+            Assert.NotNull(phase2);
+            Assert.True(phase2!.HasActiveDelivery);
+            Assert.Equal("DeliverToBuyer", phase2.Phase);
+            Assert.Equal(2, phase2.CurrentStep);
+            Assert.NotNull(phase2.ActiveTarget);
+            Assert.Equal("BuyerDropoff", phase2.ActiveTarget!.Kind);
+            Assert.Equal("Kasun Buyer", phase2.ActiveTarget.Name);
+            Assert.Contains("18 Horton Place", phase2.ActiveTarget.Address);
+            Assert.Equal("+94771112233", phase2.ActiveTarget.Phone);
+            Assert.Equal(6.9147, phase2.ActiveTarget.Latitude, 4);
+            Assert.Equal(79.8778, phase2.ActiveTarget.Longitude, 4);
+            Assert.Null(phase2.NextTarget);
+
+            // 6. Driver completes delivery via Buyer Delivery QR -> returns to Standby
+            var deliveryQrRes = await buyerClient.GetAsync($"/api/orders/{deliveryOrder.Id}/qr-token?stage=BuyerDelivery");
+            Assert.Equal(HttpStatusCode.OK, deliveryQrRes.StatusCode);
+            var deliveryToken = await deliveryQrRes.Content.ReadFromJsonAsync<OrderQrTokenResponseDto>(JsonOptions);
+
+            var deliveryVerify = await driverClient.PostAsJsonAsync(
+                "/api/orders/verify-qr",
+                new VerifyOrderQrRequestDto
+                {
+                    OrderId = deliveryOrder.Id,
+                    Stage = OrderQrStage.BuyerDelivery,
+                    PinCode = deliveryToken!.ManualPinCode
+                });
+            Assert.Equal(HttpStatusCode.OK, deliveryVerify.StatusCode);
+
+            var completedState = await driverClient.GetFromJsonAsync<DriverActiveDeliveryResponseDto>(
+                "/api/driver/active-delivery", JsonOptions);
+            Assert.NotNull(completedState);
+            Assert.False(completedState!.HasActiveDelivery);
+            Assert.Equal("Standby", completedState.Phase);
+            Assert.Null(completedState.ActiveTarget);
+        }
     }
 }

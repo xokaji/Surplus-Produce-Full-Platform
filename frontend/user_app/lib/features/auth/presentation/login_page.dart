@@ -14,6 +14,20 @@ import 'widgets/auth_layout.dart';
 import 'widgets/auth_primary_button.dart';
 import 'widgets/auth_text_field.dart';
 
+enum _LoginToastTone { error, warning, success }
+
+class _LoginToastData {
+  const _LoginToastData({
+    required this.tone,
+    required this.title,
+    required this.message,
+  });
+
+  final _LoginToastTone tone;
+  final String title;
+  final String message;
+}
+
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
@@ -22,7 +36,7 @@ class LoginPage extends ConsumerStatefulWidget {
 }
 
 class _LoginPageState extends ConsumerState<LoginPage> {
-  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
+  static final RegExp _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]{2,}$');
 
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -35,7 +49,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   bool _emailTouched = false;
   bool _passwordTouched = false;
   bool _obscurePassword = true;
-  String? _errorMessage;
+  _LoginToastData? _toast;
 
   @override
   void initState() {
@@ -52,20 +66,20 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _passwordFieldKey.currentState?.validate();
       }
     });
-    _emailController.addListener(_clearErrorOnTyping);
-    _passwordController.addListener(_clearErrorOnTyping);
+    _emailController.addListener(_clearToastOnTyping);
+    _passwordController.addListener(_clearToastOnTyping);
   }
 
-  void _clearErrorOnTyping() {
-    if (_errorMessage != null) {
-      setState(() => _errorMessage = null);
+  void _clearToastOnTyping() {
+    if (_toast != null && _toast!.tone != _LoginToastTone.success) {
+      setState(() => _toast = null);
     }
   }
 
   @override
   void dispose() {
-    _emailController.removeListener(_clearErrorOnTyping);
-    _passwordController.removeListener(_clearErrorOnTyping);
+    _emailController.removeListener(_clearToastOnTyping);
+    _passwordController.removeListener(_clearToastOnTyping);
     _emailController.dispose();
     _passwordController.dispose();
     _emailFocusNode.dispose();
@@ -73,63 +87,69 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     super.dispose();
   }
 
-  String? _emailValidator(String? value) {
-    if (!_emailTouched) return null;
+  String? _validateEmailRaw(String? value) {
     final email = (value ?? '').trim();
-    if (email.isEmpty) return 'Please enter your email address';
-    if (!_emailRegex.hasMatch(email)) {
-      return 'Please enter a valid email address (e.g. name@example.com)';
+    if (email.isEmpty) return 'Enter your email address.';
+    if (email.contains(' ') || !_emailRegex.hasMatch(email)) {
+      return 'Enter a valid email address.';
     }
     return null;
   }
 
-  String? _passwordValidator(String? value) {
-    if (!_passwordTouched) return null;
+  String? _validatePasswordRaw(String? value) {
     final password = value ?? '';
-    if (password.isEmpty) return 'Please enter your password';
-    if (password.length < 8) return 'Password must be at least 8 characters';
+    if (password.isEmpty) return 'Enter your password.';
+    if (password.trim().isEmpty) return 'Password cannot be only spaces.';
+    if (password.length < 8) return 'Password must be at least 8 characters.';
     return null;
   }
 
+  String? _emailValidator(String? value) {
+    if (!_emailTouched) return null;
+    return _validateEmailRaw(value);
+  }
+
+  String? _passwordValidator(String? value) {
+    if (!_passwordTouched) return null;
+    return _validatePasswordRaw(value);
+  }
+
   Future<void> _navigateWithSuccessToast(String route) async {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        const SnackBar(
-          backgroundColor: Color(0xFF16A34A),
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.fromLTRB(16, 0, 16, 16),
-          duration: Duration(milliseconds: 900),
-          content: Row(
-            children: [
-              Icon(
-                Icons.check_circle_outline_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Login successful. Redirecting...',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        ),
+    setState(() {
+      _toast = const _LoginToastData(
+        tone: _LoginToastTone.success,
+        title: 'Signed In',
+        message: 'Login successful. Redirecting...',
       );
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) return;
     context.go(route);
   }
 
   Future<void> _handleLogin() async {
+    FocusScope.of(context).unfocus();
     _emailTouched = true;
     _passwordTouched = true;
-    final isValid = _formKey.currentState?.validate() ?? false;
-    if (!isValid) return;
 
-    setState(() => _errorMessage = null);
+    final emailError = _validateEmailRaw(_emailController.text);
+    final passwordError = _validatePasswordRaw(_passwordController.text);
+    final isValid = _formKey.currentState?.validate() ?? false;
+
+    if (!isValid || emailError != null || passwordError != null) {
+      final firstMessage =
+          emailError ?? passwordError ?? 'Check your email and password.';
+      setState(() {
+        _toast = _LoginToastData(
+          tone: _LoginToastTone.warning,
+          title: 'Check Your Credentials',
+          message: firstMessage,
+        );
+      });
+      return;
+    }
+
+    setState(() => _toast = null);
 
     final email = _emailController.text.trim();
     // NEVER call .trim() on passwords — leading/trailing spaces may be part of
@@ -152,42 +172,17 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       final authState = ref.read(authControllerProvider);
       final errorMessage = ApiErrorFormatter.format(
         authState.error,
-        fallback: 'Incorrect email or password. Please verify your credentials and try again.',
+        fallback:
+            'Incorrect email or password. Verify your credentials and try again.',
       );
 
-      setState(() => _errorMessage = errorMessage);
-
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            backgroundColor: const Color(0xFFDC2626),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            content: Row(
-              children: [
-                const Icon(
-                  Icons.error_outline_rounded,
-                  color: Colors.white,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    errorMessage,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+      setState(() {
+        _toast = _LoginToastData(
+          tone: _LoginToastTone.error,
+          title: 'Unable to Sign In',
+          message: errorMessage,
         );
+      });
       return;
     }
 
@@ -212,164 +207,249 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       title: 'Surplify',
       subtitle: 'A secure start for every community member.',
       child: AuthSurfaceCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: AppSpacing.xs),
-            if (_errorMessage != null) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                margin: const EdgeInsets.only(bottom: AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFCA5A5)),
+        child: Form(
+          key: _formKey,
+          child: AutofillGroup(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: AppSpacing.xs),
+                AuthTextField(
+                  fieldKey: _emailFieldKey,
+                  controller: _emailController,
+                  focusNode: _emailFocusNode,
+                  label: 'Email address',
+                  prefixIcon: Icons.mail_outline_rounded,
+                  keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
+                  validator: _emailValidator,
+                  onFieldSubmitted: (_) {
+                    FocusScope.of(context).requestFocus(_passwordFocusNode);
+                  },
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: AppSpacing.md),
+                AuthTextField(
+                  fieldKey: _passwordFieldKey,
+                  controller: _passwordController,
+                  focusNode: _passwordFocusNode,
+                  label: 'Password',
+                  prefixIcon: Icons.key_rounded,
+                  obscureText: _obscurePassword,
+                  textInputAction: TextInputAction.done,
+                  validator: _passwordValidator,
+                  onFieldSubmitted: (_) => _handleLogin(),
+                  suffixIcon: IconButton(
+                    tooltip: _obscurePassword
+                        ? 'Show password'
+                        : 'Hide password',
+                    onPressed: isBusy
+                        ? null
+                        : () {
+                            setState(
+                              () => _obscurePassword = !_obscurePassword,
+                            );
+                          },
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_off_rounded
+                          : Icons.visibility_rounded,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: isBusy
+                        ? null
+                        : () {
+                            final email = _emailController.text.trim();
+                            final route = email.isEmpty
+                                ? '/forgot-password'
+                                : '/forgot-password?email=${Uri.encodeComponent(email)}';
+                            context.push(route);
+                          },
+                    child: const Text('Forgot password?'),
+                  ),
+                ),
+                // Anchored validation / auth / success toast directly on top of Login button
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 180),
+                    child: _toast == null
+                        ? const SizedBox(
+                            key: ValueKey('no-toast'),
+                            height: AppSpacing.xs,
+                          )
+                        : Padding(
+                            key: ValueKey(
+                              '${_toast!.tone.name}-${_toast!.message}',
+                            ),
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _LoginToastBanner(
+                              toast: _toast!,
+                              onDismiss: _toast!.tone == _LoginToastTone.success
+                                  ? null
+                                  : () => setState(() => _toast = null),
+                            ),
+                          ),
+                  ),
+                ),
+                AuthPrimaryButton(
+                  label: 'Login',
+                  isLoading: isBusy,
+                  onPressed: _handleLogin,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
-                      Icons.error_outline_rounded,
-                      color: Color(0xFFDC2626),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Unable to Sign In',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF991B1B),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _errorMessage!,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: Color(0xFF7F1D1D),
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
+                    Text(
+                      'Need an account?',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: const Color(0xFF64748B),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    GestureDetector(
-                      onTap: () => setState(() => _errorMessage = null),
-                      child: const Icon(
-                        Icons.close_rounded,
-                        size: 18,
-                        color: Color(0xFF991B1B),
+                    TextButton(
+                      onPressed: isBusy
+                          ? null
+                          : () => context.go('/register-guide?from=login'),
+                      style: TextButton.styleFrom(
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
+                      child: const Text('Register'),
                     ),
                   ],
                 ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _LoginToastBanner extends StatelessWidget {
+  const _LoginToastBanner({required this.toast, this.onDismiss});
+
+  final _LoginToastData toast;
+  final VoidCallback? onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color bgColor;
+    final Color borderColor;
+    final Color accentColor;
+    final Color titleColor;
+    final Color bodyColor;
+    final IconData icon;
+
+    switch (toast.tone) {
+      case _LoginToastTone.error:
+        bgColor = const Color(0xFFFEF2F2);
+        borderColor = const Color(0xFFFCA5A5);
+        accentColor = const Color(0xFFDC2626);
+        titleColor = const Color(0xFF991B1B);
+        bodyColor = const Color(0xFF7F1D1D);
+        icon = Icons.error_outline_rounded;
+        break;
+      case _LoginToastTone.warning:
+        bgColor = const Color(0xFFFFFBEB);
+        borderColor = const Color(0xFFFCD34D);
+        accentColor = const Color(0xFFD97706);
+        titleColor = const Color(0xFF92400E);
+        bodyColor = const Color(0xFF78350F);
+        icon = Icons.warning_amber_rounded;
+        break;
+      case _LoginToastTone.success:
+        bgColor = const Color(0xFFECFDF5);
+        borderColor = const Color(0xFF86EFAC);
+        accentColor = const Color(0xFF16A34A);
+        titleColor = const Color(0xFF14532D);
+        bodyColor = const Color(0xFF166534);
+        icon = Icons.check_circle_outline_rounded;
+        break;
+    }
+
+    return Container(
+      key: const Key('login-anchored-toast'),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor),
+        boxShadow: [
+          BoxShadow(
+            color: accentColor.withValues(alpha: 0.10),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(11),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: accentColor, width: 3.5)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Icon(icon, color: accentColor, size: 19),
               ),
-            ],
-            Form(
-              key: _formKey,
-              child: AutofillGroup(
+              const SizedBox(width: 9),
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    AuthTextField(
-                      fieldKey: _emailFieldKey,
-                      controller: _emailController,
-                      focusNode: _emailFocusNode,
-                      label: 'Email address',
-                      prefixIcon: Icons.mail_outline_rounded,
-                      keyboardType: TextInputType.emailAddress,
-                      textInputAction: TextInputAction.next,
-                      validator: _emailValidator,
-                      onFieldSubmitted: (_) {
-                        FocusScope.of(context).requestFocus(_passwordFocusNode);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    AuthTextField(
-                      fieldKey: _passwordFieldKey,
-                      controller: _passwordController,
-                      focusNode: _passwordFocusNode,
-                      label: 'Password',
-                      prefixIcon: Icons.key_rounded,
-                      obscureText: _obscurePassword,
-                      textInputAction: TextInputAction.done,
-                      validator: _passwordValidator,
-                      onFieldSubmitted: (_) => _handleLogin(),
-                      suffixIcon: IconButton(
-                        tooltip: _obscurePassword
-                            ? 'Show password'
-                            : 'Hide password',
-                        onPressed: isBusy
-                            ? null
-                            : () {
-                                setState(
-                                  () => _obscurePassword = !_obscurePassword,
-                                );
-                              },
-                        icon: Icon(
-                          _obscurePassword
-                              ? Icons.visibility_off_rounded
-                              : Icons.visibility_rounded,
-                        ),
+                    Text(
+                      toast.title,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        color: titleColor,
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        onPressed: isBusy
-                            ? null
-                            : () {
-                                final email = _emailController.text.trim();
-                                final route = email.isEmpty
-                                    ? '/forgot-password'
-                                    : '/forgot-password?email=${Uri.encodeComponent(email)}';
-                                context.push(route);
-                              },
-                        child: const Text('Forgot password?'),
+                    const SizedBox(height: 2),
+                    Text(
+                      toast.message,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: bodyColor,
+                        height: 1.35,
                       ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    AuthPrimaryButton(
-                      label: 'Login',
-                      isLoading: isBusy,
-                      onPressed: _handleLogin,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          'Need an account?',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: const Color(0xFF64748B),
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: isBusy
-                              ? null
-                              : () => context.go('/register-guide?from=login'),
-                          style: TextButton.styleFrom(
-                            minimumSize: Size.zero,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          child: const Text('Register'),
-                        ),
-                      ],
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
+              if (onDismiss != null) ...[
+                const SizedBox(width: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: onDismiss,
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: 17,
+                      color: titleColor,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );

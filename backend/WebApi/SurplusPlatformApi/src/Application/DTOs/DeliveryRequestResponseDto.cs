@@ -13,6 +13,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? SellerStreetAddress { get; set; }
         public string? SellerCity { get; set; }
         public string? SellerPhone { get; set; }
+        public string BuyerName { get; set; } = string.Empty;
         public double PickupLat { get; set; }
         public double PickupLng { get; set; }
         public double DeliveryLat { get; set; }

@@ -13,6 +13,7 @@ namespace SurplusPlatformApi.src.Application.Interfaces
         Task<IReadOnlyList<DeliveryRequestResponseDto>> GetPendingRequestsAsync(string firebaseUid);
         Task<OrderResponseDto> AcceptDeliveryRequestAsync(string firebaseUid, Guid requestId);
         Task<IReadOnlyList<OrderResponseDto>> GetMyOrdersAsync(string firebaseUid);
+        Task<DriverActiveDeliveryResponseDto> GetActiveDeliveryAsync(string firebaseUid);
         Task<OrderResponseDto> UpdateOrderStatusAsync(string firebaseUid, Guid orderId, UpdateDriverOrderStatusRequestDto dto);
     }
 }

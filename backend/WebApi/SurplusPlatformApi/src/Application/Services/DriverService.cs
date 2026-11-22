@@ -2,6 +2,7 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using SurplusPlatformApi.src.Application.DTOs;
 using SurplusPlatformApi.src.Application.Interfaces;
+using SurplusPlatformApi.src.Application.Utils;
 using SurplusPlatformApi.src.Domain.Entities;
 using SurplusPlatformApi.src.Domain.Enums;
 using SurplusPlatformApi.src.Infrastructure.Persistence;
@@ -237,6 +238,8 @@ namespace SurplusPlatformApi.src.Application.Services
                     : string.Join(", ", items.Take(3).Select(i => $"{i.Produce?.Title ?? "Item"} ×{i.Quantity}"))
                       + (items.Count > 3 ? $" +{items.Count - 3} more" : string.Empty);
 
+                var (pickupLat, pickupLng) = OrderService.ResolvePickupCoordinates(r.Order);
+
                 return new DeliveryRequestResponseDto
                 {
                     Id = r.Id,
@@ -248,8 +251,9 @@ namespace SurplusPlatformApi.src.Application.Services
                     SellerStreetAddress = r.Order.SellerStore?.StreetAddress,
                     SellerCity = r.Order.SellerStore?.City,
                     SellerPhone = r.Order.SellerStore?.PhoneNumber,
-                    PickupLat = r.Order.PickupLat,
-                    PickupLng = r.Order.PickupLng,
+                    BuyerName = r.Order.BuyerUser?.Name ?? string.Empty,
+                    PickupLat = pickupLat,
+                    PickupLng = pickupLng,
                     DeliveryLat = r.Order.DeliveryLat,
                     DeliveryLng = r.Order.DeliveryLng,
                     DeliveryDistanceKm = r.Order.DeliveryDistanceKm,
@@ -328,10 +332,23 @@ namespace SurplusPlatformApi.src.Application.Services
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
 
+            // Detach the previously tracked order so GetByIdAsync loads fresh AssignedDriver, BuyerUser, and SellerStore.
+            if (request.Order != null)
+            {
+                _context.Entry(request.Order).State = EntityState.Detached;
+            }
+
             var order = await _orderRepository.GetByIdAsync(request.OrderId)
                 ?? throw new KeyNotFoundException("Order not found.");
 
-            await _context.Entry(order).ReloadAsync();
+            if (order.PickupLat == 0d && order.PickupLng == 0d &&
+                GeoUtils.TryParseLatLng(order.SellerStore?.GoogleMapsPin, out var resolvedLat, out var resolvedLng))
+            {
+                order.PickupLat = resolvedLat;
+                order.PickupLng = resolvedLng;
+                order.UpdatedAt = DateTime.UtcNow;
+                await _orderRepository.UpdateAsync(order);
+            }
 
             return OrderService.MapToDto(order);
         }
@@ -341,6 +358,117 @@ namespace SurplusPlatformApi.src.Application.Services
             var profile = await GetDriverProfileForUserAsync(firebaseUid);
             var orders = await _orderRepository.GetByAssignedDriverIdAsync(profile.Id);
             return orders.Select(OrderService.MapToDto).ToList();
+        }
+
+        public async Task<DriverActiveDeliveryResponseDto> GetActiveDeliveryAsync(string firebaseUid)
+        {
+            var profile = await GetDriverProfileForUserAsync(firebaseUid);
+            var orders = await _orderRepository.GetByAssignedDriverIdAsync(profile.Id);
+            var activeOrder = orders.FirstOrDefault(o =>
+                o.FulfillmentType == OrderFulfillmentType.Delivery &&
+                (o.DeliveryStatus == DeliveryStatus.Assigned || o.DeliveryStatus == DeliveryStatus.PickedUp));
+
+            var response = new DriverActiveDeliveryResponseDto
+            {
+                HasActiveDelivery = activeOrder != null,
+                Phase = "Standby",
+                CurrentStep = 0,
+                TotalSteps = 2,
+                DriverLat = profile.CurrentLatitude,
+                DriverLng = profile.CurrentLongitude,
+                DriverLocationUpdatedAt = profile.UpdatedAt,
+            };
+
+            if (activeOrder == null)
+                return response;
+
+            var dto = OrderService.MapToDto(activeOrder);
+            var sellerAddress = string.Join(", ",
+                new[] { dto.SellerStreetAddress, dto.SellerCity }
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Select(s => s!.Trim()));
+            var buyerAddress = string.Join(", ",
+                new[] { dto.DeliveryStreet, dto.DeliveryCity, dto.DeliveryDistrict }
+                    .Where(s => !string.IsNullOrWhiteSpace(s))
+                    .Select(s => s!.Trim()));
+
+            var sellerTarget = BuildNavigationTarget(
+                kind: "SellerPickup",
+                label: "Pickup at Seller",
+                name: string.IsNullOrWhiteSpace(dto.SellerStoreName) ? "Partner Store" : dto.SellerStoreName,
+                address: string.IsNullOrWhiteSpace(sellerAddress) ? "Seller Store Location" : sellerAddress,
+                phone: dto.SellerPhone,
+                targetLat: dto.PickupLat,
+                targetLng: dto.PickupLng,
+                driverLat: profile.CurrentLatitude,
+                driverLng: profile.CurrentLongitude);
+
+            var buyerTarget = BuildNavigationTarget(
+                kind: "BuyerDropoff",
+                label: "Deliver to Buyer",
+                name: string.IsNullOrWhiteSpace(dto.BuyerName) ? "Customer" : dto.BuyerName,
+                address: string.IsNullOrWhiteSpace(buyerAddress) ? "Customer Delivery Address" : buyerAddress,
+                phone: !string.IsNullOrWhiteSpace(dto.ContactPhone) ? dto.ContactPhone : dto.BuyerPhone,
+                targetLat: dto.DeliveryLat,
+                targetLng: dto.DeliveryLng,
+                driverLat: profile.CurrentLatitude,
+                driverLng: profile.CurrentLongitude);
+
+            response.Order = dto;
+            if (activeOrder.DeliveryStatus == DeliveryStatus.Assigned)
+            {
+                response.Phase = "PickupFromSeller";
+                response.CurrentStep = 1;
+                response.ActiveTarget = sellerTarget;
+                response.NextTarget = buyerTarget;
+            }
+            else
+            {
+                response.Phase = "DeliverToBuyer";
+                response.CurrentStep = 2;
+                response.ActiveTarget = buyerTarget;
+                response.NextTarget = null;
+            }
+
+            return response;
+        }
+
+        private static DriverNavigationTargetDto BuildNavigationTarget(
+            string kind,
+            string label,
+            string name,
+            string address,
+            string? phone,
+            double targetLat,
+            double targetLng,
+            double driverLat,
+            double driverLng)
+        {
+            double? distanceKm = null;
+            int? estimatedMinutes = null;
+
+            var hasDriverCoords = driverLat != 0d || driverLng != 0d;
+            var hasTargetCoords = targetLat != 0d || targetLng != 0d;
+            if (hasDriverCoords && hasTargetCoords)
+            {
+                var km = GeoUtils.HaversineDistanceKm(driverLat, driverLng, targetLat, targetLng);
+                distanceKm = Math.Round(km, 2);
+                // Road-factor estimate (~1.25x Haversine at ~26 km/h urban speed, minimum 1 min)
+                estimatedMinutes = Math.Max(1, (int)Math.Ceiling((km * 1.25d / 26d) * 60d));
+            }
+
+            return new DriverNavigationTargetDto
+            {
+                Kind = kind,
+                Label = label,
+                Name = name,
+                Address = address,
+                Phone = phone,
+                Latitude = targetLat,
+                Longitude = targetLng,
+                DistanceFromDriverKm = distanceKm,
+                EstimatedMinutes = estimatedMinutes
+            };
         }
 
         public async Task<OrderResponseDto> UpdateOrderStatusAsync(string firebaseUid, Guid orderId, UpdateDriverOrderStatusRequestDto dto)

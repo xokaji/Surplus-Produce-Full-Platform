@@ -1,6 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:dio/dio.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
@@ -29,25 +30,15 @@ class DashboardModeSwitcher extends StatefulWidget {
   final DashboardMode currentMode;
   final bool compact;
 
+  static bool _isRoleSheetOpen = false;
+
   /// Bottom navigation Profile destination that opens the Profile tab on a
   /// normal tap and opens the Role Switcher bottom sheet on a long-press.
   static Widget profileDestination(
     BuildContext context, {
     required DashboardMode currentMode,
   }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onLongPress: () {
-        HapticFeedback.mediumImpact();
-        showRoleSwitcherSheet(context, currentMode: currentMode);
-      },
-      child: const NavigationDestination(
-        icon: Icon(Icons.person_outline),
-        selectedIcon: Icon(Icons.person_rounded),
-        label: 'Profile',
-        tooltip: 'Tap for Profile • Hold to switch role',
-      ),
-    );
+    return _ProfileLongPressDestination(currentMode: currentMode);
   }
 
   /// Displays the Botanical Mint Role & Workspace Switcher bottom sheet.
@@ -55,7 +46,11 @@ class DashboardModeSwitcher extends StatefulWidget {
     BuildContext context, {
     required DashboardMode currentMode,
   }) async {
-    final picked = await showModalBottomSheet<DashboardMode>(
+    if (_isRoleSheetOpen) return;
+    _isRoleSheetOpen = true;
+    DashboardMode? picked;
+    try {
+      picked = await showModalBottomSheet<DashboardMode>(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
@@ -242,6 +237,9 @@ class DashboardModeSwitcher extends StatefulWidget {
         );
       },
     );
+    } finally {
+      _isRoleSheetOpen = false;
+    }
 
     if (picked != null && picked != currentMode && context.mounted) {
       await switchRole(context, targetMode: picked);
@@ -508,6 +506,50 @@ class _DashboardModeSwitcherState extends State<DashboardModeSwitcher> {
               ),
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileLongPressDestination extends StatelessWidget {
+  const _ProfileLongPressDestination({required this.currentMode});
+
+  final DashboardMode currentMode;
+
+  void _openRoleSwitcher(BuildContext context) {
+    HapticFeedback.mediumImpact();
+    DashboardModeSwitcher.showRoleSwitcherSheet(
+      context,
+      currentMode: currentMode,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onSecondaryTap: () => _openRoleSwitcher(context),
+      child: RawGestureDetector(
+        behavior: HitTestBehavior.opaque,
+        gestures: <Type, GestureRecognizerFactory>{
+          LongPressGestureRecognizer:
+              GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+                () => LongPressGestureRecognizer(
+                  duration: const Duration(milliseconds: 400),
+                ),
+                (LongPressGestureRecognizer instance) {
+                  instance.onLongPress = () => _openRoleSwitcher(context);
+                },
+              ),
+        },
+        child: const NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          selectedIcon: Icon(Icons.person_rounded),
+          label: 'Profile',
+          // Empty string disables NavigationDestination's internal Tooltip so
+          // its LongPressGestureRecognizer does not steal the long-press.
+          tooltip: '',
         ),
       ),
     );

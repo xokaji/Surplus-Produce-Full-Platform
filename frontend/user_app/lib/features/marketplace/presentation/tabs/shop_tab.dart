@@ -75,15 +75,25 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
   bool _inStockOnly = false;
   bool _organicOnly = false;
 
-  String _categoryImageUrl(String category) {
+  String _categoryAssetPath(String category) {
     switch (category) {
       case 'Fruits':
-        return 'https://images.unsplash.com/photo-1619566636858-adf3ef46400b?auto=format&fit=crop&w=900&q=80';
+        return 'assets/categories/fruits.jpg';
       case 'Vegetables':
-        return 'https://images.unsplash.com/photo-1518843875459-f738682238a6?auto=format&fit=crop&w=900&q=80';
       default:
-        return 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=80';
+        return 'assets/categories/vegetables.jpg';
     }
+  }
+
+  int _countForCategory(String category) {
+    return _store.products
+        .where(
+          (product) => _categoryMatches(
+            productCategory: product.category,
+            selectedCategory: category,
+          ),
+        )
+        .length;
   }
 
   String _categoryLabel(String category) {
@@ -635,7 +645,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                     ),
                   ),
 
-                  // Categories
+                  // Categories (Local Studio Art Split Cards)
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(
@@ -647,110 +657,82 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const PremiumSectionTitle(
-                            title: 'Categories',
-                            subtitle: 'Filter fresh produce by type',
-                          ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            height: 102,
-                            child: Row(
-                              children: _categorySlots.map((category) {
-                                final active = _selectedCategory == category;
-                                return Expanded(
-                                  child: GestureDetector(
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              const Expanded(
+                                child: PremiumSectionTitle(
+                                  title: 'Categories',
+                                  subtitle: 'Fresh local harvests nearby',
+                                ),
+                              ),
+                              if (_selectedCategory != null)
+                                Material(
+                                  color: const Color(0xFFECFDF5),
+                                  borderRadius: BorderRadius.circular(999),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(999),
                                     onTap: () => setState(() {
-                                      _selectedCategory = active
-                                          ? null
-                                          : category;
+                                      _selectedCategory = null;
+                                      _quickFilter = QuickShopFilter.all;
+                                    }),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: const Color(0xFFA7F3D0),
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'Clear',
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: Color(0xFF1F7A4D),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              for (var i = 0; i < _categorySlots.length; i++) ...[
+                                if (i > 0) const SizedBox(width: 10),
+                                Expanded(
+                                  child: ShopCategorySplitCard(
+                                    category: _categorySlots[i],
+                                    label: _categoryLabel(_categorySlots[i]),
+                                    itemCount: _countForCategory(
+                                      _categorySlots[i],
+                                    ),
+                                    assetPath: _categoryAssetPath(
+                                      _categorySlots[i],
+                                    ),
+                                    active:
+                                        _selectedCategory == _categorySlots[i],
+                                    onTap: () => setState(() {
+                                      final category = _categorySlots[i];
+                                      final isSame =
+                                          _selectedCategory == category;
+                                      _selectedCategory =
+                                          isSame ? null : category;
                                       _quickFilter = _selectedCategory == null
                                           ? QuickShopFilter.all
                                           : (_selectedCategory == 'Vegetables'
                                                 ? QuickShopFilter.vegetables
                                                 : QuickShopFilter.fruits);
                                     }),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 220,
-                                      ),
-                                      margin: const EdgeInsets.symmetric(
-                                        horizontal: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: active
-                                              ? const Color(0xFF1F7A4D)
-                                              : const Color(0xFFDCE7DF),
-                                          width: active ? 2.4 : 1,
-                                        ),
-                                      ),
-                                      clipBehavior: Clip.antiAlias,
-                                      child: Stack(
-                                        fit: StackFit.expand,
-                                        children: [
-                                          Image.network(
-                                            _categoryImageUrl(category),
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (_, _, _) =>
-                                                Container(
-                                                  color: const Color(
-                                                    0xFFE2E8F0,
-                                                  ),
-                                                ),
-                                          ),
-                                          Container(
-                                            decoration: BoxDecoration(
-                                              gradient: LinearGradient(
-                                                begin: Alignment.topCenter,
-                                                end: Alignment.bottomCenter,
-                                                colors: [
-                                                  Colors.black.withValues(
-                                                    alpha: 0.1,
-                                                  ),
-                                                  Colors.black.withValues(
-                                                    alpha: 0.55,
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                          if (active)
-                                            const Positioned(
-                                              top: 8,
-                                              right: 8,
-                                              child: CircleAvatar(
-                                                radius: 10,
-                                                backgroundColor: Color(
-                                                  0xFF1F7A4D,
-                                                ),
-                                                child: Icon(
-                                                  Icons.check,
-                                                  size: 12,
-                                                  color: Colors.white,
-                                                ),
-                                              ),
-                                            ),
-                                          Positioned(
-                                            left: 10,
-                                            right: 10,
-                                            bottom: 8,
-                                            child: Text(
-                                              _categoryLabel(category),
-                                              style: const TextStyle(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w800,
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
                                   ),
-                                );
-                              }).toList(),
-                            ),
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),
@@ -1164,6 +1146,210 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
           ),
         );
       },
+    );
+  }
+}
+
+class ShopCategorySplitCard extends StatelessWidget {
+  const ShopCategorySplitCard({
+    super.key,
+    required this.category,
+    required this.label,
+    required this.itemCount,
+    required this.assetPath,
+    required this.active,
+    required this.onTap,
+  });
+
+  final String category;
+  final String label;
+  final int itemCount;
+  final String assetPath;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isFruits = category.toLowerCase() == 'fruits';
+
+    // Right gradient stop matches each studio asset's exact background color
+    // (#FBEDD3 for fruits.jpg, #E8F9EF for vegetables.jpg) for a seamless cutout look.
+    final startColor = isFruits
+        ? const Color(0xFFFFFDF7)
+        : const Color(0xFFF6FDF9);
+    final edgeColor = isFruits
+        ? const Color(0xFFFBEDD3)
+        : const Color(0xFFE8F9EF);
+    final restBorder = isFruits
+        ? const Color(0xFFFAD7A8)
+        : const Color(0xFFBBE7CD);
+    final accentColor = isFruits
+        ? const Color(0xFFEA580C)
+        : const Color(0xFF1F7A4D);
+    final ctaColor = isFruits
+        ? const Color(0xFFC2410C)
+        : const Color(0xFF166534);
+
+    final countLabel = itemCount > 0
+        ? (itemCount == 1 ? '1 item' : '$itemCount items')
+        : 'Fresh picks';
+
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          height: 104,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: [startColor, edgeColor, edgeColor],
+              stops: const [0.0, 0.52, 1.0],
+            ),
+            border: Border.all(
+              color: active ? accentColor : restBorder,
+              width: active ? 2.0 : 1.1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: active
+                    ? accentColor.withValues(alpha: 0.16)
+                    : const Color(0x0D0F172A),
+                blurRadius: active ? 12 : 8,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final artWidth = constraints.maxWidth < 165
+                  ? 62.0
+                  : (constraints.maxWidth * 0.46).clamp(70.0, 96.0);
+              return Stack(
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(11, 10, 2, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F172A),
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                countLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
+                              ),
+                              const Spacer(),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      active ? 'Selected' : 'Browse',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: ctaColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Icon(
+                                    active
+                                        ? Icons.check_rounded
+                                        : Icons.arrow_forward_rounded,
+                                    size: 12,
+                                    color: ctaColor,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      SizedBox(
+                        width: artWidth,
+                        height: double.infinity,
+                        child: ShaderMask(
+                          shaderCallback: (rect) {
+                            return const LinearGradient(
+                              begin: Alignment.centerLeft,
+                              end: Alignment.centerRight,
+                              colors: [Colors.transparent, Colors.white],
+                              stops: [0.0, 0.16],
+                            ).createShader(rect);
+                          },
+                          blendMode: BlendMode.dstIn,
+                          child: Image.asset(
+                            assetPath,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.centerRight,
+                            errorBuilder: (_, _, _) => Center(
+                              child: Icon(
+                                isFruits
+                                    ? Icons.spa_rounded
+                                    : Icons.eco_rounded,
+                                size: 28,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (active)
+                    Positioned(
+                      top: 7,
+                      right: 7,
+                      child: Container(
+                        width: 18,
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: accentColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 1.5),
+                        ),
+                        child: const Icon(
+                          Icons.check_rounded,
+                          size: 11,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }

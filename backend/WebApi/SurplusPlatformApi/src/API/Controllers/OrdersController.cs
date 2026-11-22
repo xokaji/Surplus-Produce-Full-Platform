@@ -159,7 +159,10 @@ namespace SurplusPlatformApi.src.API.Controllers
         }
 
         [HttpPut("{orderId:guid}/reject")]
-        public async Task<IActionResult> Reject(Guid orderId, [FromBody] RejectOrderRequestDto? dto = null)
+        public async Task<IActionResult> Reject(
+            Guid orderId,
+            [FromBody(EmptyBodyBehavior = Microsoft.AspNetCore.Mvc.ModelBinding.EmptyBodyBehavior.Allow)]
+            RejectOrderRequestDto? dto = null)
         {
             var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
             if (string.IsNullOrWhiteSpace(firebaseUid))

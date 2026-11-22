@@ -117,39 +117,51 @@ class _SellerShellPageState extends State<SellerShellPage> {
           child: tabs[_currentIndex],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0x1F0F766E),
-        surfaceTintColor: Colors.transparent,
-        height: 72,
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            label: 'Home',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            label: 'Products',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            label: 'Orders',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.warehouse_outlined),
-            label: 'Inventory',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.delete_sweep_outlined),
-            label: 'Garbage',
-          ),
-          DashboardModeSwitcher.profileDestination(
-            context,
-            currentMode: DashboardMode.seller,
-          ),
-        ],
+      bottomNavigationBar: AnimatedBuilder(
+        animation: _store,
+        builder: (context, _) {
+          final expiredCount = _store.garbageProducts.length;
+          return NavigationBar(
+            selectedIndex: _currentIndex,
+            onDestinationSelected: (index) =>
+                setState(() => _currentIndex = index),
+            backgroundColor: Colors.white,
+            indicatorColor: const Color(0x1F0F766E),
+            surfaceTintColor: Colors.transparent,
+            height: 72,
+            destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.dashboard_outlined),
+                label: 'Home',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.inventory_2_outlined),
+                label: 'Products',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.receipt_long_outlined),
+                label: 'Orders',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.warehouse_outlined),
+                label: 'Inventory',
+              ),
+              NavigationDestination(
+                icon: Badge(
+                  isLabelVisible: expiredCount > 0,
+                  label: Text('$expiredCount'),
+                  backgroundColor: const Color(0xFFDC2626),
+                  child: const Icon(Icons.delete_sweep_outlined),
+                ),
+                label: 'Garbage',
+              ),
+              DashboardModeSwitcher.profileDestination(
+                context,
+                currentMode: DashboardMode.seller,
+              ),
+            ],
+          );
+        },
       ),
     );
   }

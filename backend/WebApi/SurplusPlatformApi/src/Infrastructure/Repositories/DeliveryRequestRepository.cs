@@ -25,6 +25,8 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
         {
             return await _context.DeliveryRequests
                 .Include(r => r.Order)
+                    .ThenInclude(o => o.BuyerUser)
+                .Include(r => r.Order)
                     .ThenInclude(o => o.SellerStore)
                 .Include(r => r.Order)
                     .ThenInclude(o => o.Items)
@@ -37,6 +39,8 @@ namespace SurplusPlatformApi.src.Infrastructure.Repositories
         {
             return await _context.DeliveryRequests
                 .AsNoTracking()
+                .Include(r => r.Order)
+                    .ThenInclude(o => o.BuyerUser)
                 .Include(r => r.Order)
                     .ThenInclude(o => o.SellerStore)
                 .Include(r => r.Order)

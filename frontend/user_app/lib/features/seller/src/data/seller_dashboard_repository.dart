@@ -82,11 +82,12 @@ class SellerDashboardRepository {
   }
 
   Future<SellerOrder> rejectOrder(String orderId, {String? reason}) async {
+    final trimmed = reason?.trim() ?? '';
     final response = await _dio.put(
       '/orders/$orderId/reject',
-      data: reason != null && reason.trim().isNotEmpty
-          ? {'reason': reason.trim()}
-          : null,
+      data: trimmed.isNotEmpty
+          ? {'reason': trimmed}
+          : <String, dynamic>{},
     );
     return _toOrder(_extractMap(response.data));
   }
@@ -740,12 +741,16 @@ class SellerDashboardRepository {
     payload['mainImageUrl'] =
         (payload['mainImageUrl'] ?? product.imageUrl ?? '').toString();
 
-    // Keep required fields from existing raw when present.
+    // Keep required fields from existing raw when present, while honoring updated expiryDate.
     payload['category'] = payload['category'] ?? 0;
     payload['unit'] = payload['unit'] ?? 0;
-    payload['expiryDate'] =
-        payload['expiryDate'] ??
-        DateTime.now().add(const Duration(days: 1)).toIso8601String();
+    if (product.expiryDate != null) {
+      payload['expiryDate'] = product.expiryDate!.toUtc().toIso8601String();
+    } else {
+      payload['expiryDate'] =
+          payload['expiryDate'] ??
+          DateTime.now().add(const Duration(days: 1)).toUtc().toIso8601String();
+    }
     payload['harvestDate'] = payload['harvestDate'];
     payload['subType'] = payload['subType'];
     payload['isOrganic'] = payload['isOrganic'] ?? false;
@@ -826,7 +831,17 @@ class SellerDashboardRepository {
       }
     }
     if (raw is String) {
-      final normalized = raw.trim().toLowerCase();
+      final asInt = int.tryParse(raw.trim());
+      if (asInt != null &&
+          asInt >= 0 &&
+          asInt < SellerOrderStatus.values.length) {
+        return SellerOrderStatus.values[asInt];
+      }
+      final normalized = raw
+          .trim()
+          .toLowerCase()
+          .replaceAll(RegExp(r'[\s_-]+'), '');
+      if (normalized == 'canceled') return SellerOrderStatus.cancelled;
       for (final s in SellerOrderStatus.values) {
         if (s.name.toLowerCase() == normalized) return s;
       }

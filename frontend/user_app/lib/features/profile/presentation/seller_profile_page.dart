@@ -116,7 +116,11 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
       setState(() {
         _store = store;
         _fallbackOrdersCount = orders
-            .where((o) => o.status != SellerOrderStatus.rejected)
+            .where(
+              (o) =>
+                  o.status != SellerOrderStatus.rejected &&
+                  o.status != SellerOrderStatus.cancelled,
+            )
             .length;
         _syncControllersFromStore();
         _loading = false;

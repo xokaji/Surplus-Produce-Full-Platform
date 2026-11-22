@@ -1525,7 +1525,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                           Expanded(
                             child: _CategoryChoiceCard(
                               label: 'Vegetables',
-                              subtitle: 'Leafy, root & gourd',
                               icon: Icons.eco_outlined,
                               selected: _category == 0,
                               onTap: () => setState(() {
@@ -1543,7 +1542,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                           Expanded(
                             child: _CategoryChoiceCard(
                               label: 'Fruits',
-                              subtitle: 'Tropical, citrus & berry',
                               icon: Icons.spa_outlined,
                               selected: _category == 1,
                               onTap: () => setState(() {
@@ -2331,14 +2329,12 @@ class _ProductSectionCard extends StatelessWidget {
 class _CategoryChoiceCard extends StatelessWidget {
   const _CategoryChoiceCard({
     required this.label,
-    required this.subtitle,
     required this.icon,
     required this.selected,
     required this.onTap,
   });
 
   final String label;
-  final String subtitle;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
@@ -2349,7 +2345,7 @@ class _CategoryChoiceCard extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Ink(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         decoration: BoxDecoration(
           color: selected ? const Color(0xFFEAF6EE) : const Color(0xFFF8FAFC),
           borderRadius: BorderRadius.circular(12),
@@ -2377,32 +2373,17 @@ class _CategoryChoiceCard extends StatelessWidget {
             ),
             const SizedBox(width: 9),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: selected
-                          ? const Color(0xFF14532D)
-                          : const Color(0xFF0F172A),
-                    ),
-                  ),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: selected
-                          ? const Color(0xFF166534)
-                          : const Color(0xFF64748B),
-                    ),
-                  ),
-                ],
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: selected
+                      ? const Color(0xFF14532D)
+                      : const Color(0xFF0F172A),
+                ),
               ),
             ),
             if (selected)

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/services/request_alert_service.dart';
 import '../data/seller_dashboard_repository.dart';
@@ -32,6 +33,12 @@ class SellerDashboardStore extends ChangeNotifier {
   bool _isRefreshingOrders = false;
 
   bool isUpdatingOrder(String orderId) => _updatingOrderIds.contains(orderId);
+
+  void clearError() {
+    if (errorMessage == null) return;
+    errorMessage = null;
+    notifyListeners();
+  }
 
   bool _isIncomingRequest(SellerOrder order) {
     return order.status == SellerOrderStatus.pending ||
@@ -72,6 +79,16 @@ class SellerDashboardStore extends ChangeNotifier {
       59,
     );
     return endOfExpiryDay.isBefore(now);
+  }
+
+  /// Calendar days remaining until [product.expiryDate] (0 = expires today, negative = expired).
+  int? daysUntilExpiry(SellerProduct product) {
+    final expiry = product.expiryDate;
+    if (expiry == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiryDay = DateTime(expiry.year, expiry.month, expiry.day);
+    return expiryDay.difference(today).inDays;
   }
 
   List<SellerProduct> get activeProducts =>
@@ -242,86 +259,139 @@ class SellerDashboardStore extends ChangeNotifier {
     }
   }
 
-  Future<void> saveProduct(SellerProduct updated) async {
+  Future<bool> saveProduct(SellerProduct updated) async {
     final index = products.indexWhere((p) => p.id == updated.id);
-    if (index == -1) return;
+    if (index == -1) return false;
+
+    final syncedRaw = Map<String, dynamic>.from(updated.raw)
+      ..['title'] = updated.name
+      ..['description'] = updated.description
+      ..['price'] = updated.price
+      ..['stockQuantity'] = updated.stock.toDouble()
+      ..['visibilityStatus'] = updated.isActive ? 1 : 3;
+    if (updated.expiryDate != null) {
+      syncedRaw['expiryDate'] = updated.expiryDate!.toUtc().toIso8601String();
+    }
+    final syncedProduct = updated.copyWith(raw: syncedRaw);
 
     final old = products[index];
-    final next = [...products]..[index] = updated;
+    final next = [...products]..[index] = syncedProduct;
     products = next;
     notifyListeners();
 
+    var succeeded = false;
     try {
-      await _repository.updateProduct(updated);
+      await _repository.updateProduct(syncedProduct);
       errorMessage = null;
+      succeeded = true;
       unawaited(_refreshMlSuggestionsInBackground());
       unawaited(_refreshDemandSuggestionsInBackground());
-    } catch (_) {
+    } catch (e) {
       products = [...products]..[index] = old;
-      errorMessage = 'Saving product failed. Reverted local changes.';
+      errorMessage = _extractErrorMessage(
+        e,
+        fallback: 'Saving product failed. Reverted local changes.',
+      );
     }
     notifyListeners();
+    return succeeded;
   }
 
-  Future<void> updateStock(SellerProduct product, int stock) async {
-    await saveProduct(product.copyWith(stock: stock < 0 ? 0 : stock));
+  Future<bool> relistProduct(
+    SellerProduct product, {
+    required int stock,
+    required DateTime expiryDate,
+    double? price,
+  }) async {
+    final safeStock = stock < 1 ? 1 : stock;
+    final safePrice = (price != null && price > 0) ? price : product.price;
+    final utcExpiry = DateTime.utc(
+      expiryDate.year,
+      expiryDate.month,
+      expiryDate.day,
+      23,
+      59,
+      0,
+    );
+    final updatedRaw = Map<String, dynamic>.from(product.raw)
+      ..['expiryDate'] = utcExpiry.toIso8601String()
+      ..['harvestDate'] = DateTime.now().toUtc().toIso8601String();
+
+    final relisted = product.copyWith(
+      stock: safeStock,
+      price: safePrice,
+      expiryDate: utcExpiry,
+      isActive: true,
+      raw: updatedRaw,
+    );
+
+    final ok = await saveProduct(relisted);
+    if (ok) {
+      try {
+        products = await _repository.getMyProducts();
+        notifyListeners();
+      } catch (_) {}
+    }
+    return ok;
   }
 
-  Future<void> toggleAvailability(SellerProduct product) async {
-    await saveProduct(product.copyWith(isActive: !product.isActive));
+  Future<bool> updateStock(SellerProduct product, int stock) {
+    return saveProduct(product.copyWith(stock: stock < 0 ? 0 : stock));
   }
 
-  Future<void> deleteProduct(SellerProduct product) async {
+  Future<bool> toggleAvailability(SellerProduct product) {
+    return saveProduct(product.copyWith(isActive: !product.isActive));
+  }
+
+  Future<bool> deleteProduct(SellerProduct product) async {
+    return deleteProductsBatch([product]);
+  }
+
+  Future<bool> deleteProductsBatch(List<SellerProduct> targets) async {
+    if (targets.isEmpty) return true;
+
     loading = true;
     errorMessage = null;
     notifyListeners();
 
+    var succeeded = false;
     try {
-      await _repository.deleteProduct(product.id);
-      products = await _repository.getMyProducts();
-      unawaited(_refreshMlSuggestionsInBackground());
-      unawaited(_refreshDemandSuggestionsInBackground());
-    } catch (_) {
-      errorMessage = 'Deleting product failed.';
-    } finally {
-      loading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> clearExpiredProducts() async {
-    final expired = garbageProducts;
-    if (expired.isEmpty) return;
-
-    loading = true;
-    errorMessage = null;
-    notifyListeners();
-
-    try {
-      for (final product in expired) {
+      for (final product in targets) {
         await _repository.deleteProduct(product.id);
       }
       products = await _repository.getMyProducts();
       unawaited(_refreshMlSuggestionsInBackground());
       unawaited(_refreshDemandSuggestionsInBackground());
-    } catch (_) {
-      errorMessage = 'Cleaning expired products failed.';
+      succeeded = true;
+    } catch (e) {
+      errorMessage = _extractErrorMessage(
+        e,
+        fallback: targets.length == 1
+            ? 'Deleting product failed.'
+            : 'Cleaning expired products failed.',
+      );
     } finally {
       loading = false;
       notifyListeners();
     }
+    return succeeded;
   }
 
-  Future<void> updateOrderStatus(
+  Future<bool> clearExpiredProducts() {
+    return deleteProductsBatch(garbageProducts);
+  }
+
+  Future<bool> updateOrderStatus(
     String orderId,
     SellerOrderStatus status, {
     String? reason,
   }) async {
     final index = orders.indexWhere((o) => o.id == orderId);
-    if (index == -1) return;
-    if (_updatingOrderIds.contains(orderId)) return;
+    if (index == -1) return false;
+    if (_updatingOrderIds.contains(orderId)) return false;
 
     final old = orders[index];
+    errorMessage = null;
     orders = [
       ...orders.take(index),
       old.copyWith(
@@ -334,6 +404,7 @@ class SellerDashboardStore extends ChangeNotifier {
     _updatingOrderIds.add(orderId);
     notifyListeners();
 
+    var succeeded = false;
     try {
       final updated = await _applyRemoteStatus(orderId, status, reason: reason);
       final nextIndex = orders.indexWhere((o) => o.id == orderId);
@@ -344,8 +415,10 @@ class SellerDashboardStore extends ChangeNotifier {
           ...orders.skip(nextIndex + 1),
         ];
       }
+      _syncIncomingRequestAlert(playSound: false);
       errorMessage = null;
-    } catch (_) {
+      succeeded = true;
+    } catch (e) {
       final revertIndex = orders.indexWhere((o) => o.id == orderId);
       if (revertIndex != -1) {
         orders = [
@@ -354,11 +427,39 @@ class SellerDashboardStore extends ChangeNotifier {
           ...orders.skip(revertIndex + 1),
         ];
       }
-      errorMessage = 'Updating order failed.';
+      errorMessage = _extractErrorMessage(e);
+
+      // Re-sync orders silently if backend rejected due to stale order status (400/404/409).
+      final statusCode = e is DioException ? e.response?.statusCode : null;
+      if (statusCode == 400 || statusCode == 404 || statusCode == 409) {
+        try {
+          orders = await _repository.getMyStoreOrders();
+          _syncIncomingRequestAlert(playSound: false);
+        } catch (_) {}
+      }
     } finally {
       _updatingOrderIds.remove(orderId);
       notifyListeners();
     }
+    return succeeded;
+  }
+
+  String _extractErrorMessage(
+    Object error, {
+    String fallback = 'Updating order failed.',
+  }) {
+    if (error is DioException) {
+      final data = error.response?.data;
+      if (data is Map) {
+        final msg = (data['message'] ?? data['title'] ?? data['error'] ?? '')
+            .toString()
+            .trim();
+        if (msg.isNotEmpty) return msg;
+      } else if (data is String && data.trim().isNotEmpty && data.length < 180) {
+        return data.trim();
+      }
+    }
+    return fallback;
   }
 
   Future<SellerOrder> _applyRemoteStatus(
@@ -383,6 +484,7 @@ class SellerDashboardStore extends ChangeNotifier {
       case SellerOrderStatus.pending:
       case SellerOrderStatus.completed:
       case SellerOrderStatus.pendingSellerConfirmation:
+      case SellerOrderStatus.cancelled:
         throw Exception('Unsupported status update');
     }
   }

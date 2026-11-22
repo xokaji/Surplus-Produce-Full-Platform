@@ -37,6 +37,9 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public Guid? AssignedDriverId { get; set; }
         public string? AssignedDriverName { get; set; }
         public string? AssignedDriverPhone { get; set; }
+        public double? AssignedDriverLat { get; set; }
+        public double? AssignedDriverLng { get; set; }
+        public DateTime? AssignedDriverLocationUpdatedAt { get; set; }
         public decimal DeliveryFee { get; set; }
         public bool RequiresAdminReview { get; set; }
         public string? AdminReviewReason { get; set; }

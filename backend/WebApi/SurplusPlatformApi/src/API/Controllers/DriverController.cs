@@ -182,6 +182,27 @@ namespace SurplusPlatformApi.src.API.Controllers
             }
         }
 
+        [HttpGet("active-delivery")]
+        public async Task<IActionResult> GetActiveDelivery()
+        {
+            var firebaseUid = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrWhiteSpace(firebaseUid))
+                return Unauthorized();
+
+            try
+            {
+                return Ok(await _driverService.GetActiveDeliveryAsync(firebaseUid));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+            catch (KeyNotFoundException ex)
+            {
+                return NotFound(new { message = ex.Message });
+            }
+        }
+
         [HttpGet("requests/pending")]
         public async Task<IActionResult> GetPendingRequests()
         {
