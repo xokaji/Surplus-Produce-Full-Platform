@@ -19,6 +19,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string VehicleRegistrationNumber { get; set; } = string.Empty;
         public bool IsApproved { get; set; }
         public DriverApprovalStatus Status { get; set; } = DriverApprovalStatus.Pending;
+        public bool RequiresReverification { get; set; }
         public string? RejectionReason { get; set; }
         public bool IsAvailable { get; set; }
         public double CurrentLatitude { get; set; }

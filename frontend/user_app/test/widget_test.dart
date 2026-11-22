@@ -660,5 +660,51 @@ void main() {
         );
       },
     );
+
+    test('DriverProfile.fromJson parses requiresReverification flag cleanly', () {
+      final operational = DriverProfile.fromJson({
+        'id': 'drv-1',
+        'userId': 'usr-1',
+        'applicantName': 'Saman',
+        'vehicleType': 'Bike',
+        'vehicleYear': 2021,
+        'vehicleImageUrl': '/uploads/veh.jpg',
+        'licenseNumber': 'B123456',
+        'nicFrontImageUrl': '/uploads/front.jpg',
+        'nicBackImageUrl': '/uploads/back.jpg',
+        'vehicleRegistrationNumber': 'WP-AB-1234',
+        'isApproved': true,
+        'status': 'Approved',
+        'isAvailable': true,
+        'currentLatitude': 6.9,
+        'currentLongitude': 79.8,
+        'maxDeliveryRadiusKm': 4.0,
+      });
+      expect(operational.isApproved, isTrue);
+      expect(operational.requiresReverification, isFalse);
+
+      final complianceChanged = DriverProfile.fromJson({
+        'id': 'drv-1',
+        'userId': 'usr-1',
+        'applicantName': 'Saman',
+        'vehicleType': 'Car',
+        'vehicleYear': 2023,
+        'vehicleImageUrl': '/uploads/car.jpg',
+        'licenseNumber': 'B999999',
+        'nicFrontImageUrl': '/uploads/front.jpg',
+        'nicBackImageUrl': '/uploads/back.jpg',
+        'vehicleRegistrationNumber': 'WP-CA-9999',
+        'isApproved': false,
+        'status': 'Pending',
+        'requiresReverification': true,
+        'isAvailable': false,
+        'currentLatitude': 6.9,
+        'currentLongitude': 79.8,
+        'maxDeliveryRadiusKm': 4.0,
+      });
+      expect(complianceChanged.isApproved, isFalse);
+      expect(complianceChanged.status, DriverApprovalStatus.pending);
+      expect(complianceChanged.requiresReverification, isTrue);
+    });
   });
 }

@@ -678,12 +678,13 @@ namespace SurplusPlatformApi.FunctionalTests
             }
         }
 
-        // FT-044: Approved Seller and Approved Driver can update operational profile data without losing Approved status
+        // FT-044: Tiered Re-Verification - Operational edits preserve Approved status while compliance edits trigger Pending review
         [Fact]
         public async Task FT_044_ApprovedSellerAndDriver_UpdateOperationalProfile_PreservesApprovedStatus()
         {
             var sellerUser = BuildUser("uid-seller-44", "Nimal Perera", "nimal44@surplus.lk");
             var driverUser = BuildUser("uid-driver-44", "Saman Kumara", "saman44@surplus.lk");
+            var adminUser = BuildUser("uid-admin-44", "Governance Admin", "admin44@surplus.lk");
             var store = BuildApprovedStore(sellerUser.Id, "Thorayaya Home Garden", "BR-44");
             store.NicNumber = "199912345678";
 
@@ -710,15 +711,71 @@ namespace SurplusPlatformApi.FunctionalTests
 
             using (var db = new AppDbContext(_dbFixture.DbOptions))
             {
-                db.Users.AddRange(sellerUser, driverUser);
+                db.Users.AddRange(sellerUser, driverUser, adminUser);
                 db.SellerStores.Add(store);
                 db.DriverProfiles.Add(driverProfile);
                 await db.SaveChangesAsync();
             }
 
-            // 1. Approved Seller updates store profile; Status stays Approved & verified NIC stays locked
+            // 1. Tier-1 Seller operational edit (description, phone, address, GPS) keeps Status == Approved & NIC locked
             using var sellerClient = CreateAuthenticatedClient(TokenFor(sellerUser));
-            var sellerUpdateRes = await sellerClient.PutAsJsonAsync(
+            var sellerOperationalRes = await sellerClient.PutAsJsonAsync(
+                "/api/seller/my-store",
+                new UpdateSellerStoreDto
+                {
+                    StoreName = "Thorayaya Home Garden",
+                    StoreDescription = "Fresh organic surplus tomatoes and leafy greens from Thorayaya.",
+                    PhoneNumber = "+94712345678",
+                    StreetAddress = "Lake Round Road, Thorayaya",
+                    City = "Kurunegala",
+                    District = "Kurunegala",
+                    Country = "Sri Lanka",
+                    GoogleMapsPin = "7.5140,80.4180",
+                    BusinessType = BusinessType.HomeFarmer,
+                    BusinessRegistration = "BR-44",
+                    NicNumber = "000000000000", // Should be ignored while Approved
+                    FoodSafetyAgreementAccepted = true
+                });
+            Assert.Equal(HttpStatusCode.OK, sellerOperationalRes.StatusCode);
+
+            var updatedStore = await sellerOperationalRes.Content.ReadFromJsonAsync<SellerStoreResponseDto>(JsonOptions);
+            Assert.NotNull(updatedStore);
+            Assert.Equal("Thorayaya Home Garden", updatedStore!.StoreName);
+            Assert.Equal(SellerStatus.Approved, updatedStore.Status);
+            Assert.False(updatedStore.RequiresReverification);
+            Assert.Equal("199912345678", updatedStore.NicNumber);
+
+            // 2. Tier-1 Driver operational edit (name, phone, radius, GPS) keeps IsApproved & IsAvailable true
+            using var driverClient = CreateAuthenticatedClient(TokenFor(driverUser));
+            var driverOperationalRes = await driverClient.PutAsJsonAsync(
+                "/api/driver/profile",
+                new UpdateDriverProfileRequestDto
+                {
+                    ApplicantName = "Saman K. Perera",
+                    ApplicantPhone = "+94769876543",
+                    VehicleType = VehicleType.Bike,
+                    VehicleYear = 2020,
+                    VehicleImageUrl = "/uploads/driver/vehicle/uid-driver-44/bike.webp",
+                    LicenseNumber = "B1122334",
+                    VehicleRegistrationNumber = "NWP-AB-1234",
+                    CurrentLatitude = 7.5150,
+                    CurrentLongitude = 80.4190,
+                    MaxDeliveryRadiusKm = 4.0
+                });
+            Assert.Equal(HttpStatusCode.OK, driverOperationalRes.StatusCode);
+
+            var updatedDriver = await driverOperationalRes.Content.ReadFromJsonAsync<DriverProfileResponseDto>(JsonOptions);
+            Assert.NotNull(updatedDriver);
+            Assert.True(updatedDriver!.IsApproved);
+            Assert.Equal(DriverApprovalStatus.Approved, updatedDriver.Status);
+            Assert.False(updatedDriver.RequiresReverification);
+            Assert.True(updatedDriver.IsAvailable);
+            Assert.Equal("Saman K. Perera", updatedDriver.ApplicantName);
+            Assert.Equal("+94769876543", updatedDriver.ApplicantPhone);
+            Assert.Equal(4.0, updatedDriver.MaxDeliveryRadiusKm);
+
+            // 3. Tier-2 Seller compliance edit (StoreName + BusinessRegistration) resets Status to Pending while keeping NIC locked
+            var sellerComplianceRes = await sellerClient.PutAsJsonAsync(
                 "/api/seller/my-store",
                 new UpdateSellerStoreDto
                 {
@@ -730,22 +787,22 @@ namespace SurplusPlatformApi.FunctionalTests
                     District = "Kurunegala",
                     Country = "Sri Lanka",
                     GoogleMapsPin = "7.5140,80.4180",
-                    BusinessType = BusinessType.HomeFarmer,
+                    BusinessType = BusinessType.GroceryReseller,
                     BusinessRegistration = "BR-KUR-44",
-                    NicNumber = "000000000000", // Should be ignored while Approved
+                    NicNumber = "999999999999", // Must still remain locked even during Tier-2 re-verification
                     FoodSafetyAgreementAccepted = true
                 });
-            Assert.Equal(HttpStatusCode.OK, sellerUpdateRes.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, sellerComplianceRes.StatusCode);
 
-            var updatedStore = await sellerUpdateRes.Content.ReadFromJsonAsync<SellerStoreResponseDto>(JsonOptions);
-            Assert.NotNull(updatedStore);
-            Assert.Equal("Thorayaya Organic Farm", updatedStore!.StoreName);
-            Assert.Equal(SellerStatus.Approved, updatedStore.Status);
-            Assert.Equal("199912345678", updatedStore.NicNumber);
+            var pendingStore = await sellerComplianceRes.Content.ReadFromJsonAsync<SellerStoreResponseDto>(JsonOptions);
+            Assert.NotNull(pendingStore);
+            Assert.Equal("Thorayaya Organic Farm", pendingStore!.StoreName);
+            Assert.Equal(SellerStatus.Pending, pendingStore.Status);
+            Assert.True(pendingStore.RequiresReverification);
+            Assert.Equal("199912345678", pendingStore.NicNumber);
 
-            // 2. Approved Driver updates vehicle, radius, and contact phone; IsApproved & IsAvailable stay true
-            using var driverClient = CreateAuthenticatedClient(TokenFor(driverUser));
-            var driverUpdateRes = await driverClient.PutAsJsonAsync(
+            // 4. Tier-2 Driver compliance edit (VehicleType, LicenseNumber, Plate) resets to Pending & sets Offline
+            var driverComplianceRes = await driverClient.PutAsJsonAsync(
                 "/api/driver/profile",
                 new UpdateDriverProfileRequestDto
                 {
@@ -760,17 +817,25 @@ namespace SurplusPlatformApi.FunctionalTests
                     CurrentLongitude = 80.4190,
                     MaxDeliveryRadiusKm = 4.0
                 });
-            Assert.Equal(HttpStatusCode.OK, driverUpdateRes.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, driverComplianceRes.StatusCode);
 
-            var updatedDriver = await driverUpdateRes.Content.ReadFromJsonAsync<DriverProfileResponseDto>(JsonOptions);
-            Assert.NotNull(updatedDriver);
-            Assert.True(updatedDriver!.IsApproved);
-            Assert.Equal(DriverApprovalStatus.Approved, updatedDriver.Status);
-            Assert.True(updatedDriver.IsAvailable);
-            Assert.Equal("Saman K. Perera", updatedDriver.ApplicantName);
-            Assert.Equal("+94769876543", updatedDriver.ApplicantPhone);
-            Assert.Equal(VehicleType.Car, updatedDriver.VehicleType);
-            Assert.Equal(4.0, updatedDriver.MaxDeliveryRadiusKm);
+            var pendingDriver = await driverComplianceRes.Content.ReadFromJsonAsync<DriverProfileResponseDto>(JsonOptions);
+            Assert.NotNull(pendingDriver);
+            Assert.False(pendingDriver!.IsApproved);
+            Assert.False(pendingDriver.IsAvailable);
+            Assert.Equal(DriverApprovalStatus.Pending, pendingDriver.Status);
+            Assert.True(pendingDriver.RequiresReverification);
+            Assert.Equal(VehicleType.Car, pendingDriver.VehicleType);
+
+            // 5. Both re-submitted entities automatically appear in Admin pending queues
+            using var adminClient = CreateAuthenticatedClient(TokenFor(adminUser, "Admin"));
+            var pendingStores = await adminClient.GetFromJsonAsync<List<SellerStoreResponseDto>>(
+                "/api/seller/stores?status=Pending", JsonOptions);
+            Assert.Contains(pendingStores!, s => s.Id == store.Id);
+
+            var pendingDrivers = await adminClient.GetFromJsonAsync<List<DriverProfileResponseDto>>(
+                "/api/admin/drivers/pending", JsonOptions);
+            Assert.Contains(pendingDrivers!, d => d.Id == driverProfile.Id);
         }
 
         [Fact]
@@ -1261,6 +1326,111 @@ namespace SurplusPlatformApi.FunctionalTests
             Assert.False(completedState!.HasActiveDelivery);
             Assert.Equal("Standby", completedState.Phase);
             Assert.Null(completedState.ActiveTarget);
+        }
+
+        // FT-048: Driver with active delivery is blocked from Tier-2 compliance edits but can still save Tier-1 operational edits
+        [Fact]
+        public async Task FT_048_DriverWithActiveDelivery_BlocksComplianceReverificationEdit_AllowsOperationalEdit()
+        {
+            var buyerUser = BuildUser("uid-buyer-48", "Ruwan Buyer", "buyer48@surplus.lk");
+            var sellerUser = BuildUser("uid-seller-48", "Lakshmi Seller", "seller48@surplus.lk");
+            var driverUser = BuildUser("uid-driver-48", "Nuwan Driver", "driver48@surplus.lk");
+            var store = BuildApprovedStore(sellerUser.Id, "Kandy Fresh Mart", "BR-48");
+
+            var driverProfile = new DriverProfile
+            {
+                Id = Guid.NewGuid(),
+                UserId = driverUser.Id,
+                VehicleType = VehicleType.Bike,
+                VehicleYear = 2021,
+                VehicleImageUrl = "/uploads/driver/vehicle/uid-driver-48/bike.webp",
+                LicenseNumber = "B4848484",
+                NicFrontImageUrl = "/uploads/driver/nic_front/uid-driver-48/front.webp",
+                NicBackImageUrl = "/uploads/driver/nic_back/uid-driver-48/back.webp",
+                VehicleRegistrationNumber = "CP-AB-4848",
+                IsApproved = true,
+                Status = DriverApprovalStatus.Approved,
+                IsAvailable = false,
+                CurrentLatitude = 7.2906,
+                CurrentLongitude = 80.6337,
+                MaxDeliveryRadiusKm = 5.0,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            var activeOrder = new Order
+            {
+                Id = Guid.NewGuid(),
+                BuyerUserId = buyerUser.Id,
+                SellerStoreId = store.Id,
+                AssignedDriverId = driverProfile.Id,
+                FulfillmentType = OrderFulfillmentType.Delivery,
+                Status = OrderStatus.ReadyForPickup,
+                DeliveryStatus = DeliveryStatus.Assigned,
+                PaymentMethod = PaymentMethod.CashOnDelivery,
+                DeliveryFee = 120m,
+                TotalAmount = 920m,
+                DeliveryStreet = "Peradeniya Rd",
+                DeliveryCity = "Kandy",
+                DeliveryDistrict = "Kandy",
+                ContactPhone = "+94771234567",
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            };
+
+            using (var db = new AppDbContext(_dbFixture.DbOptions))
+            {
+                db.Users.AddRange(buyerUser, sellerUser, driverUser);
+                db.SellerStores.Add(store);
+                db.DriverProfiles.Add(driverProfile);
+                db.Orders.Add(activeOrder);
+                await db.SaveChangesAsync();
+            }
+
+            using var driverClient = CreateAuthenticatedClient(TokenFor(driverUser));
+
+            // 1. Tier-2 compliance edit (changing plate/licence) is blocked while an active delivery is assigned
+            var blockedRes = await driverClient.PutAsJsonAsync(
+                "/api/driver/profile",
+                new UpdateDriverProfileRequestDto
+                {
+                    ApplicantName = "Nuwan Driver",
+                    ApplicantPhone = "+94775551122",
+                    VehicleType = VehicleType.Bike,
+                    VehicleYear = 2021,
+                    VehicleImageUrl = "/uploads/driver/vehicle/uid-driver-48/bike.webp",
+                    LicenseNumber = "B9999999",
+                    VehicleRegistrationNumber = "CP-ZZ-9999",
+                    CurrentLatitude = 7.2906,
+                    CurrentLongitude = 80.6337,
+                    MaxDeliveryRadiusKm = 5.0
+                });
+            Assert.Equal(HttpStatusCode.BadRequest, blockedRes.StatusCode);
+            var errorBody = await blockedRes.Content.ReadAsStringAsync();
+            Assert.Contains("active delivery", errorBody, StringComparison.OrdinalIgnoreCase);
+
+            // 2. Tier-1 operational edit (updating phone & delivery radius) still succeeds cleanly
+            var allowedRes = await driverClient.PutAsJsonAsync(
+                "/api/driver/profile",
+                new UpdateDriverProfileRequestDto
+                {
+                    ApplicantName = "Nuwan Driver",
+                    ApplicantPhone = "+94775551122",
+                    VehicleType = VehicleType.Bike,
+                    VehicleYear = 2021,
+                    VehicleImageUrl = "/uploads/driver/vehicle/uid-driver-48/bike.webp",
+                    LicenseNumber = "B4848484",
+                    VehicleRegistrationNumber = "CP-AB-4848",
+                    CurrentLatitude = 7.2906,
+                    CurrentLongitude = 80.6337,
+                    MaxDeliveryRadiusKm = 3.5
+                });
+            Assert.Equal(HttpStatusCode.OK, allowedRes.StatusCode);
+            var updated = await allowedRes.Content.ReadFromJsonAsync<DriverProfileResponseDto>(JsonOptions);
+            Assert.NotNull(updated);
+            Assert.True(updated!.IsApproved);
+            Assert.False(updated.RequiresReverification);
+            Assert.Equal(3.5, updated.MaxDeliveryRadiusKm);
         }
     }
 }

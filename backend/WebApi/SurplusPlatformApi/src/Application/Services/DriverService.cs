@@ -136,6 +136,30 @@ namespace SurplusPlatformApi.src.Application.Services
             if (profile.Status == DriverApprovalStatus.Suspended)
                 throw new InvalidOperationException("Suspended driver profiles cannot be updated.");
 
+            var trimmedVehicleImage = dto.VehicleImageUrl.Trim();
+            var trimmedLicense = dto.LicenseNumber.Trim();
+            var trimmedPlate = dto.VehicleRegistrationNumber.Trim();
+
+            var existingVehicleImage = (profile.VehicleImageUrl ?? string.Empty).Trim();
+            var existingLicense = (profile.LicenseNumber ?? string.Empty).Trim();
+            var existingPlate = (profile.VehicleRegistrationNumber ?? string.Empty).Trim();
+
+            var complianceFieldsChanged =
+                profile.VehicleType != dto.VehicleType ||
+                profile.VehicleYear != dto.VehicleYear ||
+                !string.Equals(existingVehicleImage, trimmedVehicleImage, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(existingLicense, trimmedLicense, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(existingPlate, trimmedPlate, StringComparison.OrdinalIgnoreCase);
+
+            var wasApproved = profile.IsApproved && profile.Status == DriverApprovalStatus.Approved;
+            var requiresReverification = wasApproved && complianceFieldsChanged;
+
+            if (requiresReverification && await _orderRepository.HasActiveDeliveryForDriverAsync(profile.Id))
+            {
+                throw new InvalidOperationException(
+                    "Complete your active delivery before changing vehicle or driving licence details, as those changes require Admin re-verification.");
+            }
+
             bool userModified = false;
             if (!string.IsNullOrWhiteSpace(dto.ApplicantName))
             {
@@ -168,9 +192,9 @@ namespace SurplusPlatformApi.src.Application.Services
 
             profile.VehicleType = dto.VehicleType;
             profile.VehicleYear = dto.VehicleYear;
-            profile.VehicleImageUrl = dto.VehicleImageUrl.Trim();
-            profile.LicenseNumber = dto.LicenseNumber.Trim();
-            profile.VehicleRegistrationNumber = dto.VehicleRegistrationNumber.Trim();
+            profile.VehicleImageUrl = trimmedVehicleImage;
+            profile.LicenseNumber = trimmedLicense;
+            profile.VehicleRegistrationNumber = trimmedPlate;
             profile.MaxDeliveryRadiusKm = Math.Round(dto.MaxDeliveryRadiusKm, 1);
 
             if (dto.CurrentLatitude.HasValue)
@@ -178,11 +202,21 @@ namespace SurplusPlatformApi.src.Application.Services
             if (dto.CurrentLongitude.HasValue)
                 profile.CurrentLongitude = dto.CurrentLongitude.Value;
 
+            if (requiresReverification)
+            {
+                profile.IsApproved = false;
+                profile.IsAvailable = false;
+                profile.Status = DriverApprovalStatus.Pending;
+                profile.RejectionReason = null;
+            }
+
             profile.UpdatedAt = DateTime.UtcNow;
             profile.User = user;
 
             await _driverProfileRepository.UpdateAsync(profile);
-            return MapToDto(profile);
+            var response = MapToDto(profile);
+            response.RequiresReverification = requiresReverification;
+            return response;
         }
 
         public async Task<DriverProfileResponseDto> GetMeAsync(string firebaseUid)

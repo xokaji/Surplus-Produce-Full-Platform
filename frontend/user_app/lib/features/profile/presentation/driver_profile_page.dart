@@ -193,6 +193,112 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
     }
   }
 
+  List<String> _changedComplianceFields(
+    DriverProfile profile, {
+    required int nextYear,
+    required String nextVehicleUrl,
+  }) {
+    final changed = <String>[];
+    if (_vehicleType != profile.vehicleType) {
+      changed.add('Vehicle Type');
+    }
+    if (nextYear != profile.vehicleYear) {
+      changed.add('Vehicle Year');
+    }
+    if (nextVehicleUrl.trim().toLowerCase() !=
+        profile.vehicleImageUrl.trim().toLowerCase()) {
+      changed.add('Vehicle Photo');
+    }
+    if (_plateController.text.trim().toLowerCase() !=
+        profile.vehicleRegistrationNumber.trim().toLowerCase()) {
+      changed.add('Registration Plate Number');
+    }
+    if (_licenseController.text.trim().toLowerCase() !=
+        profile.licenseNumber.trim().toLowerCase()) {
+      changed.add('Driving Licence Number');
+    }
+    return changed;
+  }
+
+  Future<bool> _confirmDriverReverification(List<String> changedFields) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.verified_user_outlined, color: Color(0xFFD97706)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Admin Re-Verification Required',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'You edited vehicle or driving licence compliance details:',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            for (final field in changedFields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.circle,
+                      size: 6,
+                      color: Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        field,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 10),
+            const Text(
+              'Saving these changes will set you Offline and place your profile in Pending Review until Admin re-verifies your updated details.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Color(0xFF475569),
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+            ),
+            child: const Text('Submit for Review'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _saveDriverProfile(DriverProfile currentProfile) async {
     if (!_formKey.currentState!.validate()) return;
     final vehicleUrl = (_vehicleImageUrl ?? currentProfile.vehicleImageUrl).trim();
@@ -203,10 +309,37 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
       return;
     }
 
+    final year = int.tryParse(_yearController.text.trim()) ??
+        currentProfile.vehicleYear;
+    final wasApproved = currentProfile.isApproved &&
+        currentProfile.status == DriverApprovalStatus.approved;
+    final changedCompliance = _changedComplianceFields(
+      currentProfile,
+      nextYear: year,
+      nextVehicleUrl: vehicleUrl,
+    );
+
+    if (wasApproved && changedCompliance.isNotEmpty) {
+      final hasActiveDelivery =
+          ref.read(driverControllerProvider).valueOrNull?.activeDelivery != null;
+      if (hasActiveDelivery) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFFDC2626),
+            content: Text(
+              'Complete your active delivery before changing vehicle or driving licence details.',
+            ),
+          ),
+        );
+        return;
+      }
+
+      final proceed = await _confirmDriverReverification(changedCompliance);
+      if (!proceed || !mounted) return;
+    }
+
     setState(() => _isSaving = true);
     try {
-      final year = int.tryParse(_yearController.text.trim()) ??
-          currentProfile.vehicleYear;
       final updated =
           await ref.read(driverControllerProvider.notifier).updateProfile(
                 applicantName: _nameController.text.trim(),
@@ -222,13 +355,27 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                 maxDeliveryRadiusKm: _radiusKm,
               );
       if (!mounted) return;
+      final triggeredReverification = updated.requiresReverification ||
+          (wasApproved && !updated.isApproved);
       setState(() {
         _syncFromProfile(updated);
         _isEditing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Driver profile updated successfully.')),
-      );
+      if (triggeredReverification) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFFD97706),
+            content: Text(
+              'Vehicle/licence changes saved. Your driver profile is now pending Admin re-verification.',
+            ),
+          ),
+        );
+        context.go('/driver');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Driver profile updated successfully.')),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -745,25 +892,27 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                     padding: const EdgeInsets.all(10),
                     margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0FDF4),
+                      color: const Color(0xFFFFFBEB),
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: const Color(0xFFBBF7D0)),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
                     ),
                     child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Icon(
                           Icons.verified_user_outlined,
                           size: 17,
-                          color: Color(0xFF15803D),
+                          color: Color(0xFFB45309),
                         ),
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Updating contact, radius, GPS, or vehicle details keeps your Approved driver status active.',
+                            'Name, phone, avatar, GPS, and delivery radius save instantly. Changing vehicle or driving licence details pauses deliveries until Admin re-verifies your profile.',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: Color(0xFF166534),
+                              color: Color(0xFF92400E),
+                              height: 1.35,
                             ),
                           ),
                         ),
@@ -869,6 +1018,13 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                     initialValue: _vehicleType,
                     decoration: InputDecoration(
                       labelText: 'Vehicle Type',
+                      helperText: profile.isApproved
+                          ? 'Requires Admin re-verification if changed'
+                          : null,
+                      helperStyle: const TextStyle(
+                        color: Color(0xFFB45309),
+                        fontWeight: FontWeight.w600,
+                      ),
                       prefixIcon: const Icon(Icons.two_wheeler_outlined),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -888,6 +1044,7 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                   ),
                   const SizedBox(height: 12),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: TextFormField(
@@ -895,6 +1052,14 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
                             labelText: 'Vehicle Year',
+                            helperText: profile.isApproved
+                                ? 'Re-verification if changed'
+                                : null,
+                            helperStyle: const TextStyle(
+                              color: Color(0xFFB45309),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
                             prefixIcon:
                                 const Icon(Icons.calendar_today_outlined),
                             border: OutlineInputBorder(
@@ -917,6 +1082,14 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                           controller: _plateController,
                           decoration: InputDecoration(
                             labelText: 'Plate Number',
+                            helperText: profile.isApproved
+                                ? 'Re-verification if changed'
+                                : null,
+                            helperStyle: const TextStyle(
+                              color: Color(0xFFB45309),
+                              fontWeight: FontWeight.w600,
+                              fontSize: 11,
+                            ),
                             prefixIcon:
                                 const Icon(Icons.directions_car_outlined),
                             border: OutlineInputBorder(
@@ -936,6 +1109,13 @@ class _DriverProfilePageState extends ConsumerState<DriverProfilePage> {
                     controller: _licenseController,
                     decoration: InputDecoration(
                       labelText: 'Driving Licence Number',
+                      helperText: profile.isApproved
+                          ? 'Requires Admin re-verification if changed'
+                          : null,
+                      helperStyle: const TextStyle(
+                        color: Color(0xFFB45309),
+                        fontWeight: FontWeight.w600,
+                      ),
                       prefixIcon: const Icon(Icons.badge_outlined),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),

@@ -88,7 +88,23 @@ namespace SurplusPlatformApi.src.Application.Services
             if (user.IsSuspended)
                 throw new InvalidOperationException("Suspended seller accounts cannot modify their store profile.");
 
-            store.StoreName = dto.StoreName.Trim();
+            var wasApproved = store.Status == SellerStatus.Approved;
+            var trimmedStoreName = dto.StoreName.Trim();
+            var nextBusinessRegistration = string.IsNullOrWhiteSpace(dto.BusinessRegistration)
+                ? (store.BusinessRegistration ?? string.Empty).Trim()
+                : dto.BusinessRegistration.Trim();
+
+            var existingStoreName = (store.StoreName ?? string.Empty).Trim();
+            var existingBusinessRegistration = (store.BusinessRegistration ?? string.Empty).Trim();
+
+            var complianceFieldsChanged =
+                !string.Equals(existingStoreName, trimmedStoreName, StringComparison.OrdinalIgnoreCase) ||
+                store.BusinessType != dto.BusinessType ||
+                !string.Equals(existingBusinessRegistration, nextBusinessRegistration, StringComparison.OrdinalIgnoreCase);
+
+            var requiresReverification = wasApproved && complianceFieldsChanged;
+
+            store.StoreName = trimmedStoreName;
             if (!string.IsNullOrWhiteSpace(dto.StoreLogoUrl))
                 store.StoreLogoUrl = dto.StoreLogoUrl.Trim();
             store.StoreDescription = dto.StoreDescription.Trim();
@@ -102,16 +118,26 @@ namespace SurplusPlatformApi.src.Application.Services
             if (!string.IsNullOrWhiteSpace(dto.GoogleMapsPin))
                 store.GoogleMapsPin = dto.GoogleMapsPin.Trim();
             store.BusinessType = dto.BusinessType;
-            if (!string.IsNullOrWhiteSpace(dto.NicNumber) && store.Status != SellerStatus.Approved)
+            // Verified NIC stays permanently locked once the store has been approved
+            if (!string.IsNullOrWhiteSpace(dto.NicNumber) && !wasApproved)
                 store.NicNumber = dto.NicNumber.Trim();
-            store.BusinessRegistration = string.IsNullOrWhiteSpace(dto.BusinessRegistration)
+            store.BusinessRegistration = string.IsNullOrWhiteSpace(nextBusinessRegistration)
                 ? store.BusinessRegistration
-                : dto.BusinessRegistration.Trim();
+                : nextBusinessRegistration;
             store.FoodSafetyAgreementAccepted = dto.FoodSafetyAgreementAccepted;
+
+            if (requiresReverification)
+            {
+                store.Status = SellerStatus.Pending;
+                store.RejectionReason = null;
+            }
+
             store.UpdatedAt = DateTime.UtcNow;
 
             await _sellerStoreRepository.UpdateAsync(store);
-            return await MapToDtoWithStatsAsync(store);
+            var response = await MapToDtoWithStatsAsync(store);
+            response.RequiresReverification = requiresReverification;
+            return response;
         }
 
         public async Task<SellerStoreResponseDto> ResubmitMyStoreAsync(string firebaseUid)

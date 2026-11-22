@@ -362,8 +362,125 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
     }
   }
 
+  int _storedBusinessType() {
+    final rawBType = _store['businessType'] ?? _store['BusinessType'];
+    if (rawBType is num) {
+      return rawBType.toInt() == 1 ? 1 : 0;
+    }
+    final bText = '${rawBType ?? ''}'.toLowerCase();
+    return bText.contains('grocery') || bText.contains('1') ? 1 : 0;
+  }
+
+  List<String> _changedComplianceFields() {
+    final changed = <String>[];
+    final currentName = _value(const ['storeName']).trim();
+    final nextName = _storeNameController.text.trim();
+    if (currentName.toLowerCase() != nextName.toLowerCase()) {
+      changed.add('Store Name');
+    }
+
+    if (_businessType != _storedBusinessType()) {
+      changed.add('Business Type');
+    }
+
+    final currentReg = _value(const ['businessRegistration']).trim();
+    final nextReg = _regNoController.text.trim();
+    if (nextReg.isNotEmpty &&
+        currentReg.toLowerCase() != nextReg.toLowerCase()) {
+      changed.add('Business Registration No.');
+    }
+    return changed;
+  }
+
+  Future<bool> _confirmSellerReverification(List<String> changedFields) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Row(
+          children: [
+            Icon(Icons.verified_user_outlined, color: Color(0xFFD97706)),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Admin Re-Verification Required',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'You edited compliance-sensitive store details:',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            for (final field in changedFields)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.circle,
+                      size: 6,
+                      color: Color(0xFFD97706),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        field,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF0F172A),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 10),
+            const Text(
+              'Saving these changes will temporarily move your store to Pending Review until Admin re-approves the updated details.',
+              style: TextStyle(
+                fontSize: 12.5,
+                color: Color(0xFF475569),
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFD97706),
+            ),
+            child: const Text('Submit for Review'),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
+  }
+
   Future<void> _saveStoreChanges() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final wasApproved = SellerRepository.extractIsApproved(_store);
+    final changedCompliance = _changedComplianceFields();
+    if (wasApproved && changedCompliance.isNotEmpty) {
+      final proceed = await _confirmSellerReverification(changedCompliance);
+      if (!proceed || !mounted) return;
+    }
+
     setState(() => _isSaving = true);
     try {
       final district = (_selectedDistrict ?? 'Kurunegala').trim();
@@ -390,14 +507,29 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
         foodSafetyAgreementAccepted: true,
       );
       if (!mounted) return;
+      final triggeredReverification =
+          updated['requiresReverification'] == true ||
+          (wasApproved && !SellerRepository.extractIsApproved(updated));
       setState(() {
         _store = updated;
         _syncControllersFromStore();
         _isEditing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Seller store profile updated.')),
-      );
+      if (triggeredReverification) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            backgroundColor: Color(0xFFD97706),
+            content: Text(
+              'Compliance changes saved. Your store is now pending Admin re-verification.',
+            ),
+          ),
+        );
+        context.go('/seller/pending-approval');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Seller store profile updated.')),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -839,10 +971,52 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              if (verified)
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  margin: const EdgeInsets.only(bottom: 14),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFFBEB),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFFFDE68A),
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        Icons.verified_user_outlined,
+                                        size: 17,
+                                        color: Color(0xFFB45309),
+                                      ),
+                                      SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          'Logo, banner, description, phone, address, and GPS save instantly. Changing Store Name, Business Type, or Registration No. requires Admin re-verification.',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: Color(0xFF92400E),
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               TextFormField(
                                 controller: _storeNameController,
                                 decoration: InputDecoration(
                                   labelText: 'Store Name',
+                                  helperText: verified
+                                      ? 'Changing this requires Admin re-verification'
+                                      : null,
+                                  helperStyle: const TextStyle(
+                                    color: Color(0xFFB45309),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                   prefixIcon:
                                       const Icon(Icons.storefront_outlined),
                                   border: OutlineInputBorder(
@@ -903,6 +1077,13 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                                 initialValue: _businessType,
                                 decoration: InputDecoration(
                                   labelText: 'Business Type',
+                                  helperText: verified
+                                      ? 'Changing this requires Admin re-verification'
+                                      : null,
+                                  helperStyle: const TextStyle(
+                                    color: Color(0xFFB45309),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                   prefixIcon:
                                       const Icon(Icons.business_outlined),
                                   border: OutlineInputBorder(
@@ -931,6 +1112,13 @@ class _SellerProfilePageState extends State<SellerProfilePage> {
                                 decoration: InputDecoration(
                                   labelText:
                                       'Business Registration No. (Optional)',
+                                  helperText: verified
+                                      ? 'Changing this requires Admin re-verification'
+                                      : null,
+                                  helperStyle: const TextStyle(
+                                    color: Color(0xFFB45309),
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                   prefixIcon: const Icon(Icons.badge_outlined),
                                   border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(12),

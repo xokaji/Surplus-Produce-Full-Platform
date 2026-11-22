@@ -128,6 +128,7 @@ class DriverProfile {
     required this.vehicleRegistrationNumber,
     required this.isApproved,
     this.status = DriverApprovalStatus.pending,
+    this.requiresReverification = false,
     this.rejectionReason,
     required this.isAvailable,
     required this.currentLatitude,
@@ -153,6 +154,7 @@ class DriverProfile {
   final String vehicleRegistrationNumber;
   final bool isApproved;
   final DriverApprovalStatus status;
+  final bool requiresReverification;
   final String? rejectionReason;
   final bool isAvailable;
   final double currentLatitude;
@@ -184,6 +186,7 @@ class DriverProfile {
       vehicleRegistrationNumber: vehicleRegistrationNumber,
       isApproved: isApproved,
       status: status,
+      requiresReverification: requiresReverification,
       rejectionReason: rejectionReason,
       isAvailable: isAvailable ?? this.isAvailable,
       currentLatitude: currentLatitude ?? this.currentLatitude,
@@ -229,6 +232,7 @@ class DriverProfile {
       ]),
       isApproved: isApproved,
       status: status,
+      requiresReverification: _bool(json, const ['requiresReverification']),
       rejectionReason: _nullableString(json, const ['rejectionReason']),
       isAvailable: _bool(json, const ['isAvailable']),
       currentLatitude: _double(json, const ['currentLatitude']),
