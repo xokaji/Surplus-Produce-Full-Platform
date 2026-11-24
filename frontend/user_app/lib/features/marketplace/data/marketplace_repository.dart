@@ -238,18 +238,29 @@ class MarketplaceRepository {
         .map(
           (row) => MarketplaceShopBanner(
             id: (_first(row, const ['id']) ?? '').toString(),
-            title: (_first(row, const ['title']) ?? '').toString(),
-            subtitle: (_first(row, const ['subtitle']) ?? '').toString(),
+            title: (_first(row, const ['title']) ?? '').toString().trim(),
+            subtitle: (_first(row, const ['subtitle']) ?? '').toString().trim(),
             imageUrl: _resolveImageUrl(
               (_first(row, const ['imageUrl']) ?? '').toString(),
               baseUri,
             ),
             sortOrder: _int(_first(row, const ['sortOrder'])),
+            createdAt: DateTime.tryParse(
+              (_first(row, const ['createdAt']) ?? '').toString(),
+            ),
           ),
         )
-        .where((b) => b.imageUrl.trim().isNotEmpty)
+        .where(
+          (b) => b.imageUrl.trim().isNotEmpty || b.title.trim().isNotEmpty,
+        )
         .toList()
-      ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      ..sort((a, b) {
+        final byOrder = a.sortOrder.compareTo(b.sortOrder);
+        if (byOrder != 0) return byOrder;
+        final aTime = a.createdAt?.millisecondsSinceEpoch ?? 0;
+        final bTime = b.createdAt?.millisecondsSinceEpoch ?? 0;
+        return bTime.compareTo(aTime);
+      });
   }
 
   List<Map<String, dynamic>> _extractList(dynamic data) {

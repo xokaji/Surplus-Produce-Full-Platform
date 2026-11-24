@@ -748,6 +748,7 @@ class _MarketplaceShopTabState extends State<MarketplaceShopTab> {
                         padding: const EdgeInsets.only(top: AppSpacing.md),
                         child: ShopBannerCarousel(
                           banners: banners,
+                          liveDealCount: topDeals.length,
                           onShopDealsPressed: _activateNearExpiryDealsFromBanner,
                         ),
                       ),

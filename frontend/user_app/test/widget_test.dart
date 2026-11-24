@@ -10,7 +10,9 @@ import 'package:surplify/core/utils/currency_formatter.dart';
 import 'package:surplify/features/auth/presentation/login_page.dart';
 import 'package:surplify/features/driver/domain/driver_models.dart';
 import 'package:surplify/features/driver/presentation/widgets/driver_active_trip_map.dart';
+import 'package:surplify/features/marketplace/domain/marketplace_shop_banner.dart';
 import 'package:surplify/features/marketplace/presentation/tabs/shop_tab.dart';
+import 'package:surplify/features/marketplace/presentation/widgets/shop_banner_carousel.dart';
 import 'package:surplify/features/seller/src/application/seller_dashboard_store.dart';
 import 'package:surplify/features/seller/src/domain/seller_models.dart';
 import 'package:surplify/features/seller/src/presentation/tabs/seller_garbage_tab.dart';
@@ -706,5 +708,86 @@ void main() {
       expect(complianceChanged.status, DriverApprovalStatus.pending);
       expect(complianceChanged.requiresReverification, isTrue);
     });
+
+    testWidgets(
+      'ShopBannerCarousel renders Editorial Hero Spotlight for single & multiple Admin deals with NEW badge and whole-card tap without overflow on narrow screens',
+      (WidgetTester tester) async {
+        var tapCount = 0;
+        final recentBanner = MarketplaceShopBanner(
+          id: 'banner-new',
+          title: 'Weekend Harvest Flash Sale',
+          subtitle: 'Save up to 40% on freshly harvested tropical produce.',
+          imageUrl: '',
+          sortOrder: 0,
+          createdAt: DateTime.now().toUtc().subtract(const Duration(hours: 2)),
+        );
+        final olderBanner = MarketplaceShopBanner(
+          id: 'banner-old',
+          title: 'Organic Upcountry Greens',
+          subtitle: 'Direct from Kandy growers before sunset expiry.',
+          imageUrl: '',
+          sortOrder: 1,
+          createdAt: DateTime.now().toUtc().subtract(const Duration(days: 10)),
+        );
+
+        // 1. Single banner -> full-width layout with Live Promo + NEW DEAL badge
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  child: ShopBannerCarousel(
+                    banners: [recentBanner],
+                    liveDealCount: 6,
+                    onShopDealsPressed: () => tapCount++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Featured Deals'), findsOneWidget);
+        expect(find.text('Live Promo'), findsOneWidget);
+        expect(find.text('NEW DEAL'), findsOneWidget);
+        expect(find.text('Weekend Harvest Flash Sale'), findsOneWidget);
+        expect(find.text('6 rescue deals live nearby'), findsOneWidget);
+        expect(find.text('Explore Deals'), findsOneWidget);
+        expect(find.text('1 / 1'), findsNothing);
+
+        // Whole-card tap triggers callback
+        await tester.tap(find.text('Weekend Harvest Flash Sale'));
+        await tester.pumpAndSettle();
+        expect(tapCount, 1);
+
+        // 2. Multiple banners -> Active count + 1 / 2 counter pill
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 320,
+                  child: ShopBannerCarousel(
+                    banners: [recentBanner, olderBanner],
+                    liveDealCount: 1,
+                    onShopDealsPressed: () => tapCount++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('2 Active'), findsOneWidget);
+        expect(find.text('1 / 2'), findsOneWidget);
+        expect(find.text('FEATURED'), findsOneWidget);
+        expect(find.text('1 rescue deal live nearby'), findsWidgets);
+        expect(olderBanner.isNew, isFalse);
+        expect(recentBanner.isNew, isTrue);
+      },
+    );
   });
 }
