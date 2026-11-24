@@ -1,4 +1,4 @@
-# Surplify — Surplus Produce Redistribution Platform
+# Surplify - Surplus Produce Redistribution Platform
 
 [![.NET 9](https://img.shields.io/badge/.NET-9.0-512BD4?logo=dotnet&logoColor=white)](https://dotnet.microsoft.com/)
 [![Flutter](https://img.shields.io/badge/Flutter-3.38-02569B?logo=flutter&logoColor=white)](https://flutter.dev/)
