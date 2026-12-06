@@ -87,6 +87,16 @@ class PayHereCheckoutSession {
     required this.currency,
     required this.hash,
     required this.itemsSummary,
+    this.mobileMerchantSecret,
+    this.items,
+    this.notifyUrl = '',
+    this.firstName = 'Surplify',
+    this.lastName = 'Customer',
+    this.email = 'buyer@surplify.lk',
+    this.phone = '+94770000000',
+    this.address = 'Colombo',
+    this.city = 'Colombo',
+    this.country = 'Sri Lanka',
   });
 
   final String orderId;
@@ -96,13 +106,32 @@ class PayHereCheckoutSession {
   final String checkoutActionUrl;
   final String hostedCheckoutBridgeUrl;
   final String merchantId;
+  final String? mobileMerchantSecret;
   final double amount;
   final String amountFormatted;
   final String currency;
   final String hash;
   final String itemsSummary;
+  final String? items;
+  final String notifyUrl;
+  final String firstName;
+  final String lastName;
+  final String email;
+  final String phone;
+  final String address;
+  final String city;
+  final String country;
 
   factory PayHereCheckoutSession.fromJson(Map<String, dynamic> json) {
+    final rawMobileSecret =
+        (json['mobileMerchantSecret'] ?? json['MobileMerchantSecret'])
+            ?.toString()
+            .trim();
+    final rawItems = (json['items'] ?? json['Items'])?.toString().trim();
+    final itemsSummary =
+        (json['itemsSummary'] ?? json['ItemsSummary'] ?? 'Produce Order')
+            .toString();
+
     return PayHereCheckoutSession(
       orderId: (json['orderId'] ?? json['OrderId'] ?? '').toString(),
       shortOrderCode:
@@ -120,15 +149,29 @@ class PayHereCheckoutSession {
               '')
           .toString(),
       merchantId: (json['merchantId'] ?? json['MerchantId'] ?? '').toString(),
+      mobileMerchantSecret:
+          (rawMobileSecret != null && rawMobileSecret.isNotEmpty)
+              ? rawMobileSecret
+              : null,
       amount: _toDouble(json['amount'] ?? json['Amount']),
       amountFormatted:
           (json['amountFormatted'] ?? json['AmountFormatted'] ?? '0.00')
               .toString(),
       currency: (json['currency'] ?? json['Currency'] ?? 'LKR').toString(),
       hash: (json['hash'] ?? json['Hash'] ?? '').toString(),
-      itemsSummary:
-          (json['itemsSummary'] ?? json['ItemsSummary'] ?? 'Produce Order')
-              .toString(),
+      itemsSummary: itemsSummary,
+      items: (rawItems != null && rawItems.isNotEmpty) ? rawItems : itemsSummary,
+      notifyUrl: (json['notifyUrl'] ?? json['NotifyUrl'] ?? '').toString(),
+      firstName:
+          (json['firstName'] ?? json['FirstName'] ?? 'Surplify').toString(),
+      lastName:
+          (json['lastName'] ?? json['LastName'] ?? 'Customer').toString(),
+      email:
+          (json['email'] ?? json['Email'] ?? 'buyer@surplify.lk').toString(),
+      phone: (json['phone'] ?? json['Phone'] ?? '+94770000000').toString(),
+      address: (json['address'] ?? json['Address'] ?? 'Colombo').toString(),
+      city: (json['city'] ?? json['City'] ?? 'Colombo').toString(),
+      country: (json['country'] ?? json['Country'] ?? 'Sri Lanka').toString(),
     );
   }
 }

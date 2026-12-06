@@ -4,6 +4,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
     {
         public string MerchantId { get; set; } = string.Empty;
         public string MerchantSecret { get; set; } = string.Empty;
+        public string? MobileMerchantSecret { get; set; }
         public bool Sandbox { get; set; } = true;
         public string NotifyUrl { get; set; } = string.Empty;
         public string ReturnUrl { get; set; } = string.Empty;

@@ -533,6 +533,134 @@ namespace SurplusPlatformApi.FunctionalTests
             Assert.Equal(PaymentStatus.PartiallyRefunded, statusB!.PaymentStatus);
         }
 
+        [Fact]
+        public async Task Hybrid_04_PayHereNotify_AcceptsMobileSecretFirst_AndFallsBackToWebSecret()
+        {
+            const string mobileSecret = "TEST_MOBILE_APP_SECRET_999";
+            const string webSecret = "TEST_WEB_DOMAIN_SECRET_111";
+
+            await using var dualSecretFactory = _factory.WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureServices(services =>
+                {
+                    services.PostConfigure<PayHereConfig>(cfg =>
+                    {
+                        cfg.MerchantId = "1239790";
+                        cfg.MerchantSecret = webSecret;
+                        cfg.MobileMerchantSecret = mobileSecret;
+                        cfg.Sandbox = true;
+                    });
+                });
+            });
+
+            var (buyer, _, _, _, _, produce) = await SeedMarketplaceAsync(producePrice: 750m, stock: 20);
+            var buyerClient = dualSecretFactory.CreateClient();
+            buyerClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", TokenFor(buyer));
+            var anonClient = dualSecretFactory.CreateClient();
+
+            // Order 1 -> verified with MobileMerchantSecret
+            await buyerClient.PutAsJsonAsync($"/api/cart/items/{produce.Id}", new { quantity = 2 });
+            var order1Res = await buyerClient.PostAsJsonAsync("/api/orders", new PlaceOrderRequestDto
+            {
+                FulfillmentType = OrderFulfillmentType.Pickup,
+                PaymentMethod = PaymentMethod.OnlinePayHere
+            });
+            Assert.Equal(HttpStatusCode.OK, order1Res.StatusCode);
+            var order1 = await order1Res.Content.ReadFromJsonAsync<OrderResponseDto>(JsonOptions);
+            Assert.NotNull(order1);
+
+            // Initiate response must expose MobileMerchantSecret and Items additively
+            var init1Res = await buyerClient.PostAsync($"/api/payments/payhere/initiate/{order1!.Id}", null);
+            Assert.Equal(HttpStatusCode.OK, init1Res.StatusCode);
+            var session1 = await init1Res.Content.ReadFromJsonAsync<PayHereInitiateResponseDto>(JsonOptions);
+            Assert.NotNull(session1);
+            Assert.Equal(mobileSecret, session1!.MobileMerchantSecret);
+            Assert.False(string.IsNullOrWhiteSpace(session1.Items));
+            Assert.Equal(session1.ItemsSummary, session1.Items);
+
+            var mobileSig = ComputePayHereNotifySig(
+                session1.MerchantId,
+                order1.Id.ToString("D"),
+                session1.AmountFormatted,
+                "LKR",
+                "2",
+                mobileSecret);
+            var mobileNotifyRes = await anonClient.PostAsync("/api/payments/payhere/notify", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["merchant_id"] = session1.MerchantId,
+                ["order_id"] = order1.Id.ToString("D"),
+                ["payment_id"] = "PH-MOB-001",
+                ["payhere_amount"] = session1.AmountFormatted,
+                ["payhere_currency"] = "LKR",
+                ["status_code"] = "2",
+                ["md5sig"] = mobileSig
+            }));
+            Assert.Equal(HttpStatusCode.OK, mobileNotifyRes.StatusCode);
+
+            var status1 = await buyerClient.GetFromJsonAsync<OrderPaymentStatusDto>(
+                $"/api/payments/orders/{order1.Id}/status", JsonOptions);
+            Assert.Equal(PaymentStatus.Paid, status1!.PaymentStatus);
+            Assert.Equal("PH-MOB-001", status1.PayHerePaymentId);
+
+            // Order 2 -> verified with fallback web MerchantSecret
+            await buyerClient.PutAsJsonAsync($"/api/cart/items/{produce.Id}", new { quantity = 1 });
+            var order2Res = await buyerClient.PostAsJsonAsync("/api/orders", new PlaceOrderRequestDto
+            {
+                FulfillmentType = OrderFulfillmentType.Pickup,
+                PaymentMethod = PaymentMethod.OnlinePayHere
+            });
+            Assert.Equal(HttpStatusCode.OK, order2Res.StatusCode);
+            var order2 = await order2Res.Content.ReadFromJsonAsync<OrderResponseDto>(JsonOptions);
+            Assert.NotNull(order2);
+
+            var init2Res = await buyerClient.PostAsync($"/api/payments/payhere/initiate/{order2!.Id}", null);
+            var session2 = await init2Res.Content.ReadFromJsonAsync<PayHereInitiateResponseDto>(JsonOptions);
+
+            var webSig = ComputePayHereNotifySig(
+                session2!.MerchantId,
+                order2.Id.ToString("D"),
+                session2.AmountFormatted,
+                "LKR",
+                "2",
+                webSecret);
+            var webNotifyRes = await anonClient.PostAsync("/api/payments/payhere/notify", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["merchant_id"] = session2.MerchantId,
+                ["order_id"] = order2.Id.ToString("D"),
+                ["payment_id"] = "PH-WEB-002",
+                ["payhere_amount"] = session2.AmountFormatted,
+                ["payhere_currency"] = "LKR",
+                ["status_code"] = "2",
+                ["md5sig"] = webSig
+            }));
+            Assert.Equal(HttpStatusCode.OK, webNotifyRes.StatusCode);
+
+            var status2 = await buyerClient.GetFromJsonAsync<OrderPaymentStatusDto>(
+                $"/api/payments/orders/{order2.Id}/status", JsonOptions);
+            Assert.Equal(PaymentStatus.Paid, status2!.PaymentStatus);
+            Assert.Equal("PH-WEB-002", status2.PayHerePaymentId);
+
+            // Invalid secret must still be rejected
+            var badSig = ComputePayHereNotifySig(
+                session2.MerchantId,
+                order2.Id.ToString("D"),
+                session2.AmountFormatted,
+                "LKR",
+                "2",
+                "WRONG_SECRET");
+            var badNotifyRes = await anonClient.PostAsync("/api/payments/payhere/notify", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["merchant_id"] = session2.MerchantId,
+                ["order_id"] = order2.Id.ToString("D"),
+                ["payment_id"] = "PH-BAD-003",
+                ["payhere_amount"] = session2.AmountFormatted,
+                ["payhere_currency"] = "LKR",
+                ["status_code"] = "2",
+                ["md5sig"] = badSig
+            }));
+            Assert.Equal(HttpStatusCode.BadRequest, badNotifyRes.StatusCode);
+        }
+
         private static string ComputePayHereNotifySig(
             string merchantId,
             string orderId,

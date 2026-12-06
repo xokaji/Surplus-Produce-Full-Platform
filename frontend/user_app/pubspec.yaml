@@ -34,6 +34,7 @@ dependencies:
   google_mlkit_image_labeling: ^0.15.0
   audioplayers: ^6.7.1
   mobile_scanner: ^7.5.0
+  payhere_mobilesdk_flutter: ^3.2.3
 
 dev_dependencies:
   flutter_test:

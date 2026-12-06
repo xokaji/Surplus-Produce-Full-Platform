@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:payhere_mobilesdk_flutter/payhere_mobilesdk_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/network/api_error_formatter.dart';
@@ -40,8 +42,12 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
   final _repo = PaymentWalletRepository.instance;
   PayHereCheckoutSession? _session;
   bool _loading = true;
+  bool _launchingSdk = false;
+  bool _pollingConfirmation = false;
+  bool _pendingConfirmationNotice = false;
   bool _checking = false;
   bool _mocking = false;
+  String? _statusNotice;
   String? _error;
 
   @override
@@ -54,6 +60,8 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
     setState(() {
       _loading = true;
       _error = null;
+      _statusNotice = null;
+      _pendingConfirmationNotice = false;
     });
     try {
       final session = await _repo.initiatePayHereCheckout(widget.orderId);
@@ -71,9 +79,127 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
     }
   }
 
-  Future<void> _launchPayHere() async {
+  Future<void> _startPayment() async {
     final session = _session;
-    if (session == null || session.hostedCheckoutBridgeUrl.isEmpty) return;
+    if (session == null) return;
+
+    if (kIsWeb) {
+      await _launchWebBridge(session);
+      return;
+    }
+
+    final mobileSecret = session.mobileMerchantSecret?.trim();
+    if (mobileSecret == null || mobileSecret.isEmpty) {
+      setState(() {
+        _error =
+            'PayHere Mobile App secret is not configured on the server yet. Add PayHereConfig:MobileMerchantSecret in appsettings.json and restart the API.';
+        _statusNotice = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _launchingSdk = true;
+      _error = null;
+      _statusNotice = null;
+      _pendingConfirmationNotice = false;
+    });
+
+    final paymentObject = <String, dynamic>{
+      'sandbox': session.sandbox,
+      'merchant_id': session.merchantId,
+      'merchant_secret': mobileSecret,
+      'notify_url': session.notifyUrl,
+      'order_id': session.orderId,
+      'items': (session.items != null && session.items!.trim().isNotEmpty)
+          ? session.items!.trim()
+          : session.itemsSummary,
+      'amount': session.amountFormatted,
+      'currency': session.currency,
+      'first_name': session.firstName,
+      'last_name': session.lastName,
+      'email': session.email,
+      'phone': session.phone,
+      'address': session.address,
+      'city': session.city,
+      'country': session.country,
+    };
+
+    try {
+      PayHere.startPayment(
+        paymentObject,
+        (paymentId) {
+          if (!mounted) return;
+          unawaited(_pollAfterSdkSuccess(paymentId));
+        },
+        (error) {
+          if (!mounted) return;
+          setState(() {
+            _launchingSdk = false;
+            _pollingConfirmation = false;
+            _error = 'PayHere payment failed: $error';
+          });
+        },
+        () {
+          if (!mounted) return;
+          setState(() {
+            _launchingSdk = false;
+            _pollingConfirmation = false;
+            _statusNotice =
+                'Payment was dismissed before completion. Tap Pay via PayHere to try again.';
+          });
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _launchingSdk = false;
+        _error = 'Unable to launch PayHere SDK: ${ApiErrorFormatter.format(e)}';
+      });
+    }
+  }
+
+  Future<void> _pollAfterSdkSuccess(String paymentId) async {
+    setState(() {
+      _launchingSdk = false;
+      _pollingConfirmation = true;
+      _pendingConfirmationNotice = false;
+      _error = null;
+      _statusNotice =
+          'Payment received (Ref: $paymentId). Confirming with Surplify...';
+    });
+
+    const maxAttempts = 6; // 6 x 2s = ~12 seconds
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      if (!mounted) return;
+      try {
+        final status = await _repo.getOrderPaymentStatus(widget.orderId);
+        if (!mounted) return;
+        if (status.paymentStatus.isPaidOnline) {
+          setState(() => _pollingConfirmation = false);
+          Navigator.of(context).pop(true);
+          return;
+        }
+      } catch (_) {
+        // Keep polling transiently while IPN webhook completes.
+      }
+
+      if (attempt < maxAttempts - 1) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _pollingConfirmation = false;
+      _pendingConfirmationNotice = true;
+      _statusNotice =
+          'Payment received (Ref: $paymentId), confirming with server. Tap Verify Payment Status in a few seconds.';
+    });
+  }
+
+  Future<void> _launchWebBridge(PayHereCheckoutSession session) async {
+    if (session.hostedCheckoutBridgeUrl.isEmpty) return;
     final uri = Uri.tryParse(session.hostedCheckoutBridgeUrl);
     if (uri == null) return;
     await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -94,7 +220,7 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
       setState(() {
         _checking = false;
         _error =
-            'Payment is still ${status.paymentStatus.label}. Complete checkout in PayHere, then tap Verify Payment.';
+            'Payment is still ${status.paymentStatus.label}. Complete checkout in PayHere, then tap Verify Payment Status.';
       });
     } catch (e) {
       if (!mounted) return;
@@ -262,6 +388,55 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
                 ],
               ),
             ),
+            if (_statusNotice != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: _pendingConfirmationNotice
+                      ? const Color(0xFFFFFBEB)
+                      : const Color(0xFFEFF6FF),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _pendingConfirmationNotice
+                        ? const Color(0xFFFDE68A)
+                        : const Color(0xFFBFDBFE),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    if (_pollingConfirmation)
+                      const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(
+                        _pendingConfirmationNotice
+                            ? Icons.schedule_rounded
+                            : Icons.info_outline_rounded,
+                        size: 18,
+                        color: _pendingConfirmationNotice
+                            ? const Color(0xFFB45309)
+                            : const Color(0xFF1D4ED8),
+                      ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _statusNotice!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _pendingConfirmationNotice
+                              ? const Color(0xFFB45309)
+                              : const Color(0xFF1D4ED8),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 12),
               Container(
@@ -274,7 +449,7 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
                 child: Row(
                   children: [
                     const Icon(
-                      Icons.warning_amber_rounded,
+                      Icons.error_outline_rounded,
                       size: 18,
                       color: Color(0xFFB91C1C),
                     ),
@@ -294,10 +469,19 @@ class _PayHereCheckoutSheetState extends State<_PayHereCheckoutSheet> {
             ],
             const SizedBox(height: 16),
             PremiumPrimaryButton(
-              label:
-                  'Open PayHere Checkout (${CurrencyFormatter.lkr(_session!.amount)})',
-              leading: const Icon(Icons.open_in_new_rounded, size: 18),
-              onPressed: _launchPayHere,
+              label: _pollingConfirmation
+                  ? 'Confirming Payment...'
+                  : 'Pay via PayHere (${CurrencyFormatter.lkr(_session!.amount)})',
+              isLoading: _launchingSdk || _pollingConfirmation,
+              leading: Icon(
+                kIsWeb
+                    ? Icons.open_in_new_rounded
+                    : Icons.credit_card_outlined,
+                size: 18,
+              ),
+              onPressed: (_launchingSdk || _pollingConfirmation)
+                  ? null
+                  : _startPayment,
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(

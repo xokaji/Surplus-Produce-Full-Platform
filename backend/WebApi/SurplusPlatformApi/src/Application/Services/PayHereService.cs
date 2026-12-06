@@ -82,6 +82,8 @@ namespace SurplusPlatformApi.src.Application.Services
             var bridgeToken = ComputeBridgeToken(order.Id);
             var bridgeUrl = $"{cleanBase}/api/payments/payhere/checkout/{order.Id:D}?token={Uri.EscapeDataString(bridgeToken)}";
 
+            var configuredMobileSecret = ResolveConfiguredSecret(_config.MobileMerchantSecret);
+
             return new PayHereInitiateResponseDto
             {
                 OrderId = order.Id,
@@ -91,6 +93,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 CheckoutActionUrl = _config.CheckoutActionUrl,
                 HostedCheckoutBridgeUrl = bridgeUrl,
                 MerchantId = _config.MerchantId,
+                MobileMerchantSecret = configuredMobileSecret,
                 ReturnUrl = returnUrl,
                 CancelUrl = cancelUrl,
                 NotifyUrl = notifyUrl,
@@ -99,6 +102,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 AmountFormatted = amountFormatted,
                 Hash = hash,
                 ItemsSummary = itemsSummary,
+                Items = itemsSummary,
                 FirstName = firstName,
                 LastName = lastName,
                 Email = string.IsNullOrWhiteSpace(buyer.Email) ? "buyer@surplify.lk" : buyer.Email.Trim(),
@@ -319,10 +323,38 @@ namespace SurplusPlatformApi.src.Application.Services
             if (!string.Equals(form.merchant_id.Trim(), _config.MerchantId.Trim(), StringComparison.Ordinal))
                 return false;
 
-            var secretHash = ComputeUpperMd5(_config.MerchantSecret);
-            var raw = $"{form.merchant_id.Trim()}{form.order_id.Trim()}{form.payhere_amount.Trim()}{form.payhere_currency.Trim()}{form.status_code.Trim()}{secretHash}";
-            var expected = ComputeUpperMd5(raw);
-            return FixedTimeEquals(form.md5sig.Trim().ToUpperInvariant(), expected);
+            var receivedSig = form.md5sig.Trim().ToUpperInvariant();
+            var prefix = $"{form.merchant_id.Trim()}{form.order_id.Trim()}{form.payhere_amount.Trim()}{form.payhere_currency.Trim()}{form.status_code.Trim()}";
+
+            // 1. Try MobileMerchantSecret first (PayHere Mobile SDK App secret)
+            var mobileSecret = ResolveConfiguredSecret(_config.MobileMerchantSecret);
+            if (!string.IsNullOrEmpty(mobileSecret))
+            {
+                var mobileExpected = ComputeUpperMd5($"{prefix}{ComputeUpperMd5(mobileSecret)}");
+                if (FixedTimeEquals(receivedSig, mobileExpected))
+                    return true;
+            }
+
+            // 2. Fall back to web MerchantSecret
+            var webSecret = ResolveConfiguredSecret(_config.MerchantSecret);
+            if (!string.IsNullOrEmpty(webSecret))
+            {
+                var webExpected = ComputeUpperMd5($"{prefix}{ComputeUpperMd5(webSecret)}");
+                if (FixedTimeEquals(receivedSig, webExpected))
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static string? ResolveConfiguredSecret(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+                return null;
+            var trimmed = raw.Trim();
+            if (trimmed.StartsWith('<') && trimmed.EndsWith('>'))
+                return null;
+            return trimmed;
         }
 
         public static string BuildStatusHtml(string heading, string body)

@@ -11,6 +11,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string CheckoutActionUrl { get; set; } = string.Empty;
         public string HostedCheckoutBridgeUrl { get; set; } = string.Empty;
         public string MerchantId { get; set; } = string.Empty;
+        public string? MobileMerchantSecret { get; set; }
         public string ReturnUrl { get; set; } = string.Empty;
         public string CancelUrl { get; set; } = string.Empty;
         public string NotifyUrl { get; set; } = string.Empty;
@@ -19,6 +20,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string AmountFormatted { get; set; } = "0.00";
         public string Hash { get; set; } = string.Empty;
         public string ItemsSummary { get; set; } = string.Empty;
+        public string? Items { get; set; }
         public string FirstName { get; set; } = string.Empty;
         public string LastName { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
