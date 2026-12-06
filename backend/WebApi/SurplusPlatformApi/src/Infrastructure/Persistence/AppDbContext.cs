@@ -18,6 +18,10 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
         public DbSet<OrderItem> OrderItems { get; set; } = null!;
         public DbSet<ShopBanner> ShopBanners { get; set; } = null!;
         public DbSet<SupportTicket> SupportTickets { get; set; } = null!;
+        public DbSet<WalletAccount> WalletAccounts { get; set; } = null!;
+        public DbSet<WalletTransaction> WalletTransactions { get; set; } = null!;
+        public DbSet<PayoutRequest> PayoutRequests { get; set; } = null!;
+        public DbSet<OnlineRefundRequest> OnlineRefundRequests { get; set; } = null!;
 
         public AppDbContext(DbContextOptions<AppDbContext> options)
             : base(options)
@@ -223,6 +227,11 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasDefaultValue(PaymentMethod.CashOnDelivery);
 
             modelBuilder.Entity<Order>()
+                .Property(o => o.PaymentStatus)
+                .HasConversion(CreateEnumToStringConverter(PaymentStatus.NotRequired))
+                .HasDefaultValue(PaymentStatus.NotRequired);
+
+            modelBuilder.Entity<Order>()
                 .HasIndex(o => new { o.BuyerUserId, o.CreatedAt });
 
             modelBuilder.Entity<Order>()
@@ -232,12 +241,32 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
                 .HasIndex(o => o.RequiresAdminReview);
 
             modelBuilder.Entity<Order>()
+                .HasIndex(o => new { o.PaymentMethod, o.PaymentStatus, o.CreatedAt });
+
+            modelBuilder.Entity<Order>()
                 .Property(o => o.TotalAmount)
                 .HasColumnType("numeric(18,2)");
 
             modelBuilder.Entity<Order>()
+                .Property(o => o.ProduceSubtotal)
+                .HasColumnType("numeric(18,2)")
+                .HasDefaultValue(0m);
+
+            modelBuilder.Entity<Order>()
                 .Property(o => o.DeliveryFee)
                 .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.PayHerePaymentId)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.CashPaidToSellerAtPickup)
+                .HasDefaultValue(false);
+
+            modelBuilder.Entity<Order>()
+                .Property(o => o.IsSettled)
+                .HasDefaultValue(false);
 
             modelBuilder.Entity<Order>()
                 .HasOne(o => o.BuyerUser)
@@ -291,6 +320,185 @@ namespace SurplusPlatformApi.src.Infrastructure.Persistence
             modelBuilder.Entity<OrderItem>()
                 .Property(oi => oi.UnitPrice)
                 .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<WalletAccount>()
+                .HasIndex(w => new { w.UserId, w.Role })
+                .IsUnique();
+
+            modelBuilder.Entity<WalletAccount>()
+                .HasOne(w => w.User)
+                .WithMany()
+                .HasForeignKey(w => w.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.Role)
+                .HasConversion(CreateEnumToStringConverter(WalletRole.Seller));
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.AvailableBalance)
+                .HasColumnType("numeric(18,2)")
+                .HasDefaultValue(0m);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.PendingPayoutBalance)
+                .HasColumnType("numeric(18,2)")
+                .HasDefaultValue(0m);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.LifetimeEarned)
+                .HasColumnType("numeric(18,2)")
+                .HasDefaultValue(0m);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.BankName)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.BankBranch)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.AccountHolderName)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<WalletAccount>()
+                .Property(w => w.AccountNumber)
+                .HasMaxLength(60);
+
+            modelBuilder.Entity<WalletTransaction>()
+                .HasOne(t => t.WalletAccount)
+                .WithMany(w => w.Transactions)
+                .HasForeignKey(t => t.WalletAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<WalletTransaction>()
+                .HasOne(t => t.Order)
+                .WithMany()
+                .HasForeignKey(t => t.OrderId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<WalletTransaction>()
+                .HasOne(t => t.PayoutRequest)
+                .WithMany()
+                .HasForeignKey(t => t.PayoutRequestId)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            modelBuilder.Entity<WalletTransaction>()
+                .Property(t => t.Type)
+                .HasConversion(CreateEnumToStringConverter(WalletTransactionType.OrderProduceCredit));
+
+            modelBuilder.Entity<WalletTransaction>()
+                .Property(t => t.Amount)
+                .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<WalletTransaction>()
+                .Property(t => t.BalanceAfter)
+                .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<WalletTransaction>()
+                .Property(t => t.Description)
+                .HasMaxLength(300);
+
+            modelBuilder.Entity<WalletTransaction>()
+                .HasIndex(t => new { t.WalletAccountId, t.CreatedAt });
+
+            modelBuilder.Entity<WalletTransaction>()
+                .HasIndex(t => new { t.OrderId, t.WalletAccountId, t.Type })
+                .IsUnique()
+                .HasFilter("\"OrderId\" IS NOT NULL");
+
+            modelBuilder.Entity<PayoutRequest>()
+                .HasOne(p => p.WalletAccount)
+                .WithMany(w => w.PayoutRequests)
+                .HasForeignKey(p => p.WalletAccountId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .HasOne(p => p.User)
+                .WithMany()
+                .HasForeignKey(p => p.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.Role)
+                .HasConversion(CreateEnumToStringConverter(WalletRole.Seller));
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.Status)
+                .HasConversion(CreateEnumToStringConverter(PayoutRequestStatus.Pending))
+                .HasDefaultValue(PayoutRequestStatus.Pending);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.Amount)
+                .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.BankName)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.BankBranch)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.AccountHolderName)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.AccountNumber)
+                .HasMaxLength(60);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.AdminReferenceNumber)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .Property(p => p.AdminNote)
+                .HasMaxLength(400);
+
+            modelBuilder.Entity<PayoutRequest>()
+                .HasIndex(p => new { p.Status, p.RequestedAt });
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .HasOne(r => r.Order)
+                .WithMany()
+                .HasForeignKey(r => r.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .HasOne(r => r.BuyerUser)
+                .WithMany()
+                .HasForeignKey(r => r.BuyerUserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .Property(r => r.Status)
+                .HasConversion(CreateEnumToStringConverter(RefundRequestStatus.Pending))
+                .HasDefaultValue(RefundRequestStatus.Pending);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .Property(r => r.Amount)
+                .HasColumnType("numeric(18,2)");
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .Property(r => r.Reason)
+                .HasMaxLength(400);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .Property(r => r.PayHerePaymentId)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .Property(r => r.AdminReferenceNumber)
+                .HasMaxLength(120);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .Property(r => r.AdminNote)
+                .HasMaxLength(400);
+
+            modelBuilder.Entity<OnlineRefundRequest>()
+                .HasIndex(r => new { r.Status, r.CreatedAt });
         }
 
         private static VehicleType ParseVehicleType(string value)

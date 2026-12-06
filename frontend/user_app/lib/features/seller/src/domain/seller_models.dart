@@ -110,6 +110,12 @@ class SellerOrder {
     this.deliveryCity,
     this.deliveryDistrict,
     this.rejectionReason,
+    this.paymentMethod = 'CashOnDelivery',
+    this.paymentStatus = 'NotRequired',
+    this.produceSubtotal = 0,
+    this.deliveryFee = 0,
+    this.isPrepaidOnline = false,
+    this.isSettled = false,
   });
 
   final String id;
@@ -131,6 +137,20 @@ class SellerOrder {
   final String? deliveryCity;
   final String? deliveryDistrict;
   final String? rejectionReason;
+  final String paymentMethod;
+  final String paymentStatus;
+  final double produceSubtotal;
+  final double deliveryFee;
+  final bool isPrepaidOnline;
+  final bool isSettled;
+
+  double get effectiveProduceSubtotal =>
+      produceSubtotal > 0 ? produceSubtotal : (totalAmount - deliveryFee).clamp(0, totalAmount);
+
+  bool get isOnlinePayment =>
+      isPrepaidOnline ||
+      paymentMethod.toLowerCase().contains('online') ||
+      paymentMethod.toLowerCase().contains('payhere');
 
   SellerOrder copyWith({
     String? id,
@@ -173,6 +193,12 @@ class SellerOrder {
       deliveryCity: deliveryCity ?? this.deliveryCity,
       deliveryDistrict: deliveryDistrict ?? this.deliveryDistrict,
       rejectionReason: rejectionReason ?? this.rejectionReason,
+      paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
+      produceSubtotal: produceSubtotal,
+      deliveryFee: deliveryFee,
+      isPrepaidOnline: isPrepaidOnline,
+      isSettled: isSettled,
     );
   }
 }

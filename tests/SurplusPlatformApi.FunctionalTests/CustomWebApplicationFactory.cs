@@ -151,7 +151,7 @@ namespace SurplusPlatformApi.FunctionalTests
             using var scope = Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             await db.Database.ExecuteSqlRawAsync(@"
-                TRUNCATE TABLE ""Reviews"", ""CartItems"", ""OrderItems"", ""DeliveryRequests"", ""Orders"", ""Produces"", ""SellerStores"", ""DriverProfiles"", ""SupportTickets"", ""ShopBanners"", ""Users"" CASCADE;
+                TRUNCATE TABLE ""OnlineRefundRequests"", ""WalletTransactions"", ""PayoutRequests"", ""WalletAccounts"", ""Reviews"", ""CartItems"", ""OrderItems"", ""DeliveryRequests"", ""Orders"", ""Produces"", ""SellerStores"", ""DriverProfiles"", ""SupportTickets"", ""ShopBanners"", ""Users"" CASCADE;
             ");
         }
     }

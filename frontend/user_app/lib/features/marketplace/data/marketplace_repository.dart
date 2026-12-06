@@ -139,6 +139,7 @@ class MarketplaceRepository {
 
   Future<String> placeOrderFromCart({
     required int fulfillmentType,
+    String paymentMethod = 'CashOnDelivery',
     String? deliveryStreet,
     String? deliveryCity,
     String? deliveryDistrict,
@@ -150,6 +151,7 @@ class MarketplaceRepository {
       '/orders',
       data: {
         'fulfillmentType': fulfillmentType,
+        'paymentMethod': paymentMethod,
         'deliveryStreet': deliveryStreet,
         'deliveryCity': deliveryCity,
         'deliveryDistrict': deliveryDistrict,

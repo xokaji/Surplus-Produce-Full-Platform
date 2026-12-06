@@ -22,6 +22,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
 
         public OrderFulfillmentType FulfillmentType { get; set; }
         public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
+        public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.NotRequired;
         public string? ContactPhone { get; set; }
         public string? DeliveryStreet { get; set; }
         public string? DeliveryCity { get; set; }
@@ -40,7 +41,17 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public double? AssignedDriverLat { get; set; }
         public double? AssignedDriverLng { get; set; }
         public DateTime? AssignedDriverLocationUpdatedAt { get; set; }
+        public decimal ProduceSubtotal { get; set; }
         public decimal DeliveryFee { get; set; }
+        public decimal CashRequiredAtPickupLkr { get; set; }
+        public decimal CashToCollectFromBuyerLkr { get; set; }
+        public bool IsPrepaidOnline { get; set; }
+        public string? PayHerePaymentId { get; set; }
+        public DateTime? PaidAt { get; set; }
+        public bool CashPaidToSellerAtPickup { get; set; }
+        public DateTime? CashPaidToSellerAt { get; set; }
+        public bool IsSettled { get; set; }
+        public DateTime? SettledAt { get; set; }
         public bool RequiresAdminReview { get; set; }
         public string? AdminReviewReason { get; set; }
         public string? RejectionReason { get; set; }

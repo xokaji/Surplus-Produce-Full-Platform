@@ -40,7 +40,7 @@ namespace SurplusPlatformApi.FunctionalTests
         {
             using var db = new AppDbContext(DbOptions);
             await db.Database.ExecuteSqlRawAsync(@"
-                TRUNCATE TABLE ""Reviews"", ""CartItems"", ""OrderItems"", ""DeliveryRequests"", ""Orders"", ""Produces"", ""SellerStores"", ""DriverProfiles"", ""SupportTickets"", ""ShopBanners"", ""Users"" CASCADE;
+                TRUNCATE TABLE ""OnlineRefundRequests"", ""WalletTransactions"", ""PayoutRequests"", ""WalletAccounts"", ""Reviews"", ""CartItems"", ""OrderItems"", ""DeliveryRequests"", ""Orders"", ""Produces"", ""SellerStores"", ""DriverProfiles"", ""SupportTickets"", ""ShopBanners"", ""Users"" CASCADE;
             ");
         }
 

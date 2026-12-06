@@ -171,6 +171,64 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("DriverProfiles");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.OnlineRefundRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AdminNote")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("AdminReferenceNumber")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<Guid>("BuyerUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PayHerePaymentId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProcessedByAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuyerUserId");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("Status", "CreatedAt");
+
+                    b.ToTable("OnlineRefundRequests");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
                 {
                     b.Property<Guid>("Id")
@@ -185,6 +243,14 @@ namespace SurplusPlatformApi.Migrations
 
                     b.Property<Guid>("BuyerUserId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("CashPaidToSellerAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("CashPaidToSellerAtPickup")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("timestamp with time zone");
@@ -227,17 +293,40 @@ namespace SurplusPlatformApi.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<bool>("IsSettled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PayHerePaymentId")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("text")
                         .HasDefaultValue("CashOnDelivery");
 
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("NotRequired");
+
                     b.Property<double>("PickupLat")
                         .HasColumnType("double precision");
 
                     b.Property<double>("PickupLng")
                         .HasColumnType("double precision");
+
+                    b.Property<decimal>("ProduceSubtotal")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
 
                     b.Property<string>("RejectionReason")
                         .HasColumnType("text");
@@ -247,6 +336,9 @@ namespace SurplusPlatformApi.Migrations
 
                     b.Property<Guid>("SellerStoreId")
                         .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("SettledAt")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -267,6 +359,8 @@ namespace SurplusPlatformApi.Migrations
                     b.HasIndex("BuyerUserId", "CreatedAt");
 
                     b.HasIndex("SellerStoreId", "CreatedAt");
+
+                    b.HasIndex("PaymentMethod", "PaymentStatus", "CreatedAt");
 
                     b.ToTable("Orders");
                 });
@@ -299,6 +393,79 @@ namespace SurplusPlatformApi.Migrations
                     b.HasIndex("ProduceId");
 
                     b.ToTable("OrderItems");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.PayoutRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountHolderName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("AccountNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("AdminNote")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)");
+
+                    b.Property<string>("AdminReferenceNumber")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<string>("BankBranch")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("BankName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("ProcessedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProcessedByAdminId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("Pending");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("WalletAccountId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("WalletAccountId");
+
+                    b.HasIndex("Status", "RequestedAt");
+
+                    b.ToTable("PayoutRequests");
                 });
 
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
@@ -671,6 +838,110 @@ namespace SurplusPlatformApi.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.WalletAccount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountHolderName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<decimal>("AvailableBalance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("BankBranch")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("BankName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal>("LifetimeEarned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("PendingPayoutBalance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Role")
+                        .IsUnique();
+
+                    b.ToTable("WalletAccounts");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.WalletTransaction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<decimal>("BalanceAfter")
+                        .HasColumnType("numeric(18,2)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<Guid?>("OrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("PayoutRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("WalletAccountId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PayoutRequestId");
+
+                    b.HasIndex("WalletAccountId", "CreatedAt");
+
+                    b.HasIndex("OrderId", "WalletAccountId", "Type")
+                        .IsUnique()
+                        .HasFilter("\"OrderId\" IS NOT NULL");
+
+                    b.ToTable("WalletTransactions");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.CartItem", b =>
                 {
                     b.HasOne("SurplusPlatformApi.src.Domain.Entities.Produce", "Produce")
@@ -720,6 +991,25 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.OnlineRefundRequest", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "BuyerUser")
+                        .WithMany()
+                        .HasForeignKey("BuyerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BuyerUser");
+
+                    b.Navigation("Order");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Order", b =>
                 {
                     b.HasOne("SurplusPlatformApi.src.Domain.Entities.DriverProfile", "AssignedDriver")
@@ -763,6 +1053,25 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("Order");
 
                     b.Navigation("Produce");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.PayoutRequest", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.WalletAccount", "WalletAccount")
+                        .WithMany("PayoutRequests")
+                        .HasForeignKey("WalletAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+
+                    b.Navigation("WalletAccount");
                 });
 
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.Produce", b =>
@@ -817,6 +1126,42 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.WalletAccount", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.WalletTransaction", b =>
+                {
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.PayoutRequest", "PayoutRequest")
+                        .WithMany()
+                        .HasForeignKey("PayoutRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("SurplusPlatformApi.src.Domain.Entities.WalletAccount", "WalletAccount")
+                        .WithMany("Transactions")
+                        .HasForeignKey("WalletAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("PayoutRequest");
+
+                    b.Navigation("WalletAccount");
+                });
+
             modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.DriverProfile", b =>
                 {
                     b.Navigation("DeliveryRequests");
@@ -852,6 +1197,13 @@ namespace SurplusPlatformApi.Migrations
                     b.Navigation("SellerStores");
 
                     b.Navigation("SupportTickets");
+                });
+
+            modelBuilder.Entity("SurplusPlatformApi.src.Domain.Entities.WalletAccount", b =>
+                {
+                    b.Navigation("PayoutRequests");
+
+                    b.Navigation("Transactions");
                 });
 #pragma warning restore 612, 618
         }

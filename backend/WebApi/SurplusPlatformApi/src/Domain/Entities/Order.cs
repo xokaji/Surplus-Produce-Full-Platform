@@ -18,6 +18,7 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public OrderFulfillmentType FulfillmentType { get; set; } = OrderFulfillmentType.Pickup;
         public DeliveryStatus DeliveryStatus { get; set; } = DeliveryStatus.None;
         public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
+        public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.NotRequired;
 
         // Snapshot contact/delivery details from checkout (optional for pickup)
         public string? ContactPhone { get; set; }
@@ -29,7 +30,14 @@ namespace SurplusPlatformApi.src.Domain.Entities
         public double DeliveryLat { get; set; }
         public double DeliveryLng { get; set; }
         public double DeliveryDistanceKm { get; set; }
+        public decimal ProduceSubtotal { get; set; }
         public decimal DeliveryFee { get; set; }
+        public string? PayHerePaymentId { get; set; }
+        public DateTime? PaidAt { get; set; }
+        public bool CashPaidToSellerAtPickup { get; set; }
+        public DateTime? CashPaidToSellerAt { get; set; }
+        public bool IsSettled { get; set; }
+        public DateTime? SettledAt { get; set; }
         public bool RequiresAdminReview { get; set; }
         public string? AdminReviewReason { get; set; }
         public string? RejectionReason { get; set; }

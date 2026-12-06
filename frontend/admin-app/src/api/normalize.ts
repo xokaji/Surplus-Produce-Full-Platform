@@ -593,6 +593,10 @@ export function normalizeAdminOrder(raw: unknown): AdminOrder {
 
     fulfillmentType: normalizeFulfillmentType(pick(row, 'fulfillmentType', 'FulfillmentType')),
     paymentMethod: String(pick(row, 'paymentMethod', 'PaymentMethod') ?? 'CashOnDelivery'),
+    paymentStatus: String(pick(row, 'paymentStatus', 'PaymentStatus') ?? 'NotRequired'),
+    produceSubtotal: Number(pick(row, 'produceSubtotal', 'ProduceSubtotal') ?? 0),
+    isPrepaidOnline: Boolean(pick(row, 'isPrepaidOnline', 'IsPrepaidOnline')),
+    isSettled: Boolean(pick(row, 'isSettled', 'IsSettled')),
     contactPhone: pickNullableString(row, 'contactPhone', 'ContactPhone'),
     deliveryStreet: pickNullableString(row, 'deliveryStreet', 'DeliveryStreet'),
     deliveryCity: pickNullableString(row, 'deliveryCity', 'DeliveryCity'),

@@ -23,10 +23,15 @@ namespace SurplusPlatformApi.src.Application.DTOs
         public string? DeliveryCity { get; set; }
         public string? DeliveryDistrict { get; set; }
         public string? ContactPhone { get; set; }
+        public decimal ProduceSubtotal { get; set; }
         public decimal DeliveryFee { get; set; }
         public decimal TotalAmount { get; set; }
+        public decimal CashRequiredAtPickupLkr { get; set; }
+        public decimal CashToCollectFromBuyerLkr { get; set; }
+        public bool IsPrepaidOnline { get; set; }
         public int ItemCount { get; set; }
         public string ItemSummary { get; set; } = string.Empty;
         public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
+        public PaymentStatus PaymentStatus { get; set; } = PaymentStatus.NotRequired;
     }
 }

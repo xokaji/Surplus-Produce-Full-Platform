@@ -18,6 +18,7 @@ namespace SurplusPlatformApi.src.Application.Services
         private readonly IDriverProfileRepository _driverProfileRepository;
         private readonly AppDbContext _context;
         private readonly IOrderService? _orderService;
+        private readonly ISettlementService? _settlementService;
 
         public AdminService(
             IAdminRepository repository,
@@ -34,10 +35,12 @@ namespace SurplusPlatformApi.src.Application.Services
             IAdminRepository repository,
             IDriverProfileRepository driverProfileRepository,
             AppDbContext context,
-            IOrderService orderService)
+            IOrderService orderService,
+            ISettlementService? settlementService = null)
             : this(repository, driverProfileRepository, context)
         {
             _orderService = orderService;
+            _settlementService = settlementService;
         }
 
         public async Task SwitchUserModeAsync(string firebaseUid, string mode)
@@ -102,7 +105,10 @@ namespace SurplusPlatformApi.src.Application.Services
                 .ToListAsync();
 
             var validOrders = allOrders
-                .Where(o => o.Status != OrderStatus.Rejected && o.Status != OrderStatus.Cancelled)
+                .Where(o => o.Status != OrderStatus.Rejected
+                            && o.Status != OrderStatus.Cancelled
+                            && (o.PaymentMethod != PaymentMethod.OnlinePayHere
+                                || (o.PaymentStatus != PaymentStatus.Pending && o.PaymentStatus != PaymentStatus.Failed)))
                 .ToList();
 
             var periodValidOrders = validOrders
@@ -240,7 +246,10 @@ namespace SurplusPlatformApi.src.Application.Services
                 .ToListAsync();
 
             var relevantOrders = orders
-                .Where(o => o.Status != OrderStatus.Rejected && o.Status != OrderStatus.Cancelled)
+                .Where(o => o.Status != OrderStatus.Rejected
+                            && o.Status != OrderStatus.Cancelled
+                            && (o.PaymentMethod != PaymentMethod.OnlinePayHere
+                                || (o.PaymentStatus != PaymentStatus.Pending && o.PaymentStatus != PaymentStatus.Failed)))
                 .ToList();
 
             var previousOrders = await _context.Orders
@@ -773,6 +782,21 @@ namespace SurplusPlatformApi.src.Application.Services
                         order.DeliveryStatus = order.FulfillmentType == OrderFulfillmentType.Delivery
                             ? DeliveryStatus.Cancelled
                             : DeliveryStatus.None;
+                        if (order.PaymentMethod == PaymentMethod.OnlinePayHere && order.PaymentStatus == PaymentStatus.Paid)
+                        {
+                            order.PaymentStatus = PaymentStatus.RefundPending;
+                            _context.OnlineRefundRequests.Add(new OnlineRefundRequest
+                            {
+                                Id = Guid.NewGuid(),
+                                OrderId = order.Id,
+                                BuyerUserId = order.BuyerUserId,
+                                Amount = order.TotalAmount,
+                                Reason = notePrefix,
+                                PayHerePaymentId = order.PayHerePaymentId,
+                                Status = RefundRequestStatus.Pending,
+                                CreatedAt = now
+                            });
+                        }
                         order.UpdatedAt = now;
                         _context.Orders.Update(order);
                         await _context.SaveChangesAsync();
@@ -788,6 +812,21 @@ namespace SurplusPlatformApi.src.Application.Services
                     order.DeliveryStatus = order.FulfillmentType == OrderFulfillmentType.Delivery
                         ? DeliveryStatus.Cancelled
                         : DeliveryStatus.None;
+                    if (order.PaymentMethod == PaymentMethod.OnlinePayHere && order.PaymentStatus == PaymentStatus.Paid)
+                    {
+                        order.PaymentStatus = PaymentStatus.RefundPending;
+                        _context.OnlineRefundRequests.Add(new OnlineRefundRequest
+                        {
+                            Id = Guid.NewGuid(),
+                            OrderId = order.Id,
+                            BuyerUserId = order.BuyerUserId,
+                            Amount = order.TotalAmount,
+                            Reason = notePrefix,
+                            PayHerePaymentId = order.PayHerePaymentId,
+                            Status = RefundRequestStatus.Pending,
+                            CreatedAt = now
+                        });
+                    }
                     order.UpdatedAt = now;
                     _context.Orders.Update(order);
                     await _context.SaveChangesAsync();
@@ -805,6 +844,11 @@ namespace SurplusPlatformApi.src.Application.Services
                     order.UpdatedAt = now;
                     _context.Orders.Update(order);
                     await _context.SaveChangesAsync();
+                    if (_settlementService != null)
+                    {
+                        await _settlementService.SettleCompletedOrderAsync(order.Id);
+                        await _context.Entry(order).ReloadAsync();
+                    }
                     break;
 
                 default:

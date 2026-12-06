@@ -6,6 +6,7 @@ import { CommunityIntelligencePage } from '../pages/CommunityIntelligencePage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { DeliveryTariffPage } from '../pages/DeliveryTariffPage'
 import { DriversPage } from '../pages/DriversPage'
+import { FinancePage } from '../pages/FinancePage'
 import { LoginPage } from '../pages/LoginPage'
 import { OrdersPage } from '../pages/OrdersPage'
 import { ProducePage } from '../pages/ProducePage'
@@ -65,6 +66,7 @@ export function AppRouter() {
           <Route path="sellers" element={<SellersPage />} />
           <Route path="drivers" element={<DriversPage />} />
           <Route path="delivery-tariff" element={<DeliveryTariffPage />} />
+          <Route path="finance" element={<FinancePage />} />
           <Route path="shop-banners" element={<ShopBannersPage />} />
           <Route path="support-tickets" element={<SupportTicketsPage />} />
         </Route>

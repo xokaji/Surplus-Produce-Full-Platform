@@ -107,6 +107,11 @@ class MarketplaceOrder {
     this.sellerCity,
     this.sellerPhone,
     this.paymentMethod = 'CashOnDelivery',
+    this.paymentStatus = 'NotRequired',
+    this.produceSubtotal,
+    this.isPrepaidOnline = false,
+    this.isSettled = false,
+    this.payHerePaymentId,
     this.assignedDriverName,
     this.assignedDriverPhone,
     this.driverRating,
@@ -136,6 +141,11 @@ class MarketplaceOrder {
   final String? sellerCity;
   final String? sellerPhone;
   final String paymentMethod;
+  final String paymentStatus;
+  final double? produceSubtotal;
+  final bool isPrepaidOnline;
+  final bool isSettled;
+  final String? payHerePaymentId;
   final String? assignedDriverName;
   final String? assignedDriverPhone;
   final double? driverRating;
@@ -163,6 +173,19 @@ class MarketplaceOrder {
     return false;
   }
 
+  bool get isOnlinePayment {
+    final lower = paymentMethod.trim().toLowerCase();
+    return lower == 'onlinepayhere' || lower == 'payhere' || lower == 'online';
+  }
+
+  bool get isAwaitingOnlinePayment {
+    if (!isOnlinePayment) return false;
+    final st = paymentStatus.trim().toLowerCase();
+    return (st == 'pending' || st == 'failed') &&
+        status != MarketplaceOrderStatus.cancelled &&
+        status != MarketplaceOrderStatus.rejected;
+  }
+
   String get formattedPaymentMethod {
     final lower = paymentMethod.trim().toLowerCase();
     if (lower.isEmpty ||
@@ -170,6 +193,9 @@ class MarketplaceOrder {
         lower == 'cod' ||
         lower == 'cash on delivery') {
       return 'Cash on Delivery';
+    }
+    if (lower == 'onlinepayhere' || lower == 'payhere' || lower == 'online') {
+      return 'Online Payment (PayHere)';
     }
     return paymentMethod;
   }
@@ -223,6 +249,12 @@ class MarketplaceOrder {
       sellerPhone: _nullableString(json['sellerPhone']),
       paymentMethod:
           _nullableString(json['paymentMethod']) ?? 'CashOnDelivery',
+      paymentStatus:
+          _nullableString(json['paymentStatus']) ?? 'NotRequired',
+      produceSubtotal: _nullableNum(json['produceSubtotal']),
+      isPrepaidOnline: json['isPrepaidOnline'] == true,
+      isSettled: json['isSettled'] == true,
+      payHerePaymentId: _nullableString(json['payHerePaymentId']),
       assignedDriverName: _nullableString(json['assignedDriverName']),
       assignedDriverPhone: _nullableString(json['assignedDriverPhone']),
       driverRating: _nullableNum(json['driverRating']),

@@ -17,6 +17,7 @@ import '../../features/marketplace/domain/marketplace_product.dart';
 import '../../features/marketplace/presentation/cart_page.dart';
 import '../../features/marketplace/presentation/checkout_page.dart';
 import '../../features/marketplace/presentation/product_details_page.dart';
+import '../../features/payments/presentation/wallet_payouts_page.dart';
 import '../../features/profile/presentation/buyer_profile_page.dart';
 import '../../features/profile/presentation/driver_profile_page.dart';
 import '../../features/profile/presentation/seller_profile_page.dart';
@@ -250,6 +251,14 @@ final appRouter = GoRouter(
         final initial = extra is MarketplaceProduct ? extra : null;
         return ProductDetailsPage(productId: id, initial: initial);
       },
+    ),
+    GoRoute(
+      path: '/seller/wallet',
+      builder: (context, state) => const WalletPayoutsPage(role: 'Seller'),
+    ),
+    GoRoute(
+      path: '/driver/wallet',
+      builder: (context, state) => const WalletPayoutsPage(role: 'Driver'),
     ),
     GoRoute(
       path: '/seller/create-store',

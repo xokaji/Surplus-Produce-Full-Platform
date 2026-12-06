@@ -831,12 +831,18 @@ class _OrderCard extends StatelessWidget {
                 Row(
                   children: [
                     _MetaChip(
-                      icon: Icons.payments_outlined,
-                      label: order.fulfillmentType ==
-                              SellerOrderFulfillmentType.pickup
-                          ? 'COD: Collect LKR ${order.totalAmount.toStringAsFixed(0)}'
-                          : 'COD: Driver Collects',
-                      color: const Color(0xFF16A34A),
+                      icon: order.isOnlinePayment
+                          ? Icons.verified_rounded
+                          : Icons.payments_outlined,
+                      label: order.isOnlinePayment
+                          ? 'Paid Online · To Wallet'
+                          : order.fulfillmentType ==
+                                SellerOrderFulfillmentType.pickup
+                            ? 'COD: Collect LKR ${order.totalAmount.toStringAsFixed(0)}'
+                            : 'COD: Driver Pays LKR ${order.effectiveProduceSubtotal.toStringAsFixed(0)}',
+                      color: order.isOnlinePayment
+                          ? const Color(0xFF1D4ED8)
+                          : const Color(0xFF16A34A),
                     ),
                     const SizedBox(width: 6),
                     _MetaChip(

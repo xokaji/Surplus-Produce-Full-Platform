@@ -727,6 +727,21 @@ class SellerDashboardRepository {
           ? null
           : (_first(row, const ['rejectionReason', 'RejectionReason']) ?? '')
               .toString(),
+      paymentMethod:
+          (_first(row, const ['paymentMethod', 'PaymentMethod']) ??
+                  'CashOnDelivery')
+              .toString(),
+      paymentStatus:
+          (_first(row, const ['paymentStatus', 'PaymentStatus']) ??
+                  'NotRequired')
+              .toString(),
+      produceSubtotal: _num(
+        _first(row, const ['produceSubtotal', 'ProduceSubtotal']),
+      ),
+      deliveryFee: _num(_first(row, const ['deliveryFee', 'DeliveryFee'])),
+      isPrepaidOnline:
+          _first(row, const ['isPrepaidOnline', 'IsPrepaidOnline']) == true,
+      isSettled: _first(row, const ['isSettled', 'IsSettled']) == true,
     );
   }
 

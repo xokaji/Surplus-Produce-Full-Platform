@@ -5,6 +5,7 @@ namespace SurplusPlatformApi.src.Application.DTOs
     public class PlaceOrderRequestDto
     {
         public OrderFulfillmentType FulfillmentType { get; set; } = OrderFulfillmentType.Pickup;
+        public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.CashOnDelivery;
 
         // Required for delivery; ignored for pickup.
         public string? DeliveryStreet { get; set; }

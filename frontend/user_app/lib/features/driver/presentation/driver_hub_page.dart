@@ -1341,11 +1341,20 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                       ),
                     ),
                     Text(
-                      'LKR ${order.totalAmount.toStringAsFixed(0)} (${order.paymentMethod == 'CashOnDelivery' ? 'COD' : 'Paid'})',
-                      style: const TextStyle(
+                      order.isPrepaidOnline ||
+                              order.paymentMethod.toLowerCase().contains(
+                                'online',
+                              )
+                          ? 'Prepaid Online · LKR 0 cash · Earn LKR ${order.deliveryFee.toStringAsFixed(0)} to Wallet'
+                          : isAssigned
+                              ? 'COD · Pay Seller LKR ${(order.produceSubtotal > 0 ? order.produceSubtotal : (order.totalAmount - order.deliveryFee)).toStringAsFixed(0)} at pickup'
+                              : 'COD · Collect LKR ${order.totalAmount.toStringAsFixed(0)} (Keep LKR ${order.deliveryFee.toStringAsFixed(0)})',
+                      style: TextStyle(
                         fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w700,
+                        color: order.isPrepaidOnline
+                            ? const Color(0xFF1D4ED8)
+                            : const Color(0xFF15803D),
                       ),
                     ),
                   ],
@@ -1712,6 +1721,53 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                         ),
                       ),
                     ],
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 9,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: request.isPrepaidOnline
+                          ? const Color(0xFFEFF6FF)
+                          : const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: request.isPrepaidOnline
+                            ? const Color(0xFFBFDBFE)
+                            : const Color(0xFFFDE68A),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          request.isPrepaidOnline
+                              ? Icons.verified_rounded
+                              : Icons.payments_outlined,
+                          size: 14,
+                          color: request.isPrepaidOnline
+                              ? const Color(0xFF1D4ED8)
+                              : const Color(0xFFB45309),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            request.isPrepaidOnline
+                                ? 'PREPAID ONLINE · LKR 0 cash float · +LKR ${request.deliveryFee.toStringAsFixed(0)} to Wallet'
+                                : 'COD · Pay Seller LKR ${(request.cashRequiredAtPickupLkr > 0 ? request.cashRequiredAtPickupLkr : (request.totalAmount - request.deliveryFee)).toStringAsFixed(0)} · Keep LKR ${request.deliveryFee.toStringAsFixed(0)} Cash',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: request.isPrepaidOnline
+                                  ? const Color(0xFF1D4ED8)
+                                  : const Color(0xFFB45309),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   if (destination.isNotEmpty) ...[
                     const SizedBox(height: 4),
@@ -2203,14 +2259,27 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
                               Row(
                                 children: [
                                   _MetaChip(
-                                    icon: Icons.payments_outlined,
-                                    label: 'Paid',
-                                    color: const Color(0xFF16A34A),
+                                    icon: order.isPrepaidOnline ||
+                                            order.paymentMethod
+                                                .toLowerCase()
+                                                .contains('online')
+                                        ? Icons.credit_card_outlined
+                                        : Icons.payments_outlined,
+                                    label: order.isPrepaidOnline ||
+                                            order.paymentMethod
+                                                .toLowerCase()
+                                                .contains('online')
+                                        ? 'Prepaid Online'
+                                        : 'COD Cash',
+                                    color: order.isPrepaidOnline
+                                        ? const Color(0xFF1D4ED8)
+                                        : const Color(0xFF16A34A),
                                   ),
                                   const SizedBox(width: 6),
                                   _MetaChip(
                                     icon: Icons.local_shipping_outlined,
-                                    label: 'Delivery',
+                                    label:
+                                        'Fee: LKR ${order.deliveryFee.toStringAsFixed(0)}',
                                     color: const Color(0xFF0EA5E9),
                                   ),
                                 ],
@@ -2566,6 +2635,13 @@ class _DriverHubPageState extends ConsumerState<DriverHubPage> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
+        _actionTile(
+          icon: Icons.account_balance_wallet_outlined,
+          title: 'Earnings & Payout Wallet',
+          subtitle: 'View online wallet balance, COD stats & bank withdrawals',
+          onTap: () => context.push('/driver/wallet'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
         _actionTile(
           icon: Icons.person_outline,
           title: 'Open Driver Profile',

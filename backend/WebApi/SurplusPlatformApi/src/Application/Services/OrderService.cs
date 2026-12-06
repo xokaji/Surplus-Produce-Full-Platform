@@ -27,6 +27,8 @@ namespace SurplusPlatformApi.src.Application.Services
         private readonly IDriverProfileRepository _driverProfileRepository;
         private readonly IDeliveryRequestRepository _deliveryRequestRepository;
         private readonly DeliveryFeeConfig _deliveryFeeConfig;
+        private readonly PaymentPolicyConfig _paymentPolicy;
+        private readonly ISettlementService? _settlementService;
         private readonly string _qrSigningSecret;
 
         public OrderService(
@@ -39,7 +41,9 @@ namespace SurplusPlatformApi.src.Application.Services
             IDriverProfileRepository driverProfileRepository,
             IDeliveryRequestRepository deliveryRequestRepository,
             IOptions<DeliveryFeeConfig> deliveryFeeConfig,
-            IConfiguration? configuration = null)
+            IConfiguration? configuration = null,
+            IOptions<PaymentPolicyConfig>? paymentPolicy = null,
+            ISettlementService? settlementService = null)
         {
             _context = context;
             _userRepository = userRepository;
@@ -50,6 +54,8 @@ namespace SurplusPlatformApi.src.Application.Services
             _driverProfileRepository = driverProfileRepository;
             _deliveryRequestRepository = deliveryRequestRepository;
             _deliveryFeeConfig = deliveryFeeConfig.Value;
+            _paymentPolicy = paymentPolicy?.Value ?? new PaymentPolicyConfig();
+            _settlementService = settlementService;
             _qrSigningSecret = configuration?["Jwt:Key"]
                 ?? "Surplify-OrderQr-Hmac-Signing-Secret-Key-2026-Verified";
         }
@@ -133,13 +139,20 @@ namespace SurplusPlatformApi.src.Application.Services
 
             await using var tx = await _context.Database.BeginTransactionAsync();
 
+            var paymentMethod = Enum.IsDefined(request.PaymentMethod)
+                ? request.PaymentMethod
+                : PaymentMethod.CashOnDelivery;
+
             var order = new Order
             {
                 Id = Guid.NewGuid(),
                 BuyerUserId = buyer.Id,
                 SellerStoreId = sellerStoreId,
                 FulfillmentType = request.FulfillmentType,
-                PaymentMethod = PaymentMethod.CashOnDelivery,
+                PaymentMethod = paymentMethod,
+                PaymentStatus = paymentMethod == PaymentMethod.OnlinePayHere
+                    ? PaymentStatus.Pending
+                    : PaymentStatus.NotRequired,
                 DeliveryStatus = DeliveryStatus.None,
                 ContactPhone = request.ContactPhone?.Trim(),
                 DeliveryStreet = request.DeliveryStreet?.Trim(),
@@ -214,6 +227,16 @@ namespace SurplusPlatformApi.src.Application.Services
                 order.Items.Add(item);
             }
 
+            if (paymentMethod == PaymentMethod.CashOnDelivery
+                && request.FulfillmentType == OrderFulfillmentType.Delivery
+                && _paymentPolicy.CodDeliveryMaxSubtotalLkr > 0m
+                && subtotal > _paymentPolicy.CodDeliveryMaxSubtotalLkr)
+            {
+                throw new InvalidOperationException(
+                    $"Cash on Delivery is capped at LKR {_paymentPolicy.CodDeliveryMaxSubtotalLkr:N0} for delivery orders. Please select Online Payment (PayHere) or Self-Pickup.");
+            }
+
+            order.ProduceSubtotal = subtotal;
             order.TotalAmount = subtotal + order.DeliveryFee;
 
             _context.Orders.Add(order);
@@ -296,7 +319,11 @@ namespace SurplusPlatformApi.src.Application.Services
                 throw new InvalidOperationException("No seller store found for this user.");
 
             var orders = await _orderRepository.GetBySellerStoreIdAsync(store.Id);
-            return orders.Select(MapToDto).ToList();
+            return orders
+                .Where(o => o.PaymentMethod != PaymentMethod.OnlinePayHere
+                            || (o.PaymentStatus != PaymentStatus.Pending && o.PaymentStatus != PaymentStatus.Failed))
+                .Select(MapToDto)
+                .ToList();
         }
 
         public async Task<OrderResponseDto> CancelMyOrderAsync(Guid orderId, string firebaseUid)
@@ -340,6 +367,21 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.FulfillmentType == OrderFulfillmentType.Delivery)
             {
                 order.DeliveryStatus = DeliveryStatus.Cancelled;
+            }
+            if (order.PaymentMethod == PaymentMethod.OnlinePayHere && order.PaymentStatus == PaymentStatus.Paid)
+            {
+                order.PaymentStatus = PaymentStatus.RefundPending;
+                _context.OnlineRefundRequests.Add(new OnlineRefundRequest
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = order.Id,
+                    BuyerUserId = order.BuyerUserId,
+                    Amount = order.TotalAmount,
+                    Reason = "Buyer cancelled paid online order.",
+                    PayHerePaymentId = order.PayHerePaymentId,
+                    Status = RefundRequestStatus.Pending,
+                    CreatedAt = now
+                });
             }
             order.UpdatedAt = now;
             _context.Orders.Update(order);
@@ -407,6 +449,12 @@ namespace SurplusPlatformApi.src.Application.Services
             order.UpdatedAt = now;
             await _orderRepository.UpdateAsync(order);
 
+            if (_settlementService != null)
+            {
+                await _settlementService.SettleCompletedOrderAsync(order.Id);
+                await _context.Entry(order).ReloadAsync();
+            }
+
             return MapToDto(order);
         }
 
@@ -417,6 +465,9 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.Status != OrderStatus.PendingSellerConfirmation &&
                 order.Status != OrderStatus.Pending)
                 throw new InvalidOperationException("Only pending seller confirmation orders can be accepted.");
+
+            if (order.PaymentMethod == PaymentMethod.OnlinePayHere && order.PaymentStatus != PaymentStatus.Paid)
+                throw new InvalidOperationException("Waiting for buyer's online payment confirmation before accepting this order.");
 
             order.Status = OrderStatus.SellerConfirmed;
             order.UpdatedAt = DateTime.UtcNow;
@@ -466,6 +517,24 @@ namespace SurplusPlatformApi.src.Application.Services
                 ? DeliveryStatus.Cancelled
                 : DeliveryStatus.None;
             order.AssignedDriverId = null;
+            if (order.PaymentMethod == PaymentMethod.OnlinePayHere && order.PaymentStatus == PaymentStatus.Paid)
+            {
+                order.PaymentStatus = PaymentStatus.RefundPending;
+                var reasonText = string.IsNullOrWhiteSpace(order.RejectionReason)
+                    ? "Seller rejected paid online order."
+                    : $"Seller rejected paid online order: {order.RejectionReason}";
+                _context.OnlineRefundRequests.Add(new OnlineRefundRequest
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = order.Id,
+                    BuyerUserId = order.BuyerUserId,
+                    Amount = order.TotalAmount,
+                    Reason = reasonText,
+                    PayHerePaymentId = order.PayHerePaymentId,
+                    Status = RefundRequestStatus.Pending,
+                    CreatedAt = now
+                });
+            }
             order.UpdatedAt = now;
             _context.Orders.Update(order);
 
@@ -494,13 +563,34 @@ namespace SurplusPlatformApi.src.Application.Services
             if (order.DeliveryStatus != DeliveryStatus.DriverNotAvailable)
                 throw new InvalidOperationException("You can switch to pickup only when driver is not available.");
 
+            var refundedDeliveryFee = order.DeliveryFee;
+            var now = DateTime.UtcNow;
+
             order.FulfillmentType = OrderFulfillmentType.Pickup;
             order.DeliveryStatus = DeliveryStatus.None;
             order.AssignedDriverId = null;
             order.DeliveryFee = 0m;
             order.DeliveryDistanceKm = 0d;
-            order.TotalAmount = order.Items.Sum(i => i.UnitPrice * i.Quantity);
-            order.UpdatedAt = DateTime.UtcNow;
+            order.ProduceSubtotal = order.Items.Sum(i => i.UnitPrice * i.Quantity);
+            order.TotalAmount = order.ProduceSubtotal;
+            if (order.PaymentMethod == PaymentMethod.OnlinePayHere
+                && order.PaymentStatus == PaymentStatus.Paid
+                && refundedDeliveryFee > 0m)
+            {
+                order.PaymentStatus = PaymentStatus.PartialRefundPending;
+                _context.OnlineRefundRequests.Add(new OnlineRefundRequest
+                {
+                    Id = Guid.NewGuid(),
+                    OrderId = order.Id,
+                    BuyerUserId = order.BuyerUserId,
+                    Amount = refundedDeliveryFee,
+                    Reason = "Delivery fee refund: buyer switched to Self-Pickup after no driver was available.",
+                    PayHerePaymentId = order.PayHerePaymentId,
+                    Status = RefundRequestStatus.Pending,
+                    CreatedAt = now
+                });
+            }
+            order.UpdatedAt = now;
 
             await _deliveryRequestRepository.ExpirePendingForOrderAsync(order.Id);
             await _orderRepository.UpdateAsync(order);
@@ -553,6 +643,12 @@ namespace SurplusPlatformApi.src.Application.Services
             order.UpdatedAt = now;
             await _orderRepository.UpdateAsync(order);
 
+            if (_settlementService != null)
+            {
+                await _settlementService.SettleCompletedOrderAsync(order.Id);
+                await _context.Entry(order).ReloadAsync();
+            }
+
             return MapToDto(order);
         }
 
@@ -588,6 +684,12 @@ namespace SurplusPlatformApi.src.Application.Services
             order.CompletedAt = now;
             order.UpdatedAt = now;
             await _orderRepository.UpdateAsync(order);
+
+            if (_settlementService != null)
+            {
+                await _settlementService.SettleCompletedOrderAsync(order.Id);
+                await _context.Entry(order).ReloadAsync();
+            }
 
             return MapToDto(order);
         }
@@ -674,9 +776,12 @@ namespace SurplusPlatformApi.src.Application.Services
             var order = await _orderRepository.GetByIdAsync(orderId)
                 ?? throw new KeyNotFoundException("Order not found");
 
+            var isPrepaidOnline = IsOrderPrepaidOnline(order);
+            var produceSubtotal = ResolveProduceSubtotal(order);
             string stageLabel;
             string counterpartyName;
             string instructions;
+            decimal amountToCollectLkr;
 
             switch (stage)
             {
@@ -688,9 +793,14 @@ namespace SurplusPlatformApi.src.Application.Services
                     if (order.Status != OrderStatus.SellerConfirmed && order.Status != OrderStatus.ReadyForPickup)
                         throw new InvalidOperationException("Pickup QR pass is available once the seller confirms the order.");
 
-                    stageLabel = "Store Pickup Handoff";
+                    stageLabel = isPrepaidOnline
+                        ? "Store Pickup Handoff (Prepaid Online)"
+                        : "Store Pickup Handoff";
                     counterpartyName = order.SellerStore?.StoreName ?? "Seller Store";
-                    instructions = "Present this Pickup QR pass to the seller at the store counter when collecting your produce.";
+                    amountToCollectLkr = isPrepaidOnline ? 0m : order.TotalAmount;
+                    instructions = isPrepaidOnline
+                        ? "Prepaid online via PayHere. Present this Pickup QR pass to the seller at the counter — no cash payment is due."
+                        : "Present this Pickup QR pass to the seller at the store counter when paying cash and collecting your produce.";
                     break;
 
                 case OrderQrStage.DriverPickup:
@@ -706,9 +816,14 @@ namespace SurplusPlatformApi.src.Application.Services
                         throw new InvalidOperationException("Driver handover QR is available only when a driver is assigned and awaiting pickup.");
                     }
 
-                    stageLabel = "Driver Store Handover";
+                    stageLabel = isPrepaidOnline
+                        ? "Driver Store Handover (Prepaid Online)"
+                        : "Driver Store Handover (Collect Subtotal Cash)";
                     counterpartyName = order.AssignedDriver?.User?.Name ?? "Assigned Driver";
-                    instructions = "Show this Driver Handover QR to the assigned driver when handing over the packaged order at your store.";
+                    amountToCollectLkr = isPrepaidOnline ? 0m : produceSubtotal;
+                    instructions = isPrepaidOnline
+                        ? "Prepaid online via PayHere. Do not collect cash from the driver — produce payout will credit your Seller Wallet upon delivery."
+                        : $"Collect LKR {produceSubtotal:N0} (produce subtotal only) in cash from the assigned driver before scanning this handover QR.";
                     break;
 
                 case OrderQrStage.BuyerDelivery:
@@ -722,9 +837,14 @@ namespace SurplusPlatformApi.src.Application.Services
                         throw new InvalidOperationException("Delivery QR pass is available while your order is assigned or out for delivery.");
                     }
 
-                    stageLabel = "Doorstep Delivery & COD Verification";
+                    stageLabel = isPrepaidOnline
+                        ? "Doorstep Delivery Verification (Prepaid)"
+                        : "Doorstep Delivery & COD Verification";
                     counterpartyName = order.AssignedDriver?.User?.Name ?? "Assigned Driver";
-                    instructions = "Present this Delivery QR pass to the driver at your doorstep after inspecting your produce and paying COD.";
+                    amountToCollectLkr = isPrepaidOnline ? 0m : order.TotalAmount;
+                    instructions = isPrepaidOnline
+                        ? "Already paid online via PayHere (LKR 0 due). Inspect your produce and present this QR pass to the driver to complete delivery."
+                        : $"Inspect your produce, pay LKR {order.TotalAmount:N0} cash to the driver (LKR {produceSubtotal:N0} produce + LKR {order.DeliveryFee:N0} delivery), then present this QR pass.";
                     break;
 
                 default:
@@ -751,7 +871,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 QrPayload = qrPayload,
                 ManualPinCode = formattedPin,
                 PaymentMethod = order.PaymentMethod.ToString(),
-                AmountToCollectLkr = order.TotalAmount,
+                AmountToCollectLkr = amountToCollectLkr,
                 CounterpartyName = counterpartyName,
                 Instructions = instructions
             };
@@ -850,6 +970,11 @@ namespace SurplusPlatformApi.src.Application.Services
                     order.CompletedAt = now;
                     order.UpdatedAt = now;
                     await _orderRepository.UpdateAsync(order);
+                    if (_settlementService != null)
+                    {
+                        await _settlementService.SettleCompletedOrderAsync(order.Id);
+                        await _context.Entry(order).ReloadAsync();
+                    }
                     break;
                 }
 
@@ -869,6 +994,11 @@ namespace SurplusPlatformApi.src.Application.Services
                         throw new InvalidOperationException("Invalid store handover QR signature or 6-character verification code.");
 
                     order.DeliveryStatus = DeliveryStatus.PickedUp;
+                    if (order.PaymentMethod == PaymentMethod.CashOnDelivery)
+                    {
+                        order.CashPaidToSellerAtPickup = true;
+                        order.CashPaidToSellerAt = now;
+                    }
                     order.UpdatedAt = now;
                     await _orderRepository.UpdateAsync(order);
                     break;
@@ -903,6 +1033,11 @@ namespace SurplusPlatformApi.src.Application.Services
 
                     await _driverProfileRepository.UpdateAsync(driverProfile);
                     await _orderRepository.UpdateAsync(order);
+                    if (_settlementService != null)
+                    {
+                        await _settlementService.SettleCompletedOrderAsync(order.Id);
+                        await _context.Entry(order).ReloadAsync();
+                    }
                     break;
                 }
 
@@ -1088,11 +1223,30 @@ namespace SurplusPlatformApi.src.Application.Services
             return (0d, 0d);
         }
 
+        public static bool IsOrderPrepaidOnline(Order order)
+        {
+            return order.PaymentMethod == PaymentMethod.OnlinePayHere
+                && (order.PaymentStatus == PaymentStatus.Paid
+                    || order.PaymentStatus == PaymentStatus.PartialRefundPending
+                    || order.PaymentStatus == PaymentStatus.PartiallyRefunded);
+        }
+
+        public static decimal ResolveProduceSubtotal(Order order)
+        {
+            if (order.ProduceSubtotal > 0m)
+                return order.ProduceSubtotal;
+
+            return Math.Max(0m, order.TotalAmount - order.DeliveryFee);
+        }
+
         public static OrderResponseDto MapToDto(Order order)
         {
             var (pickupLat, pickupLng) = ResolvePickupCoordinates(order);
             var hasDriverCoords = order.AssignedDriver != null &&
                 (order.AssignedDriver.CurrentLatitude != 0d || order.AssignedDriver.CurrentLongitude != 0d);
+            var produceSubtotal = ResolveProduceSubtotal(order);
+            var isPrepaidOnline = IsOrderPrepaidOnline(order);
+            var isCod = order.PaymentMethod == PaymentMethod.CashOnDelivery;
 
             return new OrderResponseDto
             {
@@ -1111,6 +1265,7 @@ namespace SurplusPlatformApi.src.Application.Services
                 SellerPhone = order.SellerStore?.PhoneNumber,
                 FulfillmentType = order.FulfillmentType,
                 PaymentMethod = order.PaymentMethod,
+                PaymentStatus = order.PaymentStatus,
                 ContactPhone = order.ContactPhone,
                 DeliveryStreet = order.DeliveryStreet,
                 DeliveryCity = order.DeliveryCity,
@@ -1128,7 +1283,17 @@ namespace SurplusPlatformApi.src.Application.Services
                 AssignedDriverLat = hasDriverCoords ? order.AssignedDriver!.CurrentLatitude : null,
                 AssignedDriverLng = hasDriverCoords ? order.AssignedDriver!.CurrentLongitude : null,
                 AssignedDriverLocationUpdatedAt = hasDriverCoords ? order.AssignedDriver!.UpdatedAt : null,
+                ProduceSubtotal = produceSubtotal,
                 DeliveryFee = order.DeliveryFee,
+                CashRequiredAtPickupLkr = isCod && order.FulfillmentType == OrderFulfillmentType.Delivery ? produceSubtotal : 0m,
+                CashToCollectFromBuyerLkr = isCod ? order.TotalAmount : 0m,
+                IsPrepaidOnline = isPrepaidOnline,
+                PayHerePaymentId = order.PayHerePaymentId,
+                PaidAt = order.PaidAt,
+                CashPaidToSellerAtPickup = order.CashPaidToSellerAtPickup,
+                CashPaidToSellerAt = order.CashPaidToSellerAt,
+                IsSettled = order.IsSettled,
+                SettledAt = order.SettledAt,
                 RequiresAdminReview = order.RequiresAdminReview,
                 AdminReviewReason = order.AdminReviewReason,
                 RejectionReason = order.RejectionReason,

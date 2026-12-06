@@ -318,6 +318,13 @@ class _SellerAccountTabState extends State<SellerAccountTab> {
             ),
             const SizedBox(height: AppSpacing.md),
             _actionTile(
+              icon: Icons.account_balance_wallet_outlined,
+              title: 'Wallet & Bank Payouts',
+              subtitle: 'View online revenue, COD stats & request transfers',
+              onTap: () => context.push('/seller/wallet'),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _actionTile(
               icon: Icons.storefront_outlined,
               title: 'Open Seller Profile',
               subtitle: 'Manage business details, contacts, and identity',

@@ -65,14 +65,22 @@ namespace SurplusPlatformApi.src.API
             builder.Services.AddScoped<IDriverProfileRepository, DriverProfileRepository>();
             builder.Services.AddScoped<IDeliveryRequestRepository, DeliveryRequestRepository>();
             builder.Services.AddScoped<IDriverService, DriverService>();
+            builder.Services.AddScoped<ISettlementService, SettlementService>();
+            builder.Services.AddScoped<IPayHereService, PayHereService>();
+            builder.Services.AddScoped<IWalletService, WalletService>();
             builder.Services.Configure<DeliveryFeeConfig>(
                 builder.Configuration.GetSection("DeliveryFeeConfig"));
+            builder.Services.Configure<PayHereConfig>(
+                builder.Configuration.GetSection("PayHereConfig"));
+            builder.Services.Configure<PaymentPolicyConfig>(
+                builder.Configuration.GetSection("PaymentPolicyConfig"));
             if (!builder.Environment.IsEnvironment("Testing"))
             {
                 builder.Services.PostConfigure<DeliveryFeeConfig>(cfg =>
                     cfg.LoadPersistedIfPresent(builder.Environment.ContentRootPath));
             }
             builder.Services.AddHostedService<DeliveryRequestCleanupService>();
+            builder.Services.AddHostedService<UnpaidOrderCleanupService>();
 
             // ML service HTTP clients with explicit 5s timeout (protects IIS worker threads when FastAPI :8000 is offline)
             var mlTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue<int?>("ML_TIMEOUT_SECONDS") ?? 5);

@@ -10,6 +10,8 @@ import '../../../../core/ui/order_qr_widgets.dart';
 import '../../../../core/ui/premium_widgets.dart';
 import '../../../../core/utils/app_lifecycle_poller.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../payments/presentation/wallet_payouts_page.dart';
+import '../../../payments/presentation/widgets/payment_badge.dart';
 import '../../application/marketplace_store.dart';
 import '../../data/marketplace_repository.dart';
 import '../../domain/marketplace_order.dart';
@@ -786,9 +788,13 @@ class _OrdersTabState extends State<OrdersTab> {
                               ],
                               Row(
                                 children: [
-                                  const Text(
-                                    'Total Payable (COD)',
-                                    style: TextStyle(
+                                  Text(
+                                    order.isOnlinePayment
+                                        ? (order.isPrepaidOnline
+                                            ? 'Total Paid (PayHere)'
+                                            : 'Total Payable (PayHere)')
+                                        : 'Total Payable (COD)',
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFF0F172A),
                                     ),
@@ -1220,6 +1226,44 @@ class _OrdersTabState extends State<OrdersTab> {
           ],
         ),
       );
+    } else if (order.isAwaitingOnlinePayment) {
+      rows.add(
+        Row(
+          children: [
+            Expanded(
+              flex: 12,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 40),
+                  padding: compactPadding,
+                  shape: compactShape,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: isBusy
+                    ? null
+                    : () async {
+                        final paid = await showPayHerePaymentModal(
+                          context,
+                          orderId: order.id,
+                        );
+                        if (paid && mounted) {
+                          await _refresh();
+                        }
+                      },
+                icon: const Icon(Icons.credit_card_outlined, size: 16),
+                label: const Text(
+                  'Complete Payment',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: compactLabelStyle,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(flex: 9, child: buildDetailsButton()),
+          ],
+        ),
+      );
     } else if (order.canCancel) {
       rows.add(
         Row(
@@ -1436,23 +1480,10 @@ class _OrdersTabState extends State<OrdersTab> {
                                       ),
                                     ),
                                   ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(8),
-                                    ),
-                                    child: Text(
-                                      '${order.fulfillmentType.label} • COD',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: Color(0xFF475569),
-                                      ),
-                                    ),
+                                  PaymentBadge(
+                                    paymentMethod: order.paymentMethod,
+                                    paymentStatus: order.paymentStatus,
+                                    compact: true,
                                   ),
                                 ],
                               ),

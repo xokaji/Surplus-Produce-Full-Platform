@@ -214,7 +214,17 @@ export type UpdateSupportTicketRequest = {
 }
 
 export type OrderFulfillmentType = 'Delivery' | 'Pickup'
-export type OrderPaymentMethod = 'CashOnDelivery' | string
+export type OrderPaymentMethod = 'CashOnDelivery' | 'OnlinePayHere' | string
+export type OrderPaymentStatus =
+  | 'NotRequired'
+  | 'Pending'
+  | 'Paid'
+  | 'Failed'
+  | 'RefundPending'
+  | 'Refunded'
+  | 'PartialRefundPending'
+  | 'PartiallyRefunded'
+  | string
 
 export type OrderStatus =
   | 'Pending'
@@ -265,6 +275,10 @@ export type AdminOrder = {
 
   fulfillmentType: OrderFulfillmentType
   paymentMethod: OrderPaymentMethod
+  paymentStatus?: OrderPaymentStatus
+  produceSubtotal?: number
+  isPrepaidOnline?: boolean
+  isSettled?: boolean
   contactPhone?: string | null
   deliveryStreet?: string | null
   deliveryCity?: string | null
@@ -363,5 +377,79 @@ export type DeliveryFeeConfig = {
   maximumFee: number
   activePreset?: string | null
   updatedAt?: string | null
+}
+
+export type WalletRole = 'Seller' | 'Driver'
+export type PayoutRequestStatus = 'Pending' | 'Paid' | 'Rejected'
+export type RefundRequestStatus = 'Pending' | 'Refunded' | 'Rejected'
+
+export type AdminFinanceSummary = {
+  totalPayHereCollectedLkr: number
+  totalCodSettledOnSiteLkr: number
+  pendingPayoutsAmountLkr: number
+  pendingPayoutsCount: number
+  completedPayoutsAmountLkr: number
+  pendingRefundsAmountLkr: number
+  pendingRefundsCount: number
+  completedRefundsAmountLkr: number
+  activeWalletLiabilityLkr: number
+  codDeliveryMaxSubtotalLkr: number
+  minimumPayoutAmountLkr: number
+}
+
+export type AdminPayoutRequest = {
+  id: string
+  walletAccountId: string
+  userId: string
+  recipientName: string
+  recipientEmail: string
+  recipientPhone?: string | null
+  role: WalletRole
+  amount: number
+  bankName: string
+  bankBranch: string
+  accountHolderName: string
+  accountNumber: string
+  status: PayoutRequestStatus
+  adminReferenceNumber?: string | null
+  adminNote?: string | null
+  requestedAt: string
+  processedAt?: string | null
+}
+
+export type AdminRefundRequest = {
+  id: string
+  orderId: string
+  buyerUserId: string
+  buyerName: string
+  buyerEmail: string
+  buyerPhone?: string | null
+  amount: number
+  reason: string
+  payHerePaymentId?: string | null
+  status: RefundRequestStatus
+  adminReferenceNumber?: string | null
+  adminNote?: string | null
+  createdAt: string
+  processedAt?: string | null
+}
+
+export type AdminFinanceLedgerEntry = {
+  id: string
+  walletAccountId: string
+  ownerName: string
+  role: WalletRole
+  orderId?: string | null
+  payoutRequestId?: string | null
+  type: string
+  amount: number
+  balanceAfter: number
+  description: string
+  createdAt: string
+}
+
+export type ProcessFinanceActionRequest = {
+  referenceNumber?: string | null
+  note?: string | null
 }
 

@@ -733,7 +733,26 @@ export function OrdersPage() {
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Payment Mode">
-                <Tag color="green">Cash on Delivery ({selectedOrder.paymentMethod})</Tag>
+                {selectedOrder.paymentMethod === 'OnlinePayHere' ? (
+                  <Space size={6}>
+                    <Tag color="blue">Online Payment (PayHere)</Tag>
+                    {selectedOrder.paymentStatus && (
+                      <Tag
+                        color={
+                          selectedOrder.paymentStatus === 'Paid'
+                            ? 'success'
+                            : selectedOrder.paymentStatus.includes('Refund')
+                              ? 'warning'
+                              : 'default'
+                        }
+                      >
+                        {selectedOrder.paymentStatus}
+                      </Tag>
+                    )}
+                  </Space>
+                ) : (
+                  <Tag color="green">Cash on Delivery (Method 1)</Tag>
+                )}
               </Descriptions.Item>
               <Descriptions.Item label="Created At">
                 {new Date(selectedOrder.createdAt).toLocaleString()}

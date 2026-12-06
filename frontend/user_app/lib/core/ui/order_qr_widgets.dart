@@ -14,7 +14,7 @@ import '../network/dio_client.dart';
 enum OrderQrStage {
   pickupHandoff('PickupHandoff', 'Store Pickup Handoff'),
   driverPickup('DriverPickup', 'Driver Store Handover'),
-  buyerDelivery('BuyerDelivery', 'Doorstep Delivery & COD Verification');
+  buyerDelivery('BuyerDelivery', 'Doorstep Delivery Verification');
 
   const OrderQrStage(this.apiValue, this.displayTitle);
   final String apiValue;
@@ -394,35 +394,61 @@ class _OrderQrPassSheetState extends State<OrderQrPassSheet> {
                           ),
                         ),
                         const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF0FDF4),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: const Color(0xFFBBF7D0)),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.payments_outlined,
-                                size: 14,
-                                color: Color(0xFF15803D),
+                        Builder(
+                          builder: (_) {
+                            final token = _token!;
+                            final isPrepaid = token.amountToCollectLkr <= 0 ||
+                                token.paymentMethod.toLowerCase().contains(
+                                  'online',
+                                ) ||
+                                token.paymentMethod.toLowerCase().contains(
+                                  'payhere',
+                                );
+                            final pillBg = isPrepaid
+                                ? const Color(0xFFEFF6FF)
+                                : const Color(0xFFF0FDF4);
+                            final pillBorder = isPrepaid
+                                ? const Color(0xFFBFDBFE)
+                                : const Color(0xFFBBF7D0);
+                            final pillFg = isPrepaid
+                                ? const Color(0xFF1D4ED8)
+                                : const Color(0xFF15803D);
+                            final pillIcon = isPrepaid
+                                ? Icons.verified_rounded
+                                : Icons.payments_outlined;
+                            final pillLabel = isPrepaid
+                                ? 'PREPAID · LKR 0 DUE'
+                                : token.stage == OrderQrStage.driverPickup
+                                    ? 'Driver Pays: LKR ${token.amountToCollectLkr.toStringAsFixed(0)}'
+                                    : 'COD Due: LKR ${token.amountToCollectLkr.toStringAsFixed(0)}';
+
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
                               ),
-                              const SizedBox(width: 5),
-                              Text(
-                                'COD: LKR ${_token!.amountToCollectLkr.toStringAsFixed(0)}',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                  color: Color(0xFF15803D),
-                                ),
+                              decoration: BoxDecoration(
+                                color: pillBg,
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(color: pillBorder),
                               ),
-                            ],
-                          ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(pillIcon, size: 14, color: pillFg),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    pillLabel,
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 12,
+                                      color: pillFg,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
                         ),
                       ],
                     ),

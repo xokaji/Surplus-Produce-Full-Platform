@@ -299,8 +299,13 @@ class DriverOrder {
     this.deliveryLat = 0,
     this.deliveryLng = 0,
     this.deliveryDistanceKm = 0,
+    this.produceSubtotal = 0,
     this.deliveryFee = 0,
     this.paymentMethod = 'CashOnDelivery',
+    this.paymentStatus = 'NotRequired',
+    this.cashRequiredAtPickupLkr = 0,
+    this.cashToCollectFromBuyerLkr = 0,
+    this.isPrepaidOnline = false,
     this.status,
     this.assignedDriverLat,
     this.assignedDriverLng,
@@ -316,11 +321,16 @@ class DriverOrder {
   final String? buyerName;
   final String? buyerPhone;
   final double totalAmount;
+  final double produceSubtotal;
   final double deliveryFee;
   final DateTime createdAt;
   final DriverDeliveryStatus deliveryStatus;
   final String? status;
   final String paymentMethod;
+  final String paymentStatus;
+  final double cashRequiredAtPickupLkr;
+  final double cashToCollectFromBuyerLkr;
+  final bool isPrepaidOnline;
   final String? contactPhone;
   final String? deliveryStreet;
   final String? deliveryCity;
@@ -411,6 +421,7 @@ class DriverOrder {
       buyerName: _nullableString(json, const ['buyerName']),
       buyerPhone: _nullableString(json, const ['buyerPhone']),
       totalAmount: _double(json, const ['totalAmount']),
+      produceSubtotal: _double(json, const ['produceSubtotal']),
       deliveryFee: _double(json, const ['deliveryFee']),
       createdAt: _date(json, const ['createdAt']),
       deliveryStatus: DriverDeliveryStatus.fromJson(
@@ -419,6 +430,17 @@ class DriverOrder {
       status: _nullableString(json, const ['status']),
       paymentMethod:
           _nullableString(json, const ['paymentMethod']) ?? 'CashOnDelivery',
+      paymentStatus:
+          _nullableString(json, const ['paymentStatus']) ?? 'NotRequired',
+      cashRequiredAtPickupLkr: _double(
+        json,
+        const ['cashRequiredAtPickupLkr'],
+      ),
+      cashToCollectFromBuyerLkr: _double(
+        json,
+        const ['cashToCollectFromBuyerLkr'],
+      ),
+      isPrepaidOnline: _first(json, const ['isPrepaidOnline']) == true,
       contactPhone: _nullableString(json, const ['contactPhone']),
       deliveryStreet: _nullableString(json, const ['deliveryStreet']),
       deliveryCity: _nullableString(json, const ['deliveryCity']),
@@ -457,7 +479,13 @@ class DeliveryRequestModel {
     this.deliveryLat = 0,
     this.deliveryLng = 0,
     this.deliveryDistanceKm = 0,
+    this.produceSubtotal = 0,
     this.deliveryFee = 0,
+    this.cashRequiredAtPickupLkr = 0,
+    this.cashToCollectFromBuyerLkr = 0,
+    this.isPrepaidOnline = false,
+    this.paymentMethod = 'CashOnDelivery',
+    this.paymentStatus = 'NotRequired',
     this.deliveryStreet,
     this.deliveryCity,
     this.deliveryDistrict,
@@ -481,8 +509,14 @@ class DeliveryRequestModel {
   final double deliveryLat;
   final double deliveryLng;
   final double deliveryDistanceKm;
+  final double produceSubtotal;
   final double deliveryFee;
   final double totalAmount;
+  final double cashRequiredAtPickupLkr;
+  final double cashToCollectFromBuyerLkr;
+  final bool isPrepaidOnline;
+  final String paymentMethod;
+  final String paymentStatus;
   final String? deliveryStreet;
   final String? deliveryCity;
   final String? deliveryDistrict;
@@ -515,8 +549,22 @@ class DeliveryRequestModel {
       deliveryLat: _double(json, const ['deliveryLat']),
       deliveryLng: _double(json, const ['deliveryLng']),
       deliveryDistanceKm: _double(json, const ['deliveryDistanceKm']),
+      produceSubtotal: _double(json, const ['produceSubtotal']),
       deliveryFee: _double(json, const ['deliveryFee']),
       totalAmount: _double(json, const ['totalAmount']),
+      cashRequiredAtPickupLkr: _double(
+        json,
+        const ['cashRequiredAtPickupLkr'],
+      ),
+      cashToCollectFromBuyerLkr: _double(
+        json,
+        const ['cashToCollectFromBuyerLkr'],
+      ),
+      isPrepaidOnline: _first(json, const ['isPrepaidOnline']) == true,
+      paymentMethod:
+          _nullableString(json, const ['paymentMethod']) ?? 'CashOnDelivery',
+      paymentStatus:
+          _nullableString(json, const ['paymentStatus']) ?? 'NotRequired',
       deliveryStreet: _nullableString(json, const ['deliveryStreet']),
       deliveryCity: _nullableString(json, const ['deliveryCity']),
       deliveryDistrict: _nullableString(json, const ['deliveryDistrict']),

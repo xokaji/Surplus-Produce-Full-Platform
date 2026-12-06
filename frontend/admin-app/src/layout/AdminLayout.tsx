@@ -1,6 +1,7 @@
 import {
   AlertOutlined,
   AppstoreOutlined,
+  BankOutlined,
   BellOutlined,
   BulbFilled,
   BulbOutlined,
@@ -63,6 +64,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/drivers': 'Driver Fleet & KYC',
   '/users': 'Users & Access Control',
   '/delivery-tariff': 'Delivery Fee & Logistics Tariff Policy',
+  '/finance': 'Finance, Payouts & Online Refunds',
   '/shop-banners': 'Shop Banners & Promotions',
   '/support-tickets': 'Support Desk & Triage',
   '/community-intelligence/demand': 'Community Intelligence - Most Demanded Produce',
@@ -177,6 +179,14 @@ const QUICK_JUMP_ITEMS: QuickJumpItem[] = [
     category: 'Governance & KYC',
     path: '/delivery-tariff',
     keywords: 'delivery fee tariff policy logistics per km rate base fee floor cap driver payout',
+  },
+  {
+    key: 'finance',
+    title: 'Finance, Payouts & Online Refunds',
+    subtitle: 'Approve Seller & Driver PayHere wallet payouts, online refunds & ledger audit',
+    category: 'Governance & KYC',
+    path: '/finance',
+    keywords: 'finance wallet payout bank transfer payhere refund ledger cod settlement',
   },
   {
     key: 'shop-banners',
@@ -483,6 +493,12 @@ export function AdminLayout() {
           icon: <DollarCircleOutlined />,
           label: 'Delivery Tariff Policy',
           onClick: () => navigate('/delivery-tariff'),
+        },
+        {
+          key: 'finance',
+          icon: <BankOutlined />,
+          label: 'Finance & Payouts',
+          onClick: () => navigate('/finance'),
         },
       ],
     },

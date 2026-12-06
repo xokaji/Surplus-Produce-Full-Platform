@@ -10,6 +10,8 @@ import '../../../core/ui/app_back_button.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../../../core/ui/premium_widgets.dart';
 import '../../../core/utils/currency_formatter.dart';
+import '../../payments/domain/payment_models.dart';
+import '../../payments/presentation/wallet_payouts_page.dart';
 import '../../user/data/user_repository.dart';
 import '../application/marketplace_store.dart';
 import '../data/marketplace_repository.dart';
@@ -30,7 +32,10 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _formKey = GlobalKey<FormState>();
   final _repository = MarketplaceRepository();
 
+  static const double _codDeliveryCapLkr = 5000.0;
+
   FulfillmentType _fulfillment = FulfillmentType.delivery;
+  PaymentMethodOption _paymentMethod = PaymentMethodOption.cashOnDelivery;
 
   final _street = TextEditingController();
   final _phone = TextEditingController();
@@ -185,10 +190,22 @@ class _CheckoutPageState extends State<CheckoutPage> {
         ? null
         : _normalizeSlPhone(_phone.text);
 
+    final currentSubtotal = store.cartItems.fold<double>(
+      0,
+      (sum, item) => sum + (item.effectivePrice * store.cartQuantity(item.id)),
+    );
+    final codCapExceeded =
+        _fulfillment == FulfillmentType.delivery &&
+        currentSubtotal > _codDeliveryCapLkr;
+    final effectivePaymentMethod = codCapExceeded
+        ? PaymentMethodOption.onlinePayHere
+        : _paymentMethod;
+
     setState(() => _placing = true);
     try {
       final orderId = await _repository.placeOrderFromCart(
         fulfillmentType: _fulfillment.index,
+        paymentMethod: effectivePaymentMethod.apiValue,
         deliveryStreet: _fulfillment == FulfillmentType.delivery
             ? _street.text.trim()
             : null,
@@ -209,6 +226,25 @@ class _CheckoutPageState extends State<CheckoutPage> {
       store.clearCart();
       unawaited(store.refreshProducts());
       if (!mounted) return;
+
+      if (effectivePaymentMethod == PaymentMethodOption.onlinePayHere &&
+          orderId.isNotEmpty) {
+        final paid = await showPayHerePaymentModal(context, orderId: orderId);
+        if (!mounted) return;
+        final shortCode = _shortOrderCode(orderId);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              paid
+                  ? 'Payment confirmed via PayHere. Ref: $shortCode'
+                  : 'Order created ($shortCode). You can finish PayHere payment from My Orders.',
+            ),
+          ),
+        );
+        context.go('/dashboard/buyer');
+        return;
+      }
+
       final shortCode = _shortOrderCode(orderId);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -685,62 +721,182 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 ),
                 const SizedBox(height: AppSpacing.md),
 
-                // Payment Method Card (Cash on Delivery)
-                PremiumSurfaceCard(
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFDCFCE7),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.payments_outlined,
-                          color: Color(0xFF166534),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Payment Method',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF64748B),
+                // Payment Method Selector (COD Method 1 + Online PayHere Method 2)
+                Builder(
+                  builder: (_) {
+                    final codCapExceeded =
+                        _fulfillment == FulfillmentType.delivery &&
+                        effectiveSubtotal > _codDeliveryCapLkr;
+                    final selectedMethod = codCapExceeded
+                        ? PaymentMethodOption.onlinePayHere
+                        : _paymentMethod;
+
+                    Widget buildMethodOption({
+                      required PaymentMethodOption option,
+                      required IconData icon,
+                      required String title,
+                      required String subtitle,
+                      required String badgeText,
+                      required bool disabled,
+                    }) {
+                      final isSelected = selectedMethod == option && !disabled;
+                      final borderColor = disabled
+                          ? const Color(0xFFE2E8F0)
+                          : isSelected
+                              ? const Color(0xFF1F7A4D)
+                              : const Color(0xFFDCE7DF);
+                      final bgColor = disabled
+                          ? const Color(0xFFF8FAFC)
+                          : isSelected
+                              ? const Color(0xFFF0FDF4)
+                              : Colors.white;
+
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: disabled
+                            ? null
+                            : () => setState(() => _paymentMethod = option),
+                        child: Opacity(
+                          opacity: disabled ? 0.6 : 1.0,
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: bgColor,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: borderColor,
+                                width: isSelected ? 1.6 : 1.0,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'Cash on Delivery (COD)',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: Color(0xFF0F172A),
-                              ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: isSelected
+                                        ? const Color(0xFFDCFCE7)
+                                        : const Color(0xFFF1F5F9),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    icon,
+                                    size: 20,
+                                    color: isSelected
+                                        ? const Color(0xFF166534)
+                                        : const Color(0xFF475569),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              title,
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w800,
+                                                color: Color(0xFF0F172A),
+                                              ),
+                                            ),
+                                          ),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: disabled
+                                                  ? const Color(0xFFFEF2F2)
+                                                  : const Color(0xFFEAF6EE),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                            ),
+                                            child: Text(
+                                              badgeText,
+                                              style: TextStyle(
+                                                fontSize: 10.5,
+                                                fontWeight: FontWeight.w700,
+                                                color: disabled
+                                                    ? const Color(0xFFB91C1C)
+                                                    : const Color(0xFF166534),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        subtitle,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Icon(
+                                  isSelected
+                                      ? Icons.radio_button_checked_rounded
+                                      : Icons.radio_button_off_rounded,
+                                  size: 20,
+                                  color: isSelected
+                                      ? const Color(0xFF1F7A4D)
+                                      : const Color(0xFF94A3B8),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _fulfillment == FulfillmentType.pickup
-                                  ? 'Pay in LKR directly at the seller store upon pickup.'
-                                  : 'Pay in LKR upon delivery to your doorstep.',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF475569),
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
+                      );
+                    }
+
+                    return PremiumSurfaceCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Payment Method',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0F172A),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          buildMethodOption(
+                            option: PaymentMethodOption.cashOnDelivery,
+                            icon: Icons.payments_outlined,
+                            title: 'Cash on Delivery (COD)',
+                            subtitle: codCapExceeded
+                                ? 'COD delivery is capped at LKR 5,000. Use Online Payment or Self-Pickup.'
+                                : _fulfillment == FulfillmentType.pickup
+                                    ? 'Pay cash directly to the seller when collecting your order.'
+                                    : 'Pay total cash (produce + delivery fee) to the driver at your doorstep.',
+                            badgeText: codCapExceeded ? 'Cap LKR 5,000' : 'Cash',
+                            disabled: codCapExceeded,
+                          ),
+                          const SizedBox(height: 10),
+                          buildMethodOption(
+                            option: PaymentMethodOption.onlinePayHere,
+                            icon: Icons.credit_card_outlined,
+                            title: 'Pay Online (PayHere)',
+                            subtitle:
+                                'Visa, Mastercard, LankaQR, FriMi · Zero cash needed at pickup or doorstep.',
+                            badgeText: 'Instant',
+                            disabled: false,
+                          ),
+                        ],
                       ),
-                      const Icon(
-                        Icons.check_circle_rounded,
-                        color: Color(0xFF1F7A4D),
-                      ),
-                    ],
-                  ),
+                    );
+                  },
                 ),
                 const SizedBox(height: AppSpacing.md),
 
@@ -848,12 +1004,27 @@ class _CheckoutPageState extends State<CheckoutPage> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                PremiumPrimaryButton(
-                  label:
-                      'Place Order (${CurrencyFormatter.lkr(grandTotal, decimals: 0)})',
-                  isLoading: _placing,
-                  leading: const Icon(Icons.check_circle_outline, size: 18),
-                  onPressed: (_placing || items.isEmpty) ? null : _placeOrder,
+                Builder(
+                  builder: (_) {
+                    final isOnline =
+                        (_fulfillment == FulfillmentType.delivery &&
+                            effectiveSubtotal > _codDeliveryCapLkr) ||
+                        _paymentMethod == PaymentMethodOption.onlinePayHere;
+                    return PremiumPrimaryButton(
+                      label: isOnline
+                          ? 'Pay via PayHere (${CurrencyFormatter.lkr(grandTotal, decimals: 0)})'
+                          : 'Place COD Order (${CurrencyFormatter.lkr(grandTotal, decimals: 0)})',
+                      isLoading: _placing,
+                      leading: Icon(
+                        isOnline
+                            ? Icons.credit_card_outlined
+                            : Icons.payments_outlined,
+                        size: 18,
+                      ),
+                      onPressed:
+                          (_placing || items.isEmpty) ? null : _placeOrder,
+                    );
+                  },
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],

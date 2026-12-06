@@ -273,6 +273,9 @@ namespace SurplusPlatformApi.src.Application.Services
                       + (items.Count > 3 ? $" +{items.Count - 3} more" : string.Empty);
 
                 var (pickupLat, pickupLng) = OrderService.ResolvePickupCoordinates(r.Order);
+                var produceSubtotal = OrderService.ResolveProduceSubtotal(r.Order);
+                var isPrepaidOnline = OrderService.IsOrderPrepaidOnline(r.Order);
+                var isCod = r.Order.PaymentMethod == PaymentMethod.CashOnDelivery;
 
                 return new DeliveryRequestResponseDto
                 {
@@ -295,11 +298,16 @@ namespace SurplusPlatformApi.src.Application.Services
                     DeliveryCity = r.Order.DeliveryCity,
                     DeliveryDistrict = r.Order.DeliveryDistrict,
                     ContactPhone = r.Order.ContactPhone,
+                    ProduceSubtotal = produceSubtotal,
                     DeliveryFee = r.Order.DeliveryFee,
                     TotalAmount = r.Order.TotalAmount,
+                    CashRequiredAtPickupLkr = isCod ? produceSubtotal : 0m,
+                    CashToCollectFromBuyerLkr = isCod ? r.Order.TotalAmount : 0m,
+                    IsPrepaidOnline = isPrepaidOnline,
                     ItemCount = itemCount > 0 ? itemCount : 1,
                     ItemSummary = itemSummary,
-                    PaymentMethod = r.Order.PaymentMethod
+                    PaymentMethod = r.Order.PaymentMethod,
+                    PaymentStatus = r.Order.PaymentStatus
                 };
             }).ToList();
         }
@@ -525,6 +533,11 @@ namespace SurplusPlatformApi.src.Application.Services
                     if (order.DeliveryStatus != DeliveryStatus.Assigned)
                         throw new InvalidOperationException("Order must be assigned before pickup.");
                     order.DeliveryStatus = DeliveryStatus.PickedUp;
+                    if (order.PaymentMethod == PaymentMethod.CashOnDelivery)
+                    {
+                        order.CashPaidToSellerAtPickup = true;
+                        order.CashPaidToSellerAt = now;
+                    }
                     break;
 
                 case DeliveryStatus.Delivered:
