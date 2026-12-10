@@ -172,3 +172,6 @@ SurplusPlatformApi/uploads/
 # Flutter
 **/.dart_tool/
 **/build/
+
+# External cloned ML dataset repo (contains nested .git)
+ml/other_datasets_for_mls/sri-lanka-agricultural-commodity-prices-dataset/
