@@ -1,10 +1,13 @@
 // ignore_for_file: use_build_context_synchronously
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/network/api_error_formatter.dart';
 import '../../../core/services/auth_session_service.dart';
+import '../../../core/services/token_service.dart';
 import '../../../core/ui/app_spacing.dart';
 import '../data/auth_repository.dart';
 import 'widgets/auth_layout.dart';
@@ -205,6 +208,23 @@ class _RegisterPageState extends State<RegisterPage> {
     if (strength <= 0.5) return const Color(0xFFF59E0B);
     if (strength <= 0.8) return const Color(0xFF1F7A4D);
     return const Color(0xFF166534);
+  }
+
+  Future<void> _goToLogin() async {
+    if (_isLoading) return;
+    // Clear any stale/incomplete Firebase session so appRouter does not bounce
+    // `/login` back to `/` -> `/register?from=login`.
+    try {
+      await TokenService.clearToken();
+    } catch (_) {}
+    try {
+      if (Firebase.apps.isNotEmpty &&
+          FirebaseAuth.instance.currentUser != null) {
+        await FirebaseAuth.instance.signOut();
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    context.go('/login?from=register');
   }
 
   Future<void> _register() async {
@@ -472,9 +492,7 @@ class _RegisterPageState extends State<RegisterPage> {
                     ),
                   ),
                   TextButton(
-                    onPressed: _isLoading
-                        ? null
-                        : () => context.go('/login?from=register'),
+                    onPressed: _isLoading ? null : _goToLogin,
                     style: TextButton.styleFrom(
                       minimumSize: Size.zero,
                       padding: const EdgeInsets.symmetric(horizontal: 6),

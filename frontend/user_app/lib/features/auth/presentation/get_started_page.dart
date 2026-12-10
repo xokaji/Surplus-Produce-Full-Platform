@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/auth_session_service.dart';
+import '../../../core/services/token_service.dart';
 import '../../user/data/user_repository.dart';
 
 class GetStartedPage extends StatefulWidget {
@@ -54,6 +55,21 @@ class _GetStartedPageState extends State<GetStartedPage>
     try {
       final me = await UserRepository().getCurrentUser();
       if (!mounted) return;
+      if (me['requiresRegistration'] == true) {
+        // Stale Firebase session with no matching backend user record: clear it
+        // and send the user to the Login screen instead of trapping them on Register.
+        try {
+          await TokenService.clearToken();
+        } catch (_) {}
+        try {
+          if (Firebase.apps.isNotEmpty) {
+            await FirebaseAuth.instance.signOut();
+          }
+        } catch (_) {}
+        if (!mounted) return;
+        context.go('/login');
+        return;
+      }
       final destination = await AuthSessionService.resolvePostAuthRoute(me);
       if (!mounted) return;
       context.go(destination);
