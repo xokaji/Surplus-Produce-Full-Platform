@@ -1823,35 +1823,6 @@ class _AddProductSheetState extends State<AddProductSheet> {
                 _ProductSectionCard(
                   icon: Icons.query_stats_rounded,
                   title: 'Smart Pricing & Market Intelligence',
-                  trailing: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEAF6EE),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.hub_outlined,
-                          size: 12,
-                          color: Color(0xFF1F7A4D),
-                        ),
-                        SizedBox(width: 4),
-                        Text(
-                          'ML Engine',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1F7A4D),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -1865,25 +1836,13 @@ class _AddProductSheetState extends State<AddProductSheet> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Row(
-                              children: [
-                                Icon(
-                                  Icons.analytics_outlined,
-                                  size: 20,
-                                  color: Color(0xFF15803D),
-                                ),
-                                SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    'Market Intelligence Assistant',
-                                    style: TextStyle(
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF14532D),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            const Text(
+                              'Market Intelligence Assistant',
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF14532D),
+                              ),
                             ),
                             const SizedBox(height: 4),
                             const Text(

@@ -203,7 +203,7 @@ class _SellerInventoryTabState extends State<SellerInventoryTab> {
                   children: [
                     const Expanded(
                       child: Text(
-                        'Live stock levels + AI pricing guidance',
+                        'Live stock levels',
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w500,
@@ -288,7 +288,7 @@ class _SellerInventoryTabState extends State<SellerInventoryTab> {
                       child: _InventoryKpiCard(
                         label: 'LOW STOCK',
                         value: '$lowStockCount',
-                        subtitle: '<= 5 units',
+                        subtitle: '',
                         bgColor: const Color(0xFFFFFBEB),
                         borderColor: const Color(0xFFFDE68A),
                         labelColor: const Color(0xFF92400E),
